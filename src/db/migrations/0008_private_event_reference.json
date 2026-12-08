@@ -1,0 +1,53 @@
+{
+ "categories": [
+  {
+   "id": "cat_private-event",
+   "slug": "private-event",
+   "name": "Private events",
+   "singular": "Private event",
+   "parentId": null,
+   "icon": "Lock",
+   "sort": 99,
+   "hidden": 1,
+   "blurb": null
+  }
+ ],
+ "journeyTemplates": [
+  {
+   "id": "tpl_private_free",
+   "name": "Private free",
+   "description": "Private, unlisted free event. Guests RSVP through a share link.",
+   "allowedCategories": "[\"private-event\"]",
+   "bookingMode": "rsvp",
+   "schedule": "single",
+   "pricing": "free",
+   "ticketScope": null,
+   "steps": "[{\"type\":\"pick_session\",\"required\":false,\"config\":{}},{\"type\":\"attendee_form\",\"required\":true,\"config\":{}},{\"type\":\"confirmation\",\"required\":true,\"config\":{}}]",
+   "rules": "{\"seatHoldMins\":0,\"waitlist\":false,\"hostApprovalPerBooking\":false,\"transferable\":false,\"maxPerOrder\":10,\"minPerOrder\":1}",
+   "fees": "{\"convenienceFeePct\":0,\"convenienceFeeFlat\":0,\"gstOnFeePct\":18,\"absorbFeeAllowed\":true}",
+   "cancellation": "{\"policy\":\"full_until\",\"hoursBefore\":0,\"refundPct\":100}",
+   "reschedule": "{\"allowed\":false,\"hoursBefore\":24,\"maxTimes\":1}",
+   "ctaLabel": "RSVP",
+   "sort": 0,
+   "active": 1
+  },
+  {
+   "id": "tpl_private_ticketed",
+   "name": "Private ticketed",
+   "description": "Private, unlisted paid event. Guests buy tickets through a share link, with a convenience fee.",
+   "allowedCategories": "[\"private-event\"]",
+   "bookingMode": "ticketed",
+   "schedule": "single",
+   "pricing": "paid",
+   "ticketScope": null,
+   "steps": "[{\"type\":\"pick_tickets\",\"required\":true,\"config\":{}},{\"type\":\"attendee_form\",\"required\":false,\"config\":{}},{\"type\":\"review\",\"required\":true,\"config\":{}},{\"type\":\"payment\",\"required\":true,\"config\":{}},{\"type\":\"confirmation\",\"required\":true,\"config\":{}}]",
+   "rules": "{\"seatHoldMins\":10,\"waitlist\":false,\"hostApprovalPerBooking\":false,\"transferable\":false,\"maxPerOrder\":10,\"minPerOrder\":1}",
+   "fees": "{\"convenienceFeePct\":3.75,\"convenienceFeeFlat\":0,\"gstOnFeePct\":18,\"absorbFeeAllowed\":true}",
+   "cancellation": "{\"policy\":\"full_until\",\"hoursBefore\":48,\"refundPct\":100}",
+   "reschedule": "{\"allowed\":false,\"hoursBefore\":24,\"maxTimes\":1}",
+   "ctaLabel": "Buy tickets",
+   "sort": 1,
+   "active": 1
+  }
+ ]
+}

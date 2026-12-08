@@ -7,6 +7,7 @@ import * as m0004 from "./migrations/0004_host_slugs";
 import * as m0005 from "./migrations/0005_operations";
 import * as m0006 from "./migrations/0006_private_events";
 import * as m0007 from "./migrations/0007_host_mode";
+import * as m0008 from "./migrations/0008_private_event_reference";
 
 /** Static list (no filesystem scan) so it works the same from scripts, tests and the bundled server. */
 export const migrations: Record<string, Migration> = {
@@ -17,6 +18,7 @@ export const migrations: Record<string, Migration> = {
   "0005_operations": m0005,
   "0006_private_events": m0006,
   "0007_host_mode": m0007,
+  "0008_private_event_reference": m0008,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
