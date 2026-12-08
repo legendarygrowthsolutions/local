@@ -361,6 +361,9 @@ async function validateEvent(ctx: HostContext, input: EventListingInput, tpl: Jo
   if (!tpl.allowedCategories.includes(cat.slug)) throw badRequest(`“${tpl.name}” isn't available for ${cat.name.toLowerCase()}`);
   if (tpl.bookingMode === "slot") throw badRequest("Pick an event booking type");
   const isPrivate = (input.visibility ?? (isStandalone(ctx.host) ? "private" : "public")) === "private";
+  // Hidden categories (the private-event one) have no public pages, so a public listing can't sit in one.
+  const sub = input.subcategoryId ? cats.find((c) => c.id === input.subcategoryId) : null;
+  if (!isPrivate && (cat.hidden || sub?.hidden)) throw badRequest("This category is for private events. Choose another category to list publicly.");
   const area = input.areaId ? await repo.areas.byId(input.areaId) : null;
   if (input.areaId && (!area || area.cityId !== ctx.host.cityId)) throw badRequest("Choose an area in your city");
   if (!area && !isPrivate) throw badRequest("Choose an area in your city");

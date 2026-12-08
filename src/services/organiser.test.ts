@@ -251,6 +251,15 @@ describe("private to public", () => {
     expect(await repo.listings.byId(saved.id)).toMatchObject({ status: "live", visibility: "public", shareToken: null, categoryId: "cat_meetups" });
   });
 
+  it("a public listing can't use the hidden private-event category", async () => {
+    const { ctx, saved } = await upgradedOrganiser();
+    const inPrivateCat = { ...publicInput("Open mic"), categoryId: "cat_private-event", templateId: "tpl_private_free" };
+    // Neither as a new public listing nor by flipping the live private one.
+    expect(await err(saveListing(ctx, inPrivateCat as never, true))).toMatchObject({ status: 400 });
+    expect(await err(saveListing(ctx, inPrivateCat as never, true, saved.id))).toMatchObject({ status: 400 });
+    expect(await repo.revisions.pendingFor(saved.id)).toBeNull();
+  });
+
   it("a private-only edit of the same listing still applies straight away", async () => {
     const { ctx, saved } = await upgradedOrganiser();
     const res = await saveListing(ctx, privateInput("Open mic, renamed") as never, true, saved.id);

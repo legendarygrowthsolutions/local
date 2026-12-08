@@ -9,7 +9,11 @@ import rows from "./0008_private_event_reference.json";
  * It runs once, like every migration, so a row a superadmin deletes later stays deleted: seedReference
  * only ever loads a fresh database. The rows are a frozen snapshot of the mapped reference data at the time
  * of this migration (column names are camelCase; the CamelCasePlugin maps them), so later schema changes
- * can't break it. No down(): these rows may be in use by listings by then.
+ * can't break it.
+ *
+ * down() deliberately leaves the rows: listings may use them, and they are valid under 0007. Rolling back past
+ * 0006 removes them (0006's down() handles hidden categories). It must still exist: Kysely skips a migration
+ * with no down() but keeps it recorded, and the next migrate then fails with "corrupted migrations".
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = Kysely<any>;
@@ -23,3 +27,5 @@ export async function up(db: Db) {
     if (missing.length) await db.insertInto(table).values(missing).execute();
   }
 }
+
+export async function down() {}
