@@ -1,5 +1,6 @@
 import "server-only";
-import { isPublic } from "./visibility";
+import { isBookableByLink, isPublic } from "./visibility";
+import { canOperate, isStandalone } from "./organiser";
 import type { CardKind, City, HomePayload, HomeRail, HostProfile, ListingCard, ListingDetail, Paginated, User, VenueDetail } from "@/contracts";
 import { repo } from "@/repositories";
 import { addDays, fromISO, todayIST, weekdayOf } from "@/lib/time";
@@ -249,7 +250,7 @@ export async function getHome(citySlug: string, user: User | null, now = new Dat
   return {
     city,
     // Only categories with something on in this city.
-    categories: ctx.categories.filter((c) => c.parentId === null && entries.some((e) => e.card.categorySlug === c.slug)),
+    categories: ctx.categories.filter((c) => c.parentId === null && !c.hidden && entries.some((e) => e.card.categorySlug === c.slug)),
     featured,
     quickFilters: [
       { id: "weekend", label: "This weekend", href: `/${city.slug}/search?when=weekend`, items: inWeekend },
@@ -271,15 +272,28 @@ export async function getHome(citySlug: string, user: User | null, now = new Dat
 export async function getListingDetail(citySlug: string, slug: string, now = new Date()): Promise<ListingDetail> {
   const city = await cityOr404(citySlug);
   const listing = await repo.listings.bySlug(city.id, slug);
-  if (!listing || listing.status !== "live" || (await repo.hosts.byId(listing.hostId))?.status !== "approved") throw notFound("Listing not found");
+  if (!listing || !(await isPublic(listing))) throw notFound("Listing not found");
   return buildListingDetail(city, listing.id, now);
 }
 
-export async function getListingDetailById(id: string, now = new Date()): Promise<ListingDetail> {
+export async function getListingDetailById(id: string, opts: { token?: string | null; now?: Date } = {}): Promise<ListingDetail> {
+  const now = opts.now ?? new Date();
   const listing = await repo.listings.byId(id);
-  if (!listing || !(await isPublic(listing))) throw notFound("Listing not found");
+  if (!listing) throw notFound("Listing not found");
+  const host = listing.visibility === "private" ? await repo.hosts.byId(listing.hostId) : null;
+  const privateOk = !!host && isBookableByLink(listing, host, opts.token);
+  if (!privateOk && !(await isPublic(listing))) throw notFound("Listing not found");
   const city = (await repo.cities.byId(listing.cityId))!;
   return buildListingDetail(city, id, now);
+}
+
+/** A private listing's detail page, resolved by its share token. Null when the token matches nothing live. */
+export async function getListingByToken(token: string, now = new Date()): Promise<ListingDetail | null> {
+  const listing = await repo.listings.byShareToken(token);
+  if (!listing || listing.visibility !== "private" || listing.status !== "live") return null;
+  const host = await repo.hosts.byId(listing.hostId);
+  if (!host || !canOperate(host)) return null;
+  return getListingDetailById(listing.id, { token, now });
 }
 
 async function buildListingDetail(city: City, id: string, now: Date): Promise<ListingDetail> {
@@ -363,7 +377,7 @@ async function buildVenueDetail(city: City, id: string, now: Date): Promise<Venu
  */
 export async function getHostProfile(slug: string, now = new Date()): Promise<HostProfile> {
   const host = await repo.hosts.bySlug(slug);
-  if (!host || host.status !== "approved") throw notFound("Host not found");
+  if (!host || host.status !== "approved" || isStandalone(host)) throw notFound("Host not found");
   const [allListings, allVenues, cities, followers] = await Promise.all([
     repo.listings.listByHost(host.id),
     repo.venues.listByHost(host.id),
@@ -371,7 +385,7 @@ export async function getHostProfile(slug: string, now = new Date()): Promise<Ho
     repo.hosts.followerCounts([host.id]),
   ]);
   const live = new Set(cities.map((c) => c.id));
-  const listings = allListings.filter((l) => l.status === "live" && live.has(l.cityId));
+  const listings = allListings.filter((l) => l.status === "live" && l.visibility === "public" && live.has(l.cityId));
   const venues = allVenues.filter((v) => v.status === "live" && live.has(v.cityId));
 
   const events: ListingCard[] = [];
@@ -405,14 +419,14 @@ export async function allIndexablePaths() {
   const out: { path: string; priority: number }[] = [];
   for (const c of cities) {
     out.push({ path: `/${c.slug}`, priority: 1 });
-    for (const cat of cats.filter((x) => x.parentId === null)) {
+    for (const cat of cats.filter((x) => x.parentId === null && !x.hidden)) {
       out.push({ path: `/${c.slug}/${cat.slug}`, priority: 0.8 });
-      for (const sub of cats.filter((x) => x.parentId === cat.id)) out.push({ path: `/${c.slug}/${cat.slug}/${sub.slug}`, priority: 0.6 });
+      for (const sub of cats.filter((x) => x.parentId === cat.id && !x.hidden)) out.push({ path: `/${c.slug}/${cat.slug}/${sub.slug}`, priority: 0.6 });
     }
     for (const l of await repo.listings.listLive(c.id)) out.push({ path: `/${c.slug}/e/${l.slug}`, priority: 0.7 });
     for (const v of await repo.venues.listLive(c.id)) out.push({ path: `/${c.slug}/v/${v.slug}`, priority: 0.7 });
   }
-  for (const h of await repo.hosts.list()) if (h.status === "approved") out.push({ path: `/h/${h.slug}`, priority: 0.5 });
+  for (const h of await repo.hosts.list()) if (h.status === "approved" && !isStandalone(h)) out.push({ path: `/h/${h.slug}`, priority: 0.5 });
   return out;
 }
 

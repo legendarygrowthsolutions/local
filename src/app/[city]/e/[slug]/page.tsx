@@ -28,7 +28,8 @@ async function load(params: Params) {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const d = await load(params);
-  const title = `${d.listing.title} at ${d.listing.venueName}, ${d.area.name}`;
+  const place = [d.listing.venueName ?? "Venue to be shared", d.area?.name].filter(Boolean).join(", ");
+  const title = `${d.listing.title} at ${place}`;
   return {
     title,
     description: `${d.listing.summary} ${d.card.whenLabel}. ${d.card.priceLabel}. Book on local.`,
@@ -88,12 +89,14 @@ export default async function EventPage({ params }: { params: Params }) {
               <Fact {...dateFact} sub={[durLabel && template.schedule !== "date_range" ? durLabel : null, dateFact.sub].filter(Boolean).join(" · ")} />
               <Fact
                 icon={<MapPin />}
-                title={listing.venueName}
-                sub={`${d.area.name}, ${d.city.name}`}
+                title={listing.venueName ?? listing.address ?? d.city.name}
+                sub={[d.area?.name, d.city.name].filter(Boolean).join(", ")}
                 action={
+                  listing.lat != null && listing.lng != null ? (
                   <Link href={directionsUrl(listing.lat, listing.lng)} target="_blank" rel="noopener noreferrer" className="flex-none text-[13px] font-bold text-brand hover:underline">
                     Directions
                   </Link>
+                  ) : null
                 }
               />
             </ul>
@@ -139,7 +142,11 @@ export default async function EventPage({ params }: { params: Params }) {
             )}
 
             <Section title="Location">
-              <MapCard lat={listing.lat} lng={listing.lng} label={listing.venueName} address={listing.address} />
+              {listing.lat != null && listing.lng != null ? (
+                <MapCard lat={listing.lat} lng={listing.lng} label={listing.venueName ?? listing.address ?? ""} address={listing.address ?? ""} />
+              ) : (
+                <p className="text-[14px] text-ink-muted">{listing.address ?? "Location shared on booking"}</p>
+              )}
             </Section>
           </div>
         </div>

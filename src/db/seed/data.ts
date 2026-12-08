@@ -2,7 +2,7 @@ import type {
   Area, Block, Booking, Category, City, Host, HostMember, JourneyTemplate, Listing, Resource, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
-import { daysBetween, todayIST } from "@/lib/time";
+import { addDays, daysBetween, todayIST } from "@/lib/time";
 import { hostSlugFrom } from "@/lib/slug";
 
 import meta from "./fixtures/meta.json";
@@ -118,6 +118,28 @@ export function loadSeedData(now = new Date()): SeedData {
     bookings: c<Booking[]>(bookings).filter((b) => (!b.listingId || listingIds.has(b.listingId)) && (!b.venueId || venueIds.has(b.venueId))),
     coupons: c(coupons),
   };
+}
+
+/**
+ * Demo-only: an imported listing whose sessions have all passed gets its sessions moved forward in whole weeks until its
+ * last session is at least a week out, so the upcoming-only rails are never empty on a live clock. loadImportedData keeps
+ * the absolute dates; this runs only on the demo seed path.
+ */
+export function keepImportedSessionsUpcoming(im: ImportedData, now = new Date()): ImportedData {
+  const floor = addDays(todayIST(now), 7);
+  const byListing = new Map<string, Session[]>();
+  for (const s of im.sessions) byListing.set(s.listingId, [...(byListing.get(s.listingId) ?? []), s]);
+  const moved: Session[] = [];
+  for (const list of byListing.values()) {
+    const last = list.reduce((m, s) => (s.endsAt > m ? s.endsAt : m), "");
+    if (last.slice(0, 10) >= floor) {
+      moved.push(...list);
+      continue;
+    }
+    const weeks = Math.ceil(daysBetween(last.slice(0, 10), floor) / 7);
+    moved.push(...shiftDates(list, weeks * 7));
+  }
+  return { ...im, sessions: moved };
 }
 
 /** Imported listings keep their real, absolute dates (never re-anchored). */

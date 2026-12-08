@@ -4,12 +4,14 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getSessionUser } from "@/lib/session";
 import { memberships } from "@/services/host";
+import { isStandalone } from "@/services/organiser";
 import { getCities } from "@/services/catalog";
 import { Logo } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 import { ApplyForm } from "@/components/host/apply-form";
 import { ApplicationStatus } from "@/components/host/application-status";
 import { ApplyLayout, HOST_POINTS } from "@/components/host/apply-layout";
+import { requestUpgradeAction } from "./upgrade-actions";
 
 export const metadata: Metadata = {
   title: "Host on local.",
@@ -21,6 +23,29 @@ export default async function HostApply({ searchParams }: { searchParams: Promis
   const { edit } = await searchParams;
   const ms = user ? await memberships(user.id) : [];
   const owned = ms.find((m) => m.member.role === "owner")?.host;
+  const organiser = ms.find((m) => m.member.role === "owner" && isStandalone(m.host) && m.host.status === "approved")?.host;
+  if (organiser) {
+    return (
+      <Shell>
+        <div>
+          <h1 className="font-display text-4xl font-bold leading-[1.05] md:text-5xl">
+            Go public<span className="text-brand">.</span>
+          </h1>
+          <p className="mt-3 text-lg text-muted">Ask us to review {organiser.brandName} for a public listing on local. Your private events keep working while we review.</p>
+        </div>
+        {organiser.reviewNote && (
+          <div className="rounded-2xl bg-warn-tint p-4 text-sm text-warn">
+            <b>Note from the local. team:</b> {organiser.reviewNote}
+          </div>
+        )}
+        <form action={requestUpgradeAction}>
+          <Button type="submit" size="lg" block>
+            Request public listing
+          </Button>
+        </form>
+      </Shell>
+    );
+  }
   if (ms.some((m) => m.host.status === "approved")) redirect("/host");
 
   if (user && owned && !(edit && owned.status === "changes")) {

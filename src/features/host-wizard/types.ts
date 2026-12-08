@@ -10,6 +10,7 @@ export interface WizardCatalog {
 export interface WizardHost {
   type: string;
   kycStatus: string;
+  mode: "marketplace" | "standalone";
   cityName: string;
 }
 

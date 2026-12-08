@@ -19,7 +19,7 @@ const LANGS = ["English", "Hindi", "Marathi", "Gujarati", "Tamil", "Bengali"];
 const AGES = ["All ages", "12+", "16+", "18+", "21+"];
 
 export function EventBasics({ v, set, errors, catalog }: P) {
-  const cats = catalog.categories.filter((c) => c.slug !== "sports");
+  const cats = catalog.categories.filter((c) => c.slug !== "sports" && !c.hidden);
   const cat = cats.find((c) => c.id === v.categoryId);
   return (
     <>
@@ -50,7 +50,7 @@ export function EventBasics({ v, set, errors, catalog }: P) {
             <span className="text-sm font-semibold">
               Type <span className="font-normal text-muted">(optional)</span>
             </span>
-            <ChipSelect options={cat.children.map((s) => ({ id: s.id, label: s.name }))} value={v.subcategoryId ? [v.subcategoryId] : []} onChange={(x) => set({ subcategoryId: x[0] === v.subcategoryId ? null : x[0] })} />
+            <ChipSelect options={cat.children.filter((s) => !s.hidden).map((s) => ({ id: s.id, label: s.name }))} value={v.subcategoryId ? [v.subcategoryId] : []} onChange={(x) => set({ subcategoryId: x[0] === v.subcategoryId ? null : x[0] })} />
           </div>
         )}
       </Card>
@@ -82,10 +82,10 @@ export function EventLocation({ v, set, errors, catalog, host }: P) {
     <>
       <Card title="Where is it?" sub={`Listings go live in ${host.cityName}.`}>
         <Field label="Venue name" error={errors.venueName}>
-          <input className={inputCls} value={v.venueName} onChange={(e) => set({ venueName: e.target.value })} placeholder="e.g. The Courtyard Studio" />
+          <input className={inputCls} value={v.venueName ?? ""} onChange={(e) => set({ venueName: e.target.value })} placeholder="e.g. The Courtyard Studio" />
         </Field>
         <Field label="Area" error={errors.areaId}>
-          <select className={inputCls} value={v.areaId} onChange={(e) => set({ areaId: e.target.value })}>
+          <select className={inputCls} value={v.areaId ?? ""} onChange={(e) => set({ areaId: e.target.value })}>
             <option value="">Choose an area</option>
             {catalog.areas.map((a) => (
               <option key={a.id} value={a.id}>
@@ -95,7 +95,7 @@ export function EventLocation({ v, set, errors, catalog, host }: P) {
           </select>
         </Field>
         <Field label="Full address" error={errors.address}>
-          <textarea className={cn(inputCls, "h-20 resize-none py-3")} value={v.address} onChange={(e) => set({ address: e.target.value })} placeholder="Building, street, landmark" />
+          <textarea className={cn(inputCls, "h-20 resize-none py-3")} value={v.address ?? ""} onChange={(e) => set({ address: e.target.value })} placeholder="Building, street, landmark" />
         </Field>
       </Card>
       <MediaPicker media={v.media} onChange={(media) => set({ media })} />
@@ -164,7 +164,7 @@ function defaultTickets(mode: string, schedule: string, locked: boolean): Ticket
   return [{ name: "General admission", description: "", price, qty: 100, perOrderMax: 6, isPass: false, sessionIndex: null }];
 }
 
-function SessionsEditor({ v, set, schedule, mode, error }: { v: EventListingInput; set: P["set"]; schedule: string; mode: string; error?: string }) {
+export function SessionsEditor({ v, set, schedule, mode, error }: { v: EventListingInput; set: P["set"]; schedule: string; mode: string; error?: string }) {
   const setSession = (i: number, p: Partial<SessionInput>) => set({ sessions: v.sessions.map((s, j) => (j === i ? { ...s, ...p } : s)) });
   const first = v.sessions[0];
 

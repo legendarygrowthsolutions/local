@@ -15,7 +15,7 @@ import { config } from "@/lib/config";
 import { badRequest, conflict, notFound, ServiceError } from "./errors";
 import { rateLimit } from "./rate-limit";
 import { assertCouponUsable } from "./coupons";
-import { isPublic } from "./visibility";
+import { isBookableByLink, isPublic } from "./visibility";
 import { cancelWithRefund, confirmCheckout } from "./payments";
 
 const ACTIVE_HOLD: Booking["status"][] = ["held", "pending_payment"];
@@ -81,7 +81,11 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
   }
 
   const listing = await repo.listings.byId(req.targetId);
-  if (!listing || !(await isPublic(listing))) throw notFound("Listing not found");
+  if (!listing) throw notFound("Listing not found");
+  if (listing.visibility === "private") {
+    const host = await repo.hosts.byId(listing.hostId);
+    if (!host || !isBookableByLink(listing, host, req.shareToken)) throw notFound("Listing not found");
+  } else if (!(await isPublic(listing))) throw notFound("Listing not found");
   const tpl = (await repo.templates.byId(listing.templateId))!;
   const { items, subtotal, session, startsAt, endsAt } = await buildTicketLines(listing, tpl, req, now);
 
@@ -109,7 +113,7 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
     venueId: null,
     cityId: listing.cityId,
     title: listing.title,
-    venueName: listing.venueName,
+    venueName: listing.venueName ?? "",
     status: free ? (tpl.rules.hostApprovalPerBooking ? "requested" : "confirmed") : "held",
     items,
     price,
@@ -467,7 +471,7 @@ async function toView(b: Booking, now: Date): Promise<BookingView> {
   if (b.listingId) {
     const l = await repo.listings.byId(b.listingId);
     if (l) {
-      href = `/${city?.slug}/e/${l.slug}`;
+      href = l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : `/${city?.slug}/e/${l.slug}`;
       kindLabel = cats.find((c) => c.id === l.categoryId)?.singular ?? kindLabel;
     }
   } else if (b.venueId) {

@@ -93,7 +93,7 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
   const count = opts.count ?? 1;
   const vars: MessageVars = {
     title: b.title,
-    venue: b.venueName,
+    venue: b.venueName || "Venue to be shared",
     when: formatWhen(b.startsAt, now),
     code: b.code,
     customer: b.attendee?.name ?? user?.name ?? "Guest",

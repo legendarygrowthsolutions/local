@@ -22,7 +22,8 @@ export const reference = {
 /**
  * Load the reference data into a fresh database (no cities yet); a no-op otherwise, so it's safe on
  * every start and never brings back something an admin deleted. Inserts only ids that are missing,
- * so it can also run under the demo seed. Returns how many rows it added.
+ * so it can also run under the demo seed. Returns how many rows it added. Reference rows added after
+ * launch reach existing databases through a one-time migration (see 0008_private_event_reference).
  */
 export async function seedReference(db: Db) {
   let added = 0;

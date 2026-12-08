@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { m } from "motion/react";
 import {
-  BarChart3, CalendarRange, ExternalLink, LayoutDashboard, ListChecks, Menu, ScanLine, Settings, Ticket, Users, Wallet,
+  ArrowUpRight, BarChart3, CalendarRange, ExternalLink, LayoutDashboard, ListChecks, Menu, ScanLine, Settings, Ticket, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
@@ -13,7 +13,7 @@ import { useSwitchHost } from "@/lib/api/host-hooks";
 import { cn } from "@/lib/utils";
 
 export interface ShellProps {
-  host: { id: string; brandName: string; type: string; kycStatus: string };
+  host: { id: string; brandName: string; type: string; kycStatus: string; mode: "marketplace" | "standalone" };
   role: "owner" | "manager";
   /** A manager limited to some of the host's venues and events. */
   scoped?: boolean;
@@ -24,13 +24,13 @@ export interface ShellProps {
   children: React.ReactNode;
 }
 
-type NavItem = { href: string; label: string; icon: LucideIcon; owner?: boolean; venue?: boolean; exact?: boolean };
+type NavItem = { href: string; label: string; icon: LucideIcon; owner?: boolean; venue?: boolean; exact?: boolean; publicOnly?: boolean };
 // Wireframe 19 order and labels ("Reviews" is out of scope for v1).
 const NAV: NavItem[] = [
   { href: "/host", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/host/listings", label: "Listings", icon: ListChecks },
   { href: "/host/bookings", label: "Bookings", icon: Ticket },
-  { href: "/host/slots", label: "Slots & calendar", icon: CalendarRange, venue: true },
+  { href: "/host/slots", label: "Slots & calendar", icon: CalendarRange, venue: true, publicOnly: true },
   { href: "/host/checkin", label: "Check-in scanner", icon: ScanLine },
   { href: "/host/reports", label: "Reports", icon: BarChart3 },
   { href: "/host/payouts", label: "Payouts", icon: Wallet, owner: true },
@@ -43,7 +43,8 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
   const router = useRouter();
   const [more, setMore] = useState(false);
   const switchHost = useSwitchHost();
-  const items = NAV.filter((n) => (!n.owner || role === "owner") && (!n.venue || hasVenues));
+  const isOrganiser = host.mode === "standalone";
+  const items = NAV.filter((n) => (!n.owner || role === "owner") && (!n.venue || hasVenues) && !(n.publicOnly && isOrganiser));
   const active = (n: NavItem) => (n.exact ? pathname === n.href : pathname.startsWith(n.href));
   const primary = items.filter((n) => ["/host", "/host/listings", "/host/bookings", "/host/checkin"].includes(n.href));
   const rest = items.filter((n) => !primary.includes(n));
@@ -106,6 +107,11 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
           })}
         </nav>
         <div className="mt-auto flex flex-col gap-3 pt-6">
+          {isOrganiser && role === "owner" && (
+            <Link href="/host/apply" className="flex h-10 items-center justify-center rounded-[10px] border border-brand px-3 text-sm font-semibold text-brand-ink hover:bg-tint">
+              List publicly
+            </Link>
+          )}
           {RoleCard}
           <Link href={`/${citySlug}`} className="flex items-center gap-2 px-3 text-sm text-muted hover:text-ink">
             <ExternalLink className="size-4" /> Back to local.
@@ -165,6 +171,11 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
           <Link href={`/${citySlug}`} onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-semibold text-muted hover:bg-field">
             <ExternalLink className="size-5" /> Back to local.
           </Link>
+          {isOrganiser && role === "owner" && (
+            <Link href="/host/apply" onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-semibold text-brand-ink hover:bg-field">
+              <ArrowUpRight className="size-5 text-brand" /> List publicly
+            </Link>
+          )}
           {memberships.length > 1 && (
             <div className="mt-2 rounded-xl bg-feature p-3">
               <p className="mb-1 text-xs font-semibold text-feature-muted">Switch host</p>

@@ -7,7 +7,7 @@ type Json = string;
 
 export interface CitiesTable { id: string; slug: string; name: string; state: string; lat: number; lng: number; active: Bool; tagline: string }
 export interface AreasTable { id: string; cityId: string; slug: string; name: string; lat: number; lng: number }
-export interface CategoriesTable { id: string; slug: string; name: string; singular: string; parentId: string | null; icon: string; sort: number; blurb: string | null }
+export interface CategoriesTable { id: string; slug: string; name: string; singular: string; parentId: string | null; icon: string; sort: number; blurb: string | null; hidden: Bool }
 export interface JourneyTemplatesTable {
   id: string; name: string; description: string; allowedCategories: Json; bookingMode: string; schedule: string; pricing: string;
   ticketScope: string | null; steps: Json; rules: Json; fees: Json; cancellation: Json; ctaLabel: string; sort: number; active: Bool;
@@ -24,6 +24,7 @@ export interface HostsTable {
   kycStatus: string; status: string; since: string; contactName: string; contactPhone: string; email: string | null;
   website: string | null; gstin: string | null; expectedPerMonth: string; wantsPaid: Bool; reviewNote: string | null; submittedAt: string;
   settings: Json | null;
+  mode: string;
 }
 export interface HostDocumentsTable { id: string; hostId: string; kind: string; fileName: string; mediaId: string | null; status: string; sort: number }
 export interface HostMembersTable {
@@ -31,10 +32,11 @@ export interface HostMembersTable {
   invitedBy: string | null; createdAt: string; scope: Json | null;
 }
 export interface ListingsTable {
-  id: string; hostId: string; cityId: string; areaId: string; categoryId: string; subcategoryId: string | null; templateId: string;
-  slug: string; title: string; summary: string; description: string; media: Json; venueName: string; address: string; lat: number;
-  lng: number; ageLimit: string; languages: Json; tags: Json; thingsToKnow: Json; externalUrl: string | null; status: string;
+  id: string; hostId: string; cityId: string; areaId: string | null; categoryId: string; subcategoryId: string | null; templateId: string;
+  slug: string; title: string; summary: string; description: string; media: Json; venueName: string | null; address: string | null; lat: number | null;
+  lng: number | null; ageLimit: string; languages: Json; tags: Json; thingsToKnow: Json; externalUrl: string | null; status: string;
   featuredRank: number | null; formFields: Json; createdAt: string; reviewNote: string | null;
+  visibility: string; shareToken: string | null; inviteOnly: Bool;
 }
 export interface ListingSessionsTable { id: string; listingId: string; startsAt: string; endsAt: string; capacity: number; sold: number; label: string }
 export interface TicketTypesTable {

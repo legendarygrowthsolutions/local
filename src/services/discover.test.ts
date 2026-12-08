@@ -1,11 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { repo } from "@/repositories";
 import { setupTestDb } from "@/test/db";
 import { makeListing } from "@/test/fixtures";
 import { ServiceError } from "./errors";
 import { getHome, getListingDetail, getSavedCards, getVenueDetail, searchListings } from "./discover";
 
-setupTestDb();
+// Imported Nagpur listings carry fixed session dates (Oct to Jan). Pin the clock inside that window so the rails stay populated on any real day.
+const CLOCK = new Date("2026-10-01T06:00:00+05:30");
+vi.setSystemTime(CLOCK);
+setupTestDb(CLOCK);
 
 async function err(p: Promise<unknown>) {
   try {

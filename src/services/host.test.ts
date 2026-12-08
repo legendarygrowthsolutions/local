@@ -146,7 +146,7 @@ describe("venue / event scoping", () => {
     const m = await inviteMember(owner, staff.phone, undefined, [targetsBefore[0].id]);
     const ctx = await ctxFor(staff.id);
     const { input } = await getListingInput(owner, targetsBefore.find((t) => t.kind === "event")!.id);
-    const saved = await saveListing(ctx, { ...(input as EventListingInput), title: "Scoped staff draft" }, false);
+    const saved = await saveListing(ctx, { ...(input as EventListingInput), title: "Scoped staff draft", visibility: "private" as const }, false);
     expect(ctx.scope).toContain(saved.id);
     const again = await ctxFor(staff.id);
     expect(again.scope).toEqual([targetsBefore[0].id, saved.id]);
@@ -268,12 +268,12 @@ describe("listing lifecycle", () => {
   });
 
   it("create → review → admin approve → discoverable; edits keep ticket ids and sold counts", async () => {
-    const ctx = await ctxFor("u_host");
+    const ctx = await ctxFor("u_venue"); // h_mumbai_5, a non-organiser host: public listings go to review
     const title = "Zyzzyva Integration Night";
     const { id, status } = await saveListing(ctx, input(title), true);
     expect(status).toBe("review");
     const created = (await repo.listings.byId(id))!;
-    expect(created).toMatchObject({ hostId: "h_mumbai_1", cityId: "c_mumbai", status: "review", title });
+    expect(created).toMatchObject({ hostId: "h_mumbai_5", cityId: "c_mumbai", status: "review", title });
     const tickets = await repo.listings.ticketTypes([id]);
     expect(tickets.map((t) => [t.name, t.price, t.qty, t.perOrderMax])).toEqual([
       ["Early bird", 299.5, 40, 4],
@@ -343,7 +343,7 @@ describe("listing lifecycle", () => {
   it("host application: creates a pending host + owner membership; no duplicates", async () => {
     const u = await makeUser();
     const app = {
-      type: "organiser" as const, brandName: "Fresh Host", cityId: "c_pune", contactName: "C", email: "", instagram: "", website: "", bio: "We host things for people in Pune.",
+      type: "community" as const, brandName: "Fresh Host", cityId: "c_pune", contactName: "C", email: "", instagram: "", website: "", bio: "We host things for people in Pune.",
       expectedPerMonth: "1–2" as const, wantsPaid: true, gstin: "27abcde1234f1z5", documents: [{ kind: "pan" as const, fileName: "pan.pdf", data: PDF }, { kind: "bank" as const, fileName: "b.pdf", data: PDF }],
     };
     // Documents must be real PDF/JPEG/PNG bytes, and can't be kept from someone else's application.

@@ -34,6 +34,7 @@ for (const [name, path] of PUBLIC) {
 }
 
 test("signed-in areas — user, host, admin", async ({ page }) => {
+  test.setTimeout(180_000); // ~17 page loads and audits in one test; the 60s default is the whole test's budget
   await login(page, "9876543210");
   for (const path of ["/me", "/me/bookings", "/legal"]) {
     await page.goto(path);

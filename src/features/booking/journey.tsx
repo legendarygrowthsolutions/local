@@ -16,6 +16,7 @@ import { formatINR } from "@/lib/pricing";
 import { formatDate, formatMins, formatRange, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { buildScreens, type ScreenId } from "./screens";
+import { locationLine } from "./location";
 import { selectionSummary, TicketSelect } from "./ticket-select";
 import { SlotSelect, slotSummary } from "./slot-select";
 import { DetailsForm, detailsErrors } from "./details-form";
@@ -34,6 +35,8 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const token = params.get("t");
+  const stepHref = (s: string) => `${pathname}?${new URLSearchParams({ ...(token ? { t: token } : {}), step: s })}`;
   const { data: me } = useMe();
   const key = draftKey(target);
   const { draft, patch, clear } = useDraft(key);
@@ -81,7 +84,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
 
   const go = (id: ScreenId) => {
     setShowErrors(false);
-    router.push(`${pathname}?step=${id}`, { scroll: true });
+    router.push(stepHref(id), { scroll: true });
   };
 
   const request = (): HoldRequest => {
@@ -92,6 +95,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
     return {
       kind: "listing",
       targetId: target.detail.listing.id,
+      shareToken: token,
       sessionId: draft.passMode ? null : draft.sessionId ?? null,
       tickets: Object.entries(draft.tickets)
         .filter(([, q]) => q > 0)
@@ -237,7 +241,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
                   request={request()}
                   card={target.detail.card}
                   onHeld={(b) => patch({ bookingId: b.id })}
-                  onBack={() => router.replace(`${pathname}?step=select`)}
+                  onBack={() => router.replace(stepHref("select"))}
                   policy={policy}
                   onState={(booking, busy) => setHeld({ booking, busy })}
                   details={reviewEditsDetails ? { attendee, onChange: (a) => patch({ attendee: a }), fields: reviewFields, showErrors } : undefined}
@@ -255,7 +259,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
               <Cover media={target.detail.card.media} tone={target.detail.card.tone} icon={target.detail.card.icon} alt="" className="size-16 shrink-0 rounded-xl" sizes="64px" />
               <div className="min-w-0">
                 <p className="line-clamp-2 font-semibold leading-snug">{title}</p>
-                <p className="truncate text-sm text-muted">{target.kind === "e" ? `${target.detail.listing.venueName}, ${target.detail.area.name}` : target.detail.area.name}</p>
+                <p className="truncate text-sm text-muted">{target.kind === "e" ? locationLine(target.detail.listing.venueName, target.detail.area?.name, target.detail.listing.address) : target.detail.area.name}</p>
               </div>
             </div>
             {firstSession && !draft.passMode && (

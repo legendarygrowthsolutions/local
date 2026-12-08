@@ -5,6 +5,7 @@ import { getSessionUser } from "./session";
 import { resolveHostContext, type HostContext } from "@/services/host";
 import { unauthorized } from "@/services/errors";
 import { ServiceError } from "@/services/errors";
+import { canOperate } from "@/services/organiser";
 
 export const HOST_COOKIE = "lcl_host";
 
@@ -29,7 +30,7 @@ export async function requireHostPage(path: string, opts: { owner?: boolean } = 
   if (!user) redirect(`/login?next=${encodeURIComponent(path)}`);
   const ctx = await resolveHostContext(user, (await cookies()).get(HOST_COOKIE)?.value);
   if (!ctx) redirect("/host/apply");
-  if (ctx.host.status !== "approved") redirect("/host/apply");
+  if (!canOperate(ctx.host)) redirect("/host/apply");
   if (opts.owner && !ctx.isOwner) redirect("/host?denied=1");
   return ctx;
 }

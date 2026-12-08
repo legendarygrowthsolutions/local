@@ -2,7 +2,7 @@ import "server-only";
 import { isPayAtVenue, type Booking } from "@/contracts";
 import { repo } from "@/repositories";
 import { addDays, daysBetween, fromISO, istParts, weekdayOf } from "@/lib/time";
-import { assertApproved, hostTargets, type HostContext } from "./host";
+import { assertOperate, hostTargets, type HostContext } from "./host";
 
 /**
  * Host reports: income, occupancy and timing patterns over a date range (by booking start date,
@@ -65,7 +65,7 @@ export function reportWindow(range: ReportRange, from: string | undefined, to: s
 }
 
 export async function hostReport(ctx: HostContext, range: ReportRange, custom: { from?: string; to?: string; target?: string } = {}, now = new Date()): Promise<HostReport> {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { from, to } = reportWindow(range, custom.from, custom.to, now);
   const days = daysBetween(from, to) + 1;
   const prevFrom = addDays(from, -days);
@@ -189,7 +189,7 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
 
 /** CSV of the report's bookings, one row per booking. */
 export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom: { from?: string; to?: string; target?: string } = {}, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { from, to } = reportWindow(range, custom.from, custom.to, now);
   const { listings, venues } = await hostTargets(ctx);
   const all = (await repo.bookings.listForTargets(listings.map((l) => l.id), venues.map((v) => v.id))).filter((b) => {
