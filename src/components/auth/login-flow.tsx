@@ -9,6 +9,7 @@ import { PhoneSchema } from "@/contracts";
 import { useSendOtp, useVerifyOtp } from "@/lib/api/hooks";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
+import { Mosaic } from "./mosaic";
 import { OtpInput } from "./otp-input";
 
 /** Only same-site paths: rejects `//host`, `/\\host` and anything that parses to another origin. */
@@ -22,10 +23,14 @@ export function safeNext(next: string | null, fallback = "/") {
   }
 }
 
+/** Signed-in areas: skipping sign-in can't land there, it would only bounce back to this page. */
+const SIGNED_IN_ONLY = /^\/(?:me|book|admin|host|onboarding)(?:[/?#]|$)/;
+
 export function LoginFlow() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
+  const skipTo = SIGNED_IN_ONLY.test(next) ? "/" : next;
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -84,7 +89,7 @@ export function LoginFlow() {
           <Logo />
         )}
         {step === "phone" && (
-          <Link href={next} className="text-[13px] font-semibold text-muted hover:text-ink">
+          <Link href={skipTo} className="text-[13px] font-semibold text-muted hover:text-ink">
             Skip for now
           </Link>
         )}
@@ -221,35 +226,5 @@ export function LoginFlow() {
         )}
       </AnimatePresence>
     </main>
-  );
-}
-
-/** Decorative tone-on-tone tiles (wireframe 01). Purely visual, so hidden from assistive tech. */
-function Mosaic() {
-  const tile = "relative flex items-end overflow-hidden rounded-[18px] p-2.5 text-xs font-semibold";
-  return (
-    <div className="grid grid-cols-3 grid-rows-[124px_124px] gap-2 lg:grid-rows-[180px_180px] lg:gap-3" aria-hidden>
-      <div className={`${tile} row-span-2 bg-feature text-feature-muted`}>
-        <span className="absolute -right-[50px] -top-10 size-[140px] rounded-full bg-feature-2" />
-        <span className="absolute left-[18px] top-[90px] size-[54px] rounded-full bg-spark" />
-        <span className="relative">Live gigs</span>
-      </div>
-      <div className={`${tile} bg-tone-1 text-ink-2`}>
-        <span className="absolute -right-[18px] -top-[18px] size-[70px] rounded-full border-8 border-[#d3dccf]" />
-        <span className="relative">Pickleball</span>
-      </div>
-      <div className={`${tile} bg-tone-2 text-ink-2`}>
-        <span className="absolute left-3.5 top-[18px] h-10 w-20 rounded-t-full bg-[#e7d8cf]" />
-        <span className="relative">Pottery</span>
-      </div>
-      <div className={`${tile} bg-tone-3 text-ink-2`}>
-        <span className="absolute -left-[20%] top-[34px] h-3.5 w-[140%] -rotate-[14deg] bg-[#d3dae6]" />
-        <span className="relative">Run club</span>
-      </div>
-      <div className={`${tile} bg-tone-0 text-ink-2`}>
-        <span className="absolute right-3.5 top-3.5 size-[54px] rotate-[18deg] rounded-xl bg-[#cfe3e1]" />
-        <span className="relative">Art shows</span>
-      </div>
-    </div>
   );
 }

@@ -13,8 +13,10 @@ import { StickyCta } from "@/components/listing/sticky-cta";
 import { Rail } from "@/components/listing/rail";
 import { UrgencyTag } from "@/components/listing/listing-card";
 import { abs, breadcrumbs, eventJsonLd, JsonLd } from "@/lib/seo";
+import { placeForListing } from "@/services/places-seo";
 import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { formatINR } from "@/lib/pricing";
+import { externalBooking } from "@/lib/external-booking";
 import { cn } from "@/lib/utils";
 
 type Params = Promise<{ city: string; slug: string }>;
@@ -46,7 +48,10 @@ export default async function EventPage({ params }: { params: Params }) {
   const durMins = Math.round((new Date(first.endsAt).getTime() - new Date(first.startsAt).getTime()) / 60000);
   const bookable = template.bookingMode !== "none";
   const soldOut = card.urgency === "Sold out";
-  const ctaHref = bookable ? `/book/e/${listing.id}` : `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`;
+  // Listing-only events with a ticketing page elsewhere send people there; without one the CTA is directions.
+  const external = bookable ? null : externalBooking(listing.externalUrl, card.priceFrom === null);
+  const ctaHref = bookable ? `/book/e/${listing.id}` : (external?.href ?? `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`);
+  const ctaLabel = external?.label ?? card.ctaLabel;
   const multi = sessions.length > 1;
   // Workshops run in batches; shows, garba nights and day passes just have dates.
   const batches = d.category.slug === "workshops";
@@ -58,20 +63,30 @@ export default async function EventPage({ params }: { params: Params }) {
         : template.schedule === "multi_day"
           ? { icon: <CalendarDays />, title: card.whenLabel, sub: `${sessions.length} days · day tickets or a season pass` }
           : { icon: <CalendarDays />, title: formatDate(f.ymd), sub: formatRange(first.startsAt, first.endsAt) };
-  const priceSub = template.bookingMode === "rsvp" ? "RSVP to save a spot" : template.bookingMode === "none" ? "No booking needed" : card.urgency ?? "Inclusive of taxes, fees extra";
+  const priceSub = template.bookingMode === "rsvp" ? "RSVP to save a spot" : template.bookingMode === "none" ? (external?.note ?? (card.priceFrom === null ? "Free entry" : "Pay at the venue")) : card.urgency ?? "Inclusive of taxes, fees extra";
 
   const durLabel = durMins > 0 && durMins < 1440 ? (durMins >= 60 ? `${Math.floor(durMins / 60)} h${durMins % 60 ? ` ${durMins % 60} min` : ""}` : `${durMins} min`) : null;
   const pills = [d.category.singular, d.subcategory?.name, listing.ageLimit !== "All ages" ? listing.ageLimit : null, listing.languages.join(" · ")].filter((x): x is string => !!x);
   const priceShort = card.priceFrom === null ? "Free" : formatINR(card.priceFrom);
   const priceTitle = template.bookingMode === "registration" ? "Entry from" : card.priceFrom === null ? "Entry" : "Starts from";
+  // What the share button sends (WhatsApp-friendly lines), followed by the canonical link.
+  const share = {
+    url: abs(card.href),
+    text: [
+      listing.title,
+      `📅 ${template.schedule === "single" ? `${formatDate(f.ymd)} · ${formatRange(first.startsAt, first.endsAt)}` : card.whenLabel}`,
+      `📍 ${listing.venueName}, ${d.area.name}, ${d.city.name}`,
+      `🎟️ ${card.priceFrom === null ? "Free" : `From ${priceShort}`}`,
+    ].join("\n"),
+  };
 
   return (
     <main className="pb-28 md:pb-10">
-      <JsonLd data={[eventJsonLd(d), breadcrumbs([{ name: d.city.name, path: `/${d.city.slug}` }, { name: d.category.name, path: `/${d.city.slug}/${d.category.slug}` }, { name: listing.title, path: card.href }])]} />
+      <JsonLd data={[...eventJsonLd(d, { placeId: await placeForListing(listing, d.city) }), breadcrumbs([{ name: d.city.name, path: `/${d.city.slug}` }, { name: d.category.name, path: `/${d.city.slug}/${d.category.slug}` }, { name: listing.title, path: card.href }])]} />
 
       <div className="mx-auto grid max-w-[1280px] md:grid-cols-[minmax(0,1fr)_380px] md:gap-10 md:px-8 md:pt-8">
         <div className="flex min-w-0 flex-col">
-          <DetailHero id={listing.id} title={listing.title} media={listing.media} tone={card.tone} icon={card.icon} fallback={`/${d.city.slug}`} />
+          <DetailHero id={listing.id} title={listing.title} media={listing.media} tone={card.tone} icon={card.icon} fallback={`/${d.city.slug}`} share={share} />
 
           {/* Content sheet: overlaps the hero on phones */}
           <div className="relative -mt-7 flex flex-col gap-[18px] rounded-t-[28px] bg-ground px-5 pt-[22px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
@@ -152,7 +167,7 @@ export default async function EventPage({ params }: { params: Params }) {
                 <p className="font-display text-3xl font-extrabold">{priceShort}</p>
               </div>
               <div className="flex gap-2">
-                <ShareButton title={listing.title} />
+                <ShareButton title={listing.title} text={share.text} url={share.url} />
                 <SaveButton id={listing.id} title={listing.title} size="md" />
               </div>
             </div>
@@ -160,9 +175,10 @@ export default async function EventPage({ params }: { params: Params }) {
             <Link
               href={ctaHref}
               target={bookable ? undefined : "_blank"}
+              rel={bookable ? undefined : "noopener noreferrer"}
               className={cn("inline-flex h-[54px] items-center justify-center rounded-2xl bg-brand text-base font-bold text-white hover:bg-brand-hover", soldOut && "pointer-events-none bg-line-strong text-muted")}
             >
-              {soldOut ? "Sold out" : card.ctaLabel}
+              {soldOut ? "Sold out" : ctaLabel}
             </Link>
             <p className="text-center text-xs text-muted">{priceSub}</p>
           </div>
@@ -175,7 +191,7 @@ export default async function EventPage({ params }: { params: Params }) {
         </div>
       )}
 
-      <StickyCta title={priceTitle} price={priceShort} href={ctaHref} label={soldOut ? "Sold out" : card.ctaLabel} disabled={soldOut} external={!bookable} />
+      <StickyCta title={priceTitle} price={priceShort} href={ctaHref} label={soldOut ? "Sold out" : ctaLabel} disabled={soldOut} external={!bookable} />
     </main>
   );
 }

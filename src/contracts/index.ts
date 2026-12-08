@@ -6,3 +6,7 @@ export * from "./user";
 export * from "./dto";
 export * from "./host";
 export * from "./admin";
+export * from "./guide";
+export * from "./place";
+export * from "./claim";
+export * from "./review";

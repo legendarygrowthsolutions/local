@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { Rail } from "@/components/listing/rail";
 import { abs, breadcrumbs, JsonLd, venueJsonLd } from "@/lib/seo";
 import { formatINR } from "@/lib/pricing";
+import { sportPlaces } from "@/lib/sport-words";
+import { perPlayer } from "@/lib/sports/themes";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -27,7 +29,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const d = await load(params);
   const sports = d.sports.map((s) => s.name).join(" & ");
   return {
-    title: `${d.venue.name}: ${sports} courts in ${d.area.name}, ${d.city.name}`,
+    title: `${d.venue.name}: ${sportPlaces(sports)} in ${d.area.name}, ${d.city.name}`,
     description: `Book ${sports.toLowerCase()} at ${d.venue.name}, ${d.area.name}. From ${formatINR(d.priceFrom)}/hr. ${d.venue.amenities.slice(0, 3).join(", ")}.`,
     alternates: { canonical: abs(d.card.href) },
   };
@@ -38,6 +40,9 @@ export default async function VenuePage({ params }: { params: Params }) {
   await trackView(d.venue.id);
   const { venue, card } = d;
   const open = card.whenLabel.startsWith("Open now");
+  // Single-sport venues show the per-player split by the price; multi-sport ones show it per sport below.
+  const only = d.sportSummaries.length === 1 ? d.sportSummaries[0] : null;
+  const split = only ? perPlayer(only.slug, only.priceFrom) : null;
   return (
     <main className="pb-28 md:pb-10">
       <JsonLd data={[venueJsonLd(d), breadcrumbs([{ name: d.city.name, path: `/${d.city.slug}` }, { name: "Sports", path: `/${d.city.slug}/sports` }, { name: venue.name, path: card.href }])]} />
@@ -96,6 +101,11 @@ export default async function VenuePage({ params }: { params: Params }) {
                 <SaveButton id={venue.id} title={venue.name} size="md" />
               </div>
             </div>
+            {split && (
+              <p className="-mt-2 text-sm font-semibold text-free">
+                {formatINR(split.each)} each for {split.label}
+              </p>
+            )}
             <p className="text-sm text-muted">Peak pricing on weekday evenings and weekends.</p>
             <Link href={`/book/v/${venue.id}`} className="inline-flex h-[54px] items-center justify-center rounded-2xl bg-brand text-base font-bold text-white hover:bg-brand-hover">
               Book a slot

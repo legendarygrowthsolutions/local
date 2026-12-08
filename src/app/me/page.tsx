@@ -83,7 +83,7 @@ export default async function MePage() {
           </Link>
         </nav>
 
-        <Link href={isHost ? "/host" : "/host/apply"} className="relative flex lg:hidden items-center gap-3 overflow-hidden rounded-[20px] bg-feature p-4 text-white">
+        <Link href={isHost ? "/host" : hostOf ? "/host/apply" : "/for-hosts"} className="relative flex lg:hidden items-center gap-3 overflow-hidden rounded-[20px] bg-feature p-4 text-white">
           <span className="absolute -right-[30px] -top-10 size-[110px] rounded-full bg-feature-2" aria-hidden />
           <span className="relative flex flex-1 flex-col gap-0.5">
             <span className="font-display text-[17px] font-extrabold">

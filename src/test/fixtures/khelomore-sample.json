@@ -1,0 +1,1392 @@
+{
+ "source": "khelomore.com",
+ "crawledAt": "2026-12-06T13:31:15.439Z",
+ "sampleDates": {
+  "weekday": "2026-12-09",
+  "weekend": "2026-12-12"
+ },
+ "venues": [
+  {
+   "id": 2276,
+   "name": "The Crossover Turf",
+   "aboutDetail": null,
+   "addressLine1": "Backside Dinanath High School, Dhantoli, Nagpur, Maharashtra 440012, India",
+   "addressLine2": null,
+   "locality": "Dhantoli",
+   "subLocality": "Indian Gymkhana",
+   "cityName": "Nagpur",
+   "pinCode": "440012",
+   "overallRating": "4.0",
+   "numberOfRatings": 8,
+   "startTime": "06:00",
+   "endTime": "23:59",
+   "maxPrice": "1600.0",
+   "minPrice": "1300.0",
+   "phone": "0",
+   "tandc": "<p>KheloMore provides slots given by the venue and bears no responsibility for usage of the facility that extends past the Government guidelines.</p><p>KheloMore is not responsible for any direct or indirect, for any loss, damage or injury to property or person in connection to the provided services by the facility</p><p><span style=\"color: rgb(0, 0, 0);\">Wear appropriate sports attire and shoes while playing.</span></p><p><span style=\"color: rgb(0, 0, 0);\">Be present at the venue 10 mins prior to the booked slot.</span></p><p><span style=\"color: rgb(0, 0, 0);\">Management is not responsible for loss of personal belongings or any injuries caused during the match.</span></p>",
+   "thingstoremember": null,
+   "active": false,
+   "status": 1,
+   "bookingCount": 53,
+   "location": {
+    "lat": "21.1360154",
+    "lon": "79.0842887"
+   },
+   "imageURLs": [
+    "https://img1.khelomore.com/venues/2276/images/1040x490/Untitled-design--23-.jpg",
+    "https://img3.khelomore.com/venues/2276/images/1040x490/Untitled-design--25-.jpg"
+   ],
+   "mainImageURL": "https://img3.khelomore.com/venues/2276/coverphoto/1040x490/Untitled-design--24-.jpg",
+   "amenities": [
+    {
+     "name": "Artificial Turf"
+    },
+    {
+     "name": "Drinking Water"
+    },
+    {
+     "name": "Flood lights"
+    },
+    {
+     "name": "Parking"
+    },
+    {
+     "name": "Washroom"
+    }
+   ],
+   "tags": [],
+   "highLight": [],
+   "properties": [
+    {
+     "id": 7608,
+     "name": "Turf",
+     "capacity": 22,
+     "minCapacity": 10,
+     "dimension": "11v11",
+     "minDurationPolicy": 60,
+     "advancedBookingDays": 10,
+     "sports": [
+      {
+       "name": "Box Cricket"
+      },
+      {
+       "name": "Football"
+      }
+     ]
+    }
+   ],
+   "cancellationPolicy": [
+    {
+     "policyName": "0% Refund Before",
+     "cancellationAmount": "0",
+     "minutesToTimeSlot": "44640",
+     "description": "Non Refundable if cancellation is made less than 31 days from the slot start time."
+    },
+    {
+     "policyName": "100% Refund Before",
+     "cancellationAmount": "100",
+     "minutesToTimeSlot": "44640",
+     "description": "100% Refundable if cancellation is made 31 days before the slot start time."
+    }
+   ],
+   "slots": {
+    "7608:weekday": [
+     {
+      "startTime": "06:00",
+      "endTime": "07:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "07:00",
+      "endTime": "08:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "08:00",
+      "endTime": "09:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "10:00",
+      "endTime": "11:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "11:00",
+      "endTime": "12:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "12:00",
+      "endTime": "13:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "13:00",
+      "endTime": "14:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "14:00",
+      "endTime": "15:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "15:00",
+      "endTime": "16:00",
+      "price": "1300.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "16:00",
+      "endTime": "17:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "17:00",
+      "endTime": "18:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "19:00",
+      "endTime": "20:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "20:00",
+      "endTime": "21:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "21:00",
+      "endTime": "22:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "22:00",
+      "endTime": "23:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "23:00",
+      "endTime": "00:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     }
+    ],
+    "7608:weekend": [
+     {
+      "startTime": "06:00",
+      "endTime": "07:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "07:00",
+      "endTime": "08:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "08:00",
+      "endTime": "09:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "10:00",
+      "endTime": "11:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "11:00",
+      "endTime": "12:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "12:00",
+      "endTime": "13:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "13:00",
+      "endTime": "14:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "14:00",
+      "endTime": "15:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "15:00",
+      "endTime": "16:00",
+      "price": "1400.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "16:00",
+      "endTime": "17:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "17:00",
+      "endTime": "18:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "19:00",
+      "endTime": "20:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "20:00",
+      "endTime": "21:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "21:00",
+      "endTime": "22:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "22:00",
+      "endTime": "23:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "23:00",
+      "endTime": "00:00",
+      "price": "1600.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     }
+    ]
+   }
+  },
+  {
+   "id": 3123,
+   "name": "Pickle Co - Civil Lines",
+   "aboutDetail": null,
+   "addressLine1": "Pickle Co Civil Lines",
+   "addressLine2": null,
+   "locality": "Patrakar Colony",
+   "subLocality": "Near Science College",
+   "cityName": "Nagpur",
+   "pinCode": "440010",
+   "overallRating": "4.04",
+   "numberOfRatings": 27,
+   "startTime": "07:00",
+   "endTime": "23:59",
+   "maxPrice": "500.0",
+   "minPrice": "500.0",
+   "phone": "0",
+   "tandc": "<p>KheloMore provides slots given by the venue and bears no responsibility for usage of the facility that extends past the Government guidelines.</p><p>KheloMore is not responsible for any direct or indirect, for any loss, damage or injury to property or person in connection to the provided services by the facility</p><p><span style=\"color: rgb(0, 0, 0);\">Wear appropriate sports attire and shoes while playing.</span></p><p><span style=\"color: rgb(0, 0, 0);\">Be present at the venue 10 mins prior to the booked slot.</span></p><p><span style=\"color: rgb(0, 0, 0);\">Management is not responsible for loss of personal belongings or any injuries caused during the match.</span></p>",
+   "thingstoremember": null,
+   "active": false,
+   "status": 1,
+   "bookingCount": 1031,
+   "location": {
+    "lat": "21.1380077",
+    "lon": "79.0498606"
+   },
+   "imageURLs": [
+    "https://img3.khelomore.com/venues/3123/images/1040x490/2026-01-16T19-35-52-203954WhatsApp-Image-2026-01-16-at-20-42-00.jpg",
+    "https://img1.khelomore.com/venues/3123/images/1040x490/2026-01-16T19-43-11-155411Untitled-design--2-.jpg"
+   ],
+   "mainImageURL": "https://img1.khelomore.com/venues/3123/coverphoto/1040x490/2026-01-16T19-43-30-593369WhatsApp-Image-2026-01-16-at-20-42-00.jpg",
+   "amenities": [
+    {
+     "name": "Drinking Water"
+    },
+    {
+     "name": "First Aid"
+    },
+    {
+     "name": "Flood lights"
+    },
+    {
+     "name": "Parking"
+    },
+    {
+     "name": "Power Backup"
+    }
+   ],
+   "tags": [],
+   "highLight": [
+    {
+     "name": "Nutritious Cafe"
+    },
+    {
+     "name": "Rental Equipment Available"
+    }
+   ],
+   "properties": [
+    {
+     "id": 10567,
+     "name": "Pickleball Court",
+     "capacity": 0,
+     "minCapacity": 0,
+     "dimension": "Full Court",
+     "minDurationPolicy": 60,
+     "advancedBookingDays": 14,
+     "sports": [
+      {
+       "name": "Pickleball"
+      }
+     ]
+    }
+   ],
+   "cancellationPolicy": [
+    {
+     "policyName": "0% Refund Before",
+     "cancellationAmount": "0",
+     "minutesToTimeSlot": "360",
+     "description": "Non Refundable if cancellation is made less than 6 hours from the slot start time."
+    },
+    {
+     "policyName": "100% Refund Before",
+     "cancellationAmount": "100",
+     "minutesToTimeSlot": "720",
+     "description": "100% Refundable if cancellation is made 12 hours before the slot start time."
+    }
+   ],
+   "slots": {
+    "10567:weekday": [
+     {
+      "startTime": "07:00",
+      "endTime": "07:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "07:30",
+      "endTime": "08:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "08:00",
+      "endTime": "08:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "08:30",
+      "endTime": "09:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "09:00",
+      "endTime": "09:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "09:30",
+      "endTime": "10:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "10:00",
+      "endTime": "10:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "10:30",
+      "endTime": "11:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "11:00",
+      "endTime": "11:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "11:30",
+      "endTime": "12:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "12:00",
+      "endTime": "12:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "12:30",
+      "endTime": "13:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "13:00",
+      "endTime": "13:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "13:30",
+      "endTime": "14:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "14:00",
+      "endTime": "14:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "14:30",
+      "endTime": "15:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "15:00",
+      "endTime": "15:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "15:30",
+      "endTime": "16:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "16:00",
+      "endTime": "16:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "16:30",
+      "endTime": "17:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "17:00",
+      "endTime": "17:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "17:30",
+      "endTime": "18:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "18:00",
+      "endTime": "18:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "18:30",
+      "endTime": "19:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "19:00",
+      "endTime": "19:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "19:30",
+      "endTime": "20:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "20:00",
+      "endTime": "20:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "20:30",
+      "endTime": "21:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "21:00",
+      "endTime": "21:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "21:30",
+      "endTime": "22:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "22:00",
+      "endTime": "22:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "22:30",
+      "endTime": "23:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "23:00",
+      "endTime": "23:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "23:30",
+      "endTime": "00:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     }
+    ],
+    "10567:weekend": [
+     {
+      "startTime": "07:00",
+      "endTime": "07:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "07:30",
+      "endTime": "08:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "08:00",
+      "endTime": "08:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "08:30",
+      "endTime": "09:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "09:00",
+      "endTime": "09:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "09:30",
+      "endTime": "10:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "10:00",
+      "endTime": "10:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "10:30",
+      "endTime": "11:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "11:00",
+      "endTime": "11:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "11:30",
+      "endTime": "12:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "12:00",
+      "endTime": "12:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "12:30",
+      "endTime": "13:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "13:00",
+      "endTime": "13:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "13:30",
+      "endTime": "14:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "14:00",
+      "endTime": "14:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "14:30",
+      "endTime": "15:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "BLOCKED",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "15:00",
+      "endTime": "15:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "15:30",
+      "endTime": "16:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "16:00",
+      "endTime": "16:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "16:30",
+      "endTime": "17:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "17:00",
+      "endTime": "17:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "17:30",
+      "endTime": "18:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "18:00",
+      "endTime": "18:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "18:30",
+      "endTime": "19:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "19:00",
+      "endTime": "19:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "19:30",
+      "endTime": "20:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "20:00",
+      "endTime": "20:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "20:30",
+      "endTime": "21:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "21:00",
+      "endTime": "21:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "21:30",
+      "endTime": "22:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "22:00",
+      "endTime": "22:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "22:30",
+      "endTime": "23:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "23:00",
+      "endTime": "23:30",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     },
+     {
+      "startTime": "23:30",
+      "endTime": "00:00",
+      "price": "500.0",
+      "discountedPrice": 0,
+      "specialPrice": null,
+      "status": "AVAILABLE",
+      "isPopulerSlot": false
+     }
+    ]
+   }
+  },
+  {
+   "id": 2224,
+   "name": "The Pickle Club",
+   "aboutDetail": null,
+   "addressLine1": "Besides Lalita Public School",
+   "addressLine2": null,
+   "locality": "Pardi",
+   "subLocality": "Pardi",
+   "cityName": "Nagpur",
+   "pinCode": "440035",
+   "overallRating": "4.1",
+   "numberOfRatings": 41,
+   "startTime": "16:00",
+   "endTime": "02:00",
+   "maxPrice": "600.0",
+   "minPrice": "500.0",
+   "phone": "0",
+   "tandc": "<p>Facility to be used only for pickleball</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Start and end the game as per your booking time. No extensions without booking.</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Wear proper non-marking shoes only. No running shoes, formal shoes, slippers and floaters.</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;No food, glasses or alcoholic beverages allowed in this facility.</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;No pets</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;No skating, roller blades, skateboards etc.</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Do not abuse any equipment, padel or balls as well as any part of the premises</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Treat the venue executive with respect.&nbsp;</p><p>·&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;All bookings to be done via the KheloMore app or website only.&nbsp;</p><p>       Rackets and balls available</p>",
+   "thingstoremember": null,
+   "active": false,
+   "status": 2,
+   "bookingCount": 692,
+   "location": {
+    "lat": "21.14624",
+    "lon": "79.150115"
+   },
+   "imageURLs": [
+    "https://img3.khelomore.com/venues/2224/images/1040x490/2025-02-22--2-.jpg",
+    "https://img1.khelomore.com/venues/2224/images/1040x490/IMG-20250402-WA0003.jpg"
+   ],
+   "mainImageURL": "https://img1.khelomore.com/venues/2224/coverphoto/1040x490/2025-02-22.jpg",
+   "amenities": [
+    {
+     "name": "Drinking Water"
+    },
+    {
+     "name": "Parking"
+    }
+   ],
+   "tags": [],
+   "highLight": [],
+   "properties": [
+    {
+     "id": 7423,
+     "name": "Court 1",
+     "capacity": 2,
+     "minCapacity": 1,
+     "dimension": "Full Court",
+     "minDurationPolicy": 60,
+     "advancedBookingDays": 14,
+     "sports": [
+      {
+       "name": "Pickleball"
+      }
+     ]
+    }
+   ],
+   "cancellationPolicy": [
+    {
+     "policyName": "0% Refund Before",
+     "cancellationAmount": "0",
+     "minutesToTimeSlot": "240",
+     "description": "Non Refundable if cancellation is made less than 4 hours from the slot start time."
+    },
+    {
+     "policyName": "100% Refund Before",
+     "cancellationAmount": "100",
+     "minutesToTimeSlot": "720",
+     "description": "100% Refundable if cancellation is made 12 hours before the slot start time."
+    }
+   ],
+   "slots": {
+    "7423:weekday": [],
+    "7423:weekend": []
+   }
+  },
+  {
+   "id": 2984,
+   "name": " Axlrate By Halfftime - Go Carting",
+   "aboutDetail": null,
+   "addressLine1": "Halff time Venue",
+   "addressLine2": null,
+   "locality": "54 | 1 Khasra",
+   "subLocality": "",
+   "cityName": "Nagpur",
+   "pinCode": "440021",
+   "overallRating": "5.0",
+   "numberOfRatings": 3,
+   "startTime": "12:00",
+   "endTime": "22:00",
+   "maxPrice": "500.0",
+   "minPrice": "500.0",
+   "phone": "0",
+   "tandc": "<p>KheloMore provides slots given by the venue and bears no responsibility for usage of the facility that extends past the Government guidelines.</p><p>KheloMore is not responsible for any direct or indirect, for any loss, damage or injury to property or person in connection to the provided services by the facility</p><p><span style=\"color: rgb(0, 0, 0);\">Wear appropriate sports attire and shoes while playing.</span></p>",
+   "thingstoremember": null,
+   "active": false,
+   "status": 2,
+   "bookingCount": 1,
+   "location": {
+    "lat": "21.167",
+    "lon": "78.9471"
+   },
+   "imageURLs": [
+    "https://img3.khelomore.com/venues/2984/images/1040x490/2025-12-09T03-56-32-871040Untitled-design--4-.jpg",
+    "https://img1.khelomore.com/venues/2984/images/1040x490/2025-12-09T09-12-50-681823Untitled-design--6-.jpg"
+   ],
+   "mainImageURL": "https://img3.khelomore.com/venues/2984/coverphoto/1040x490/2025-12-09T03-56-20-965269Untitled-design--5-.jpg",
+   "amenities": [
+    {
+     "name": "Drinking Water"
+    },
+    {
+     "name": "First Aid"
+    },
+    {
+     "name": "Flood lights"
+    },
+    {
+     "name": "Parking"
+    }
+   ],
+   "tags": [],
+   "highLight": [],
+   "properties": [
+    {
+     "id": 10065,
+     "name": "Go Carting",
+     "capacity": 6,
+     "minCapacity": 0,
+     "dimension": "Full Court",
+     "minDurationPolicy": 0,
+     "advancedBookingDays": 14,
+     "sports": [
+      {
+       "name": "Bowling"
+      }
+     ]
+    }
+   ],
+   "cancellationPolicy": [
+    {
+     "policyName": "0% Refund Before",
+     "cancellationAmount": "0",
+     "minutesToTimeSlot": "120",
+     "description": "Non Refundable if cancellation is made less than 2 hours from the slot start time."
+    },
+    {
+     "policyName": "100% Refund Before",
+     "cancellationAmount": "100",
+     "minutesToTimeSlot": "240",
+     "description": "100% Refundable if cancellation is made 4 hours before the slot start time."
+    }
+   ],
+   "slots": {
+    "10065:weekday": [],
+    "10065:weekend": []
+   }
+  }
+ ],
+ "events": [
+  {
+   "id": 2349,
+   "name": "Sindhi Pickleball League",
+   "description": "<p>Get ready for the first-ever Sindhi Pickleball League – a grand sporting event dedicated to the Sindhi community!</p><p><br></p><p>Bringing together players, team owners and pickleball enthusiasts for five days of exciting competition, team auctions and community celebration.</p><p><br></p><p>Be a part of this unique league and experience the spirit of sportsmanship, teamwork and competition.</p><p><br></p><p>One Community. One League. One Champion!</p>",
+   "sportName": "Pickleball",
+   "venueName": "The Pickle Hub",
+   "startDate": "2026-12-23",
+   "endDate": "2026-12-27",
+   "registrationStartDate": "2026-11-20",
+   "registrationEndDate": "2026-12-23",
+   "startTime": "19:00",
+   "endTime": null,
+   "difficultyLevel": "All Level",
+   "minAge": 0,
+   "maxAge": 0,
+   "address": "Gurudwara Rd, near Massya, Near Automotive Square",
+   "subArea": "Dixit Nagar",
+   "area": "Deepak Nagar",
+   "city": "Nagpur",
+   "state": "Maharashtra",
+   "pinCode": "440026",
+   "latitude": 21.188657813540114,
+   "longitude": 79.11566673621543,
+   "termsAndCondition": "<p>1. Registration is open to eligible players across the listed categories.</p><p>2. Registration is for participation in the official player auction.</p><p>3. Team selection will take place through the official auction process.</p><p>4. Age proof may be requested for the Under-18 and 35+ categories.</p><p>5. Players must follow the tournament rules and maintain sportsmanship.</p><p>6. The match schedule and tournament format will be communicated by the organizers.</p><p>7. All decisions regarding tournament management and disputes will rest with the organizers.</p><p>8. The organizers reserve the right to modify the schedule or format if required.</p>",
+   "cancellationPolicy": "<p>If a registered player is not selected by any team during the official player auction, the entire entry fee of ₹1,000 will be refunded.</p>",
+   "active": true,
+   "status": 1,
+   "coverImageUrls": [
+    "https://img3.khelomore.com/course/9090/instructorimage/1040x490/2026-11-20T09-11-30-630689goug.jpg"
+   ],
+   "galleryImageUrls": [
+    "https://img3.khelomore.com/course/9090/instructorimage/1040x490/2026-11-20T09-11-45-305285WhatsApp-Image-2026-11-19-at-14-05-33.jpg"
+   ],
+   "hostName": "The PickleHub",
+   "hostDescription": "The PickleHub : 9359160696 ; Nikhilmeghwani700@gmail.com",
+   "perks": [
+    "Competitive league experience.",
+    "Exciting prizes and recognition for winners.",
+    "Networking and community interaction.",
+    "Opportunity to participate in Nagpur’s first Sindhi Pickleball League.",
+    "Opportunity to represent a team.",
+    "Player auction experience."
+   ],
+   "amenities": [
+    "Covered Pickleball Court * Professional Playing Surface * Floodlight Facilities * Player Seating Area * Drinking Water * Spectator Viewing Area"
+   ],
+   "activityEvent": false,
+   "tickets": [
+    {
+     "id": 10677,
+     "name": "1. 35+ Category",
+     "description": "",
+     "eventTicketType": 1,
+     "teamSize": 0,
+     "price": 1000,
+     "disPrice": 0,
+     "isFree": false,
+     "totalTicketCount": 32,
+     "availableTicketCount": 32,
+     "isActive": true
+    },
+    {
+     "id": 10678,
+     "name": "2. Under-18 Category",
+     "description": "",
+     "eventTicketType": 1,
+     "teamSize": 0,
+     "price": 1000,
+     "disPrice": 0,
+     "isFree": false,
+     "totalTicketCount": 32,
+     "availableTicketCount": 32,
+     "isActive": true
+    },
+    {
+     "id": 10679,
+     "name": "3. Queen Category",
+     "description": "",
+     "eventTicketType": 1,
+     "teamSize": 0,
+     "price": 1000,
+     "disPrice": 0,
+     "isFree": false,
+     "totalTicketCount": 32,
+     "availableTicketCount": 32,
+     "isActive": true
+    },
+    {
+     "id": 10680,
+     "name": "4. Open Category",
+     "description": "",
+     "eventTicketType": 1,
+     "teamSize": 0,
+     "price": 1000,
+     "disPrice": 0,
+     "isFree": false,
+     "totalTicketCount": 32,
+     "availableTicketCount": 31,
+     "isActive": true
+    }
+   ]
+  }
+ ]
+}

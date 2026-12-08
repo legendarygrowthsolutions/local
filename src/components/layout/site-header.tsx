@@ -39,7 +39,7 @@ export function SiteHeader({ city, cityName }: { city: string; cityName: string 
             );
           })}
         </nav>
-        <Link href={me?.role === "host" ? "/host" : "/host/apply"} className="flex-none rounded-xl border-[1.5px] border-ink px-4 py-2.5 text-sm font-bold transition-colors hover:bg-ink hover:text-white">
+        <Link href={me?.role === "host" ? "/host" : "/for-hosts"} className="flex-none rounded-xl border-[1.5px] border-ink px-4 py-2.5 text-sm font-bold transition-colors hover:bg-ink hover:text-white">
           List your event
         </Link>
         {me ? (

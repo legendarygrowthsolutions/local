@@ -1,11 +1,11 @@
 import {
-  Activity, BookOpen, Brain, Brush, Camera, Code, Coffee, Dices, Drama, FerrisWheel, Footprints, Frame, Gamepad2, Landmark, Medal, Mic, Music,
+  Activity, BookOpen, Brain, Brush, Camera, Code, Coffee, Crosshair, Dices, Drama, FerrisWheel, Flag, Footprints, Frame, Gamepad2, Landmark, Medal, Mic, Music,
   Palette, PartyPopper, PenTool, Presentation, Rocket, Sparkles, Sun, Ticket, Trophy, Tv, Users, Volleyball, Waves, type LucideIcon, type LucideProps,
 } from "lucide-react";
 
 /** Category icons come from the API as names; map them to components here. */
 const ICONS: Record<string, LucideIcon> = {
-  Activity, BookOpen, Brain, Brush, Camera, Code, Coffee, Dices, Drama, FerrisWheel, Footprints, Frame, Gamepad2, Landmark, Medal, Mic, Music,
+  Activity, BookOpen, Brain, Brush, Camera, Code, Coffee, Crosshair, Dices, Drama, FerrisWheel, Flag, Footprints, Frame, Gamepad2, Landmark, Medal, Mic, Music,
   Palette, PartyPopper, PenTool, Presentation, Rocket, Sparkles, Sun, Ticket, Trophy, Tv, Users, Volleyball, Waves,
 };
 

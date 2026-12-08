@@ -1,0 +1,15 @@
+fsq_place_id,name,latitude,longitude,address,locality,region,postcode,tel,website,email,instagram,facebook_id,fsq_category_labels,date_created,date_refreshed,date_closed,unresolved_flags
+t_ccd_1,Cafe Coffee Day - Dharampeth,21.1418,79.0641,"Plot 12, West High Court Road, Dharampeth",Nagpur,Maharashtra,440010,0712 2345678,cafecoffeeday.com,,ccd_india,,"Dining and Drinking > Cafe, Coffee, and Tea House > Café",2019-01-01,2025-06-01,,
+t_ccd_2,Café Coffee Day (Sitabuldi),21.1439,79.0822,"Shop 3, ""Modi No. 2"", Sitabuldi",Nagpur,Maharashtra,440012,+91 98230 12345 / 0712 2000000,https://www.cafecoffeeday.com,,,,"Dining and Drinking > Cafe, Coffee, and Tea House > Coffee Shop",2019-01-01,2025-06-01,,
+t_brew,Testbrew Taproom Pvt Ltd,21.1300,79.0700,Ramdaspeth,Nagpur,Maharashtra,440010,9823011111,,hello@testbrew.example,@testbrew,,Dining and Drinking > Brewery ; Dining and Drinking > Restaurant > Indian Restaurant,2020-01-01,2026-01-10,,
+t_closed,Shut Down Bistro,21.1400,79.0800,,Nagpur,Maharashtra,440010,9823022222,,,,,Dining and Drinking > Restaurant,2018-01-01,2025-01-01,2025-02-01,
+t_flagged,Flagged Diner,21.1400,79.0800,,Nagpur,Maharashtra,440010,9823033333,,,,,Dining and Drinking > Restaurant,2018-01-01,2025-01-01,,duplicate
+t_stale,Old Dhaba,21.1400,79.0800,,Nagpur,Maharashtra,440010,9823044444,,,,,Dining and Drinking > Restaurant > Indian Restaurant > Dhaba,2015-01-01,2022-05-01,,
+t_bank,Test Bank,21.1400,79.0800,,Nagpur,Maharashtra,440010,9823055555,,,,,Business and Professional Services > Financial Service > Banking and Finance > Bank,2020-01-01,2025-01-01,,
+t_far,Faraway Resort,21.6000,79.5000,,Nagpur,Maharashtra,441001,9823066666,,,,,Travel and Transportation > Lodging > Resort,2020-01-01,2025-01-01,,
+t_pin,Mumbai Pin Cafe,21.1400,79.0800,,Nagpur,Maharashtra,400001,9823077777,,,,,"Dining and Drinking > Cafe, Coffee, and Tea House > Café",2020-01-01,2025-01-01,,
+t_nophone,Silent Gym,21.1400,79.0800,,Nagpur,Maharashtra,440010,,,,,,Sports and Recreation > Gym and Studio > Gym,2020-01-01,2025-01-01,,
+t_badphone,Tollfree Cinema,21.1400,79.0800,,Nagpur,Maharashtra,440010,1860 419 5555,,,,,Arts and Entertainment > Movie Theater,2020-01-01,2025-01-01,,
+t_temple_1,Hanuman Mandir,21.1200,79.0500,,Nagpur,Maharashtra,440015,9823088888,,,,,Community and Government > Spiritual Center > Hindu Temple,2020-01-01,2025-01-01,,
+t_temple_2,Hanuman Mandir,21.1700,79.1000,,Nagpur,Maharashtra,440013,9823099999,,,,,Community and Government > Spiritual Center > Temple,2020-01-01,2025-01-01,,
+t_ccd_dupe,Cafe Coffee Day - Dharampeth,21.1419,79.0642,,Nagpur,Maharashtra,440010,0712 2345678,,,,,"Dining and Drinking > Cafe, Coffee, and Tea House > Café",2019-01-01,2025-06-01,,

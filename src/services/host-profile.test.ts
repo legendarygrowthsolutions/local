@@ -66,6 +66,21 @@ describe("host slugs", () => {
     expect(HostProfilePatchSchema.safeParse({ slug: "ab" }).success).toBe(false);
     expect(HostProfilePatchSchema.safeParse({ slug: " Abc-123 " })).toMatchObject({ success: true, data: { slug: "abc-123" } });
   });
+
+  it("owners set public contact details and social links; blanks clear them", async () => {
+    const ctx = (await resolveHostContext((await repo.users.byId("u_venue")) as User))!;
+    const input = HostProfilePatchSchema.parse({ publicPhone: "+91 98765-43210", website: "smash.in", youtube: "@smash", x: "smashcourts" });
+    expect(input.publicPhone).toBe("9876543210");
+    const upd = (await updateHostProfile(ctx, input))!;
+    expect(upd).toMatchObject({ publicPhone: "9876543210", website: "smash.in", links: { youtube: "@smash", x: "smashcourts" } });
+    expect((await repo.hosts.byId(ctx.host.id))?.links).toEqual({ youtube: "@smash", x: "smashcourts" });
+    // Partial edits keep the other links; blanks clear.
+    const cleared = (await updateHostProfile({ ...ctx, host: upd }, { youtube: "", facebook: "smashfb", publicPhone: "", website: "" }))!;
+    expect(cleared).toMatchObject({ website: null, links: { facebook: "smashfb", x: "smashcourts" } });
+    expect(cleared.publicPhone ?? null).toBeNull();
+    expect(cleared.links?.youtube).toBeUndefined();
+    expect(HostProfilePatchSchema.safeParse({ publicPhone: "12345" }).success).toBe(false);
+  });
 });
 
 describe("getHostProfile", () => {
@@ -105,6 +120,6 @@ describe("getHostProfile", () => {
     await repo.users.update(u.id, { following: ["h_mumbai_1"] });
     const before = (await getHostProfile("tidewater-collective")).followers;
     expect(before).toBeGreaterThanOrEqual(1);
-    expect((await allIndexablePaths()).some((p) => p.path === "/h/tidewater-collective")).toBe(true);
+    expect((await allIndexablePaths()).some((p) => p.path === "/b/tidewater-collective")).toBe(true);
   });
 });

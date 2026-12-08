@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { imageToDataUrl } from "@/features/host-wizard/fields";
+import { ClaimSuggestion } from "@/components/places/claim-suggestion";
 
 const TYPES = [
   { id: "organiser", label: "Events & shows", body: "Gigs, comedy, festivals" },
@@ -152,6 +153,7 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
               <Field label="Brand / organiser name" error={errors.brandName}>
                 <input className={input} value={v.brandName} onChange={(e) => set({ brandName: e.target.value })} placeholder="e.g. Tidewater Collective" />
               </Field>
+              <ClaimSuggestion name={v.brandName} cityId={v.cityId} />
               <div className="grid grid-cols-2 gap-2">
                 <Field label="City" error={errors.cityId}>
                   <select className={input} value={v.cityId} onChange={(e) => set({ cityId: e.target.value })}>

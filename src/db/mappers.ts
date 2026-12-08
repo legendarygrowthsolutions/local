@@ -1,6 +1,7 @@
 import type {
   Area, Block, Booking, BookingItem, Category, City, Host, HostDocument, HostMember, JourneyTemplate, Listing, Resource, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
+import type { Guide, GuideItem, Place } from "@/contracts";
 import { DEFAULT_RESCHEDULE } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import type * as T from "./tables";
@@ -25,6 +26,12 @@ const utc = (v: string) => {
   const t = v ? Date.parse(v) : NaN;
   return Number.isNaN(t) ? v : new Date(t).toISOString();
 };
+
+/** Blended rating columns (0011_reviews): read on every rated entity, never written by its *ToRow / *Patch. */
+type RatingCols = { rating?: number | null; ratingCount?: number };
+/** Present only once something is rated, so unrated entities keep their pre-0011 shape (readers use `?? null` / `?? 0`). */
+const ratingFromRow = (r: RatingCols): { rating?: number; ratingCount?: number } =>
+  r.rating == null ? {} : { rating: num(r.rating), ratingCount: r.ratingCount == null ? 0 : num(r.ratingCount) };
 
 /** Only keep keys that are present, so partial patches map to partial row updates. */
 function pick<R>(full: R, patch: object): Partial<R> {
@@ -136,8 +143,18 @@ const EMPTY_USER: UserCore = { id: "", phone: "", name: null, gender: null, dob:
 export const hostToRow = (h: Host): T.HostsTable => {
   const { documents: _d, ...rest } = h;
   void _d;
-  const { settings, ...row } = rest;
-  return { ...row, wantsPaid: b(h.wantsPaid), submittedAt: utc(rest.submittedAt), settings: settings == null ? null : j(settings) };
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { settings, claimed, rating: _r, ratingCount: _rc, publicPhone, links, ...row } = rest;
+  // Missing `claimed` means claimed: only the places importer creates unclaimed brands.
+  return {
+    ...row,
+    wantsPaid: b(h.wantsPaid),
+    submittedAt: utc(rest.submittedAt),
+    settings: settings == null ? null : j(settings),
+    claimed: claimed === false ? 0 : 1,
+    publicPhone: publicPhone ?? null,
+    links: links && Object.values(links).some(Boolean) ? j(links) : null,
+  };
 };
 export const hostDocToRow = (hostId: string, d: HostDocument, sort: number): T.HostDocumentsTable => ({
   id: d.id,
@@ -148,9 +165,17 @@ export const hostDocToRow = (hostId: string, d: HostDocument, sort: number): T.H
   hostId,
   sort,
 });
-export const hostFromRow = ({ settings, ...r }: T.HostsTable, docs: T.HostDocumentsTable[]): Host => ({
+// updatedAt (0010) is only read by repo.content.lastModified(), not part of the domain types.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const hostFromRow = ({ settings, claimed, updatedAt: _u, rating, ratingCount, publicPhone, links, ...r }: T.HostsTable, docs: T.HostDocumentsTable[]): Host => ({
   ...r,
+  // Like settings: only present when set.
+  ...(publicPhone ? { publicPhone } : {}),
+  ...(links ? { links: pj<NonNullable<Host["links"]>>(links, {}) } : {}),
+  ...ratingFromRow({ rating, ratingCount }),
   ...(settings ? { settings: pj<unknown>(settings, null) } : {}),
+  // Always a boolean on read (optional only on input: a host built without it is claimed).
+  claimed: claimed == null || isTrue(claimed),
   type: r.type as Host["type"],
   kycStatus: r.kycStatus as Host["kycStatus"],
   status: r.status as Host["status"],
@@ -207,8 +232,10 @@ export const listingToRow = (l: Listing): T.ListingsTable => ({
   createdAt: utc(l.createdAt),
   reviewNote: l.reviewNote ?? null,
 });
-export const listingFromRow = (r: T.ListingsTable): Listing => ({
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const listingFromRow = ({ updatedAt: _u, rating, ratingCount, ...r }: T.ListingsTable): Listing => ({
   ...r,
+  ...ratingFromRow({ rating, ratingCount }),
   media: pj(r.media, []),
   lat: num(r.lat),
   lng: num(r.lng),
@@ -282,8 +309,10 @@ export const venueToRow = (v: Venue): T.VenuesTable => ({
   status: v.status,
   reviewNote: v.reviewNote ?? null,
 });
-export const venueFromRow = (r: T.VenuesTable): Venue => ({
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const venueFromRow = ({ updatedAt: _u, rating, ratingCount, ...r }: T.VenuesTable): Venue => ({
   ...r,
+  ...ratingFromRow({ rating, ratingCount }),
   media: pj(r.media, []),
   lat: num(r.lat),
   lng: num(r.lng),
@@ -479,3 +508,162 @@ const EMPTY_BOOKING = {
   holdExpiresAt: null, createdAt: "", paymentRef: null, seeded: false, checkedInAt: null, source: "online", paymentMethod: null, amountDue: 0, notes: null,
   rescheduledCount: 0, rescheduledFrom: null, createdBy: null, groupId: null,
 } as Booking;
+
+// ---------- guides ----------
+export const guideToRow = (g: Guide): T.GuidesTable => ({
+  id: g.id,
+  cityId: g.cityId,
+  slug: g.slug,
+  title: g.title,
+  intro: g.intro,
+  categoryId: g.categoryId,
+  status: g.status,
+  authorName: g.authorName,
+  coverMediaId: g.coverMediaId,
+  faq: j(g.faq),
+  publishedAt: g.publishedAt,
+  updatedAt: g.updatedAt,
+  createdAt: g.createdAt,
+});
+export const guideFromRow = (r: T.GuidesTable, items: T.GuideItemsTable[]): Guide => ({
+  id: r.id,
+  cityId: r.cityId,
+  slug: r.slug,
+  title: r.title,
+  intro: r.intro,
+  categoryId: r.categoryId ?? null,
+  status: r.status === "published" ? "published" : "draft",
+  authorName: r.authorName,
+  coverMediaId: r.coverMediaId ?? null,
+  faq: pj(r.faq, []),
+  publishedAt: r.publishedAt ?? null,
+  updatedAt: r.updatedAt,
+  createdAt: r.createdAt,
+  items: items.map(guideItemFromRow).sort((a, b) => a.position - b.position),
+});
+export const guideItemToRow = (it: GuideItem): T.GuideItemsTable => ({ ...it });
+export const guideItemFromRow = (r: T.GuideItemsTable): GuideItem => ({
+  id: r.id,
+  guideId: r.guideId,
+  position: num(r.position),
+  kind: r.kind as GuideItem["kind"],
+  listingId: r.listingId ?? null,
+  venueId: r.venueId ?? null,
+  name: r.name ?? null,
+  areaId: r.areaId ?? null,
+  address: r.address ?? null,
+  lat: r.lat == null ? null : num(r.lat),
+  lng: r.lng == null ? null : num(r.lng),
+  mapsUrl: r.mapsUrl ?? null,
+  blurb: r.blurb,
+  imageMediaId: r.imageMediaId ?? null,
+});
+
+// ---------- places ----------
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const placeToRow = ({ rating: _r, ratingCount: _rc, ...p }: Place): T.PlacesTable => ({
+  ...p,
+  openingHours: p.openingHours == null ? null : j(p.openingHours),
+  cuisines: j(p.cuisines),
+  tags: j(p.tags),
+  media: j(p.media),
+  fsqCategories: j(p.fsqCategories),
+});
+export const placeFromRow = (r: T.PlacesTable): Place => ({
+  id: r.id,
+  hostId: r.hostId,
+  cityId: r.cityId,
+  areaId: r.areaId ?? null,
+  slug: r.slug,
+  name: r.name,
+  type: r.type as Place["type"],
+  address: r.address ?? null,
+  postcode: r.postcode ?? null,
+  lat: num(r.lat),
+  lng: num(r.lng),
+  phone: r.phone ?? null,
+  website: r.website ?? null,
+  email: r.email ?? null,
+  instagram: r.instagram ?? null,
+  openingHours: r.openingHours == null ? null : pj<Place["openingHours"]>(r.openingHours, null),
+  priceRange: r.priceRange == null ? null : num(r.priceRange),
+  cuisines: pj(r.cuisines, []),
+  tags: pj(r.tags, []),
+  media: pj(r.media, []),
+  description: r.description ?? null,
+  venueId: r.venueId ?? null,
+  status: r.status as Place["status"],
+  source: r.source as Place["source"],
+  fsqPlaceId: r.fsqPlaceId ?? null,
+  fsqCategories: pj(r.fsqCategories, []),
+  fsqRefreshedAt: r.fsqRefreshedAt ?? null,
+  googlePlaceId: r.googlePlaceId ?? null,
+  googleBusinessStatus: (r.googleBusinessStatus ?? null) as Place["googleBusinessStatus"],
+  googleCheckedAt: r.googleCheckedAt ?? null,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+  ...ratingFromRow(r),
+});
+/** Partial place → partial row (JSON columns re-encoded); `id` is never patched. */
+export const placePatch = (p: Partial<Place>): Partial<T.PlacesTable> => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id: _id, rating: _r, ratingCount: _rc, ...rest } = p;
+  const out: Record<string, unknown> = { ...rest };
+  if ("openingHours" in rest) out.openingHours = rest.openingHours == null ? null : j(rest.openingHours);
+  for (const k of ["cuisines", "tags", "media", "fsqCategories"] as const) if (rest[k] !== undefined) out[k] = j(rest[k]);
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out as Partial<T.PlacesTable>;
+};
+
+// ---------- place claims ----------
+export const claimToRow = (c: import("@/contracts").PlaceClaim): T.PlaceClaimsTable => ({ ...c, documents: j(c.documents) });
+export const claimFromRow = (r: T.PlaceClaimsTable): import("@/contracts").PlaceClaim => ({
+  id: r.id,
+  hostId: r.hostId,
+  userId: r.userId,
+  placeId: r.placeId ?? null,
+  method: r.method as import("@/contracts").ClaimMethod,
+  phoneUsed: r.phoneUsed ?? null,
+  status: r.status as import("@/contracts").ClaimStatus,
+  message: r.message ?? null,
+  notes: r.notes ?? null,
+  documents: pj(r.documents, []),
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+  decidedAt: r.decidedAt ?? null,
+  decidedBy: r.decidedBy ?? null,
+});
+
+// ---------- reviews / ratings ----------
+export const reviewToRow = (r: import("@/contracts").Review): T.ReviewsTable => ({ ...r, published: b(r.published) });
+export const reviewFromRow = (r: T.ReviewsTable): import("@/contracts").Review => ({
+  id: r.id,
+  targetKind: r.targetKind as import("@/contracts").ReviewTargetKind,
+  targetId: r.targetId,
+  resourceId: r.resourceId ?? null,
+  source: r.source as import("@/contracts").ReviewSource,
+  sourceUrl: r.sourceUrl ?? null,
+  sourceRef: r.sourceRef ?? null,
+  userId: r.userId ?? null,
+  bookingId: r.bookingId ?? null,
+  authorName: r.authorName,
+  authorAvatar: r.authorAvatar ?? null,
+  rating: num(r.rating),
+  title: r.title ?? null,
+  body: r.body ?? null,
+  published: isTrue(r.published),
+  publishedAt: r.publishedAt ?? null,
+  moderationNote: r.moderationNote ?? null,
+  reviewedAt: r.reviewedAt,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+});
+export const ratingSummaryFromRow = (r: T.RatingSummariesTable): import("@/contracts").RatingSummary => ({
+  targetKind: r.targetKind as import("@/contracts").ReviewTargetKind,
+  targetId: r.targetId,
+  source: r.source as import("@/contracts").ReviewSource,
+  rating: r.rating == null ? null : num(r.rating),
+  ratingCount: num(r.ratingCount),
+  sourceUrl: r.sourceUrl ?? null,
+  fetchedAt: r.fetchedAt,
+});

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { m } from "motion/react";
 import {
-  BarChart3, CalendarRange, ExternalLink, LayoutDashboard, ListChecks, Menu, ScanLine, Settings, Ticket, Users, Wallet,
+  BarChart3, CalendarRange, ExternalLink, LayoutDashboard, ListChecks, MapPin, Menu, ScanLine, Settings, Ticket, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
@@ -34,6 +34,7 @@ const NAV: NavItem[] = [
   { href: "/host/checkin", label: "Check-in scanner", icon: ScanLine },
   { href: "/host/reports", label: "Reports", icon: BarChart3 },
   { href: "/host/payouts", label: "Payouts", icon: Wallet, owner: true },
+  { href: "/host/locations", label: "Locations", icon: MapPin, owner: true },
   { href: "/host/team", label: "Team (owner / manager)", icon: Users, owner: true },
   { href: "/host/settings", label: "Settings", icon: Settings, owner: true },
 ];

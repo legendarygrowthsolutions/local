@@ -1,5 +1,6 @@
 import "server-only";
 import type { Area, Category, JourneyTemplate, Listing, ListingCard, Resource, SlotRule, Venue } from "@/contracts";
+import { externalBooking } from "@/lib/external-booking";
 import { hash01 } from "@/lib/hash";
 import { formatINR } from "@/lib/pricing";
 import { dateBadge, formatDate, formatDay, formatMins, formatWhen, fromISO, istParts } from "@/lib/time";
@@ -59,7 +60,10 @@ export function listingCard(l: Listing, inv: ListingInventory, ctx: CardContext,
     : `${formatINR(minPrice)}${perTeam ? " / team" : ""}${minPrice !== maxPrice ? " onwards" : ""}`;
 
   let urgency: string | null = null;
-  if (tpl.bookingMode !== "none") {
+  if (tpl.bookingMode === "none") {
+    // Listing-only events still carry the source's ticket tiers; when every tier is gone, say so.
+    if (inv.tickets.length && inv.tickets.every((t) => t.remaining === 0)) urgency = "Sold out";
+  } else {
     const totalRemaining = inv.upcoming.reduce((s, x) => s + x.remaining, 0);
     const finite = inv.tickets.filter((t) => t.qty < 9999);
     const ratio = finite.length ? finite.reduce((s, t) => s + t.remaining, 0) / finite.reduce((s, t) => s + t.qty, 0) : 1;
@@ -88,8 +92,11 @@ export function listingCard(l: Listing, inv: ListingInventory, ctx: CardContext,
     tone: toneFor(l.id),
     icon: sub?.icon ?? cat.icon,
     urgency,
-    ctaLabel: tpl.ctaLabel,
+    featured: l.featuredRank !== null,
+    ctaLabel: (tpl.bookingMode === "none" ? externalBooking(l.externalUrl, free)?.label : null) ?? tpl.ctaLabel,
     badge,
+    rating: l.rating ?? null,
+    ratingCount: l.ratingCount ?? 0,
   };
 }
 
@@ -134,5 +141,7 @@ export function venueCard(
     urgency: null,
     ctaLabel: tpl.ctaLabel,
     badge: null,
+    rating: v.rating ?? null,
+    ratingCount: v.ratingCount ?? 0,
   };
 }

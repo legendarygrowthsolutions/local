@@ -9,6 +9,10 @@ Real listings for Nagpur, the only live city, come from three public sites. The 
 
 `npm run db:reset` (or a fresh `npm run dev`) seeds `nagpur.json` alongside the demo data. Imported rows keep their real dates. They are never re-anchored, and the seeder adds no fake bookings or views to them. Mumbai and Pune are hidden (`active: false`); switch them back on from `/admin/cities`.
 
+## KheloMore in the admin
+
+Superadmin → Imports (`/admin/imports`) fetches KheloMore for any live city in the background, shows a diff against the database and applies the rows you pick (see the main README, "KheloMore imports"). It uses `src/services/importers/khelomore/` — `client.ts` (the GraphQL crawl: same queries and headers as here, plus timeouts, retries and recorded failures) and `transform.ts` (a TypeScript port of the KheloMore venue and tournament sections of `build.mjs`, city-generic). `npm run crawl:khelomore` is a thin wrapper around the same `client.ts`, so the raw file and an admin run are the same shape. `build.mjs` stays plain JavaScript (it builds every source into `nagpur.json`); **when you change its KheloMore rules, make the same change in `transform.ts`** — `src/services/importers/khelomore/khelomore.test.ts` pins the expected output for a fixture of real venues.
+
 ## Refreshing
 
 ```bash

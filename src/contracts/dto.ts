@@ -25,9 +25,14 @@ export interface ListingCard {
   tone: number; // fallback art tone index 0..3
   icon: string;
   urgency: string | null; // "Few left", "Selling fast"
+  /** Events an admin has featured in this city (Admin → Listings or Homepage). Shown as a "Featured" tag. */
+  featured?: boolean;
   ctaLabel: string;
   /** Poster date chip: { top: "SAT", bottom: "18" } or { top: "17–26", bottom: "OCT" }. Null for venues. */
   badge: { top: string; bottom: string } | null;
+  /** Blended rating (see contracts/review); absent or null = no ratings yet. */
+  rating?: number | null;
+  ratingCount?: number;
 }
 
 export interface Paginated<T> {
@@ -85,7 +90,7 @@ export interface VenueDetail {
   similar: ListingCard[];
 }
 
-/** A host's public page (/h/<slug>): everything they have on sale, across cities. */
+/** A host's public page (/b/<slug>): everything they have on sale, across cities. */
 export interface HostProfile {
   host: Host;
   /** Cities the host currently has something live in (home city first). */

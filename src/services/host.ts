@@ -44,7 +44,8 @@ export async function memberships(userId: string) {
 export async function resolveHostContext(user: User, preferredHostId?: string | null): Promise<HostContext | null> {
   const all = await memberships(user.id);
   if (!all.length) return null;
-  const pick = all.find((x) => x.host.id === preferredHostId) ?? all[0];
+  // Without a preference, an approved host first (a pending application must not shadow a live one).
+  const pick = all.find((x) => x.host.id === preferredHostId) ?? all.find((x) => x.host.status === "approved") ?? all[0];
   const isOwner = pick.member.role === "owner";
   return { user, host: pick.host, member: pick.member, isOwner, scope: isOwner ? null : pick.member.scope, memberships: all };
 }
@@ -910,14 +911,26 @@ export async function removeMember(ctx: HostContext, memberId: string) {
 /** The host's public handle, with a numeric suffix if another host already has it. */
 const freeHostSlug = (base: string, exceptId?: string) => uniqueSlug(base, async (s) => ((await repo.hosts.bySlug(s))?.id ?? exceptId) !== exceptId);
 
-export async function updateHostProfile(ctx: HostContext, patch: Partial<Pick<Host, "brandName" | "bio" | "instagram" | "email" | "slug">>) {
+type ProfilePatch = Partial<Pick<Host, "brandName" | "bio" | "instagram" | "email" | "slug">> & { website?: string; publicPhone?: string; youtube?: string; facebook?: string; x?: string };
+
+export async function updateHostProfile(ctx: HostContext, input: ProfilePatch) {
   assertApproved(ctx);
   assertOwner(ctx);
+  const { website, publicPhone, youtube, facebook, x, ...patch } = input;
   if (patch.slug !== undefined && patch.slug !== ctx.host.slug) {
     const other = await repo.hosts.bySlug(patch.slug);
     if (other && other.id !== ctx.host.id) throw conflict("That link is already taken. Try another one.");
   }
-  return repo.hosts.update(ctx.host.id, { ...patch, email: patch.email === "" ? null : patch.email ?? ctx.host.email });
+  const blank = (v: string | undefined) => (v === undefined ? undefined : v || null);
+  const next: Partial<Host> = { ...patch, email: patch.email === "" ? null : patch.email ?? ctx.host.email };
+  if (website !== undefined) next.website = blank(website)!;
+  if (publicPhone !== undefined) next.publicPhone = blank(publicPhone)!;
+  if (youtube !== undefined || facebook !== undefined || x !== undefined) {
+    const links = { ...(ctx.host.links ?? {}) };
+    for (const [k, v] of Object.entries({ youtube, facebook, x })) if (v !== undefined) links[k as keyof typeof links] = v || undefined;
+    next.links = Object.values(links).some(Boolean) ? JSON.parse(JSON.stringify(links)) : null;
+  }
+  return repo.hosts.update(ctx.host.id, next);
 }
 
 /** Called after OTP login: turn pending invites for this phone into active memberships. */

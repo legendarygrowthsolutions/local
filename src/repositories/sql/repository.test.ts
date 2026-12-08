@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Host, JourneyTemplate, Resource, SlotRule, Venue } from "@/contracts";
+import type { Host, JourneyTemplate, Resource, Review, SlotRule, Venue } from "@/contracts";
 import { repo } from "@/repositories";
 import { addDays, todayIST, toISO } from "@/lib/time";
 import { setupTestDb, makeUser } from "@/test/db";
@@ -124,6 +124,7 @@ describe("hosts & members", () => {
     ],
     reviewNote: null,
     submittedAt: new Date().toISOString(),
+    claimed: true,
   });
 
   it("round-trips documents in order and replaces them on update", async () => {
@@ -426,5 +427,55 @@ describe("media", () => {
     expect(got?.data.equals(data)).toBe(true);
     expect(got?.private).toBe(true);
     expect(await repo.media.exists("m_test_big")).toBe(false); // private media is never public
+  });
+});
+
+describe("reviews & ratings", () => {
+  const review = (id: string, rating: number, extra: Partial<Review> = {}): Review => ({
+    id, targetKind: "venue", targetId: "v_ngp_km2013", resourceId: null, source: "internal", sourceUrl: null, sourceRef: null, userId: null, bookingId: null,
+    authorName: "Test", authorAvatar: null, rating, title: null, body: "Good courts", published: true, publishedAt: "2026-12-01T10:00:00.000Z",
+    moderationNote: null, reviewedAt: "2026-12-01T10:00:00.000Z", createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:00.000Z", ...extra,
+  });
+
+  it("the seed carries KheloMore's rating onto the venue", async () => {
+    const [km] = await repo.ratings.summaries("venue", "v_ngp_km2013");
+    expect(km).toMatchObject({ source: "khelomore", rating: 4.52, ratingCount: 90 });
+    expect(await repo.venues.byId("v_ngp_km2013")).toMatchObject({ rating: 4.52, ratingCount: 90 });
+  });
+
+  it("only published internal reviews count; the blend weights each source by its count", async () => {
+    await repo.reviews.insert(review("rv_1", 5));
+    await repo.reviews.insert(review("rv_2", 1, { published: false, publishedAt: null }));
+    expect(await repo.reviews.byId("rv_2")).toMatchObject({ published: false, rating: 1 });
+    expect((await repo.reviews.listForTarget("venue", "v_ngp_km2013", { published: true })).map((r) => r.id)).toEqual(["rv_1"]);
+    // (4.52 × 90 + 5 × 1) / 91
+    expect(await repo.venues.byId("v_ngp_km2013")).toMatchObject({ rating: 4.53, ratingCount: 91 });
+
+    await repo.reviews.update("rv_2", { published: true, publishedAt: "2026-12-02T10:00:00.000Z" });
+    expect((await repo.ratings.summaries("venue", "v_ngp_km2013")).find((s) => s.source === "internal")).toMatchObject({ rating: 3, ratingCount: 2 });
+    await repo.reviews.remove("rv_1");
+    await repo.reviews.remove("rv_2");
+    expect((await repo.ratings.summaries("venue", "v_ngp_km2013")).map((s) => s.source)).toEqual(["khelomore"]);
+    expect(await repo.venues.byId("v_ngp_km2013")).toMatchObject({ rating: 4.52, ratingCount: 90 });
+  });
+
+  it("re-imports update by (source, sourceRef); Google keeps a link but never a rating", async () => {
+    const host = (await repo.venues.byId("v_ngp_km2013"))!.hostId;
+    await repo.reviews.upsertBySourceRef(review("rv_ext", 4, { targetKind: "host", targetId: host, source: "justdial", sourceRef: "jd-1" }));
+    await repo.reviews.upsertBySourceRef(review("rv_ext_again", 2, { targetKind: "host", targetId: host, source: "justdial", sourceRef: "jd-1" }));
+    const all = await repo.reviews.listForTarget("host", host);
+    expect(all.map((r) => [r.id, r.rating])).toEqual([["rv_ext", 2]]);
+    // External reviews don't feed the internal summary.
+    expect((await repo.hosts.byId(host))!.rating).toBeUndefined();
+
+    await repo.ratings.upsertSummary({ targetKind: "host", targetId: host, source: "google", rating: 4.8, ratingCount: 500, sourceUrl: "https://maps.google.com/?cid=1", fetchedAt: "2026-12-01T10:00:00.000Z" });
+    expect(await repo.ratings.summaries("host", host)).toEqual([expect.objectContaining({ source: "google", rating: null, ratingCount: 0, sourceUrl: "https://maps.google.com/?cid=1" })]);
+    await repo.ratings.upsertSummary({ targetKind: "host", targetId: host, source: "district", rating: 4, ratingCount: 10, sourceUrl: null, fetchedAt: "2026-12-01T10:00:00.000Z" });
+    await repo.ratings.upsertSummary({ targetKind: "host", targetId: host, source: "district", rating: 4, ratingCount: 10, sourceUrl: null, fetchedAt: "2026-12-01T10:00:00.000Z" }); // unchanged rewrite
+    expect(await repo.hosts.byId(host)).toMatchObject({ rating: 4, ratingCount: 10 });
+    // Host edits can't write the rating.
+    await repo.hosts.update(host, { bio: "New bio", rating: 1, ratingCount: 1 });
+    expect(await repo.hosts.byId(host)).toMatchObject({ bio: "New bio", rating: 4, ratingCount: 10 });
+    await expect(repo.ratings.upsertSummary({ targetKind: "host", targetId: host, source: "internal", rating: 5, ratingCount: 1, sourceUrl: null, fetchedAt: "x" })).rejects.toThrow();
   });
 });

@@ -24,6 +24,15 @@ export interface HostsTable {
   kycStatus: string; status: string; since: string; contactName: string; contactPhone: string; email: string | null;
   website: string | null; gstin: string | null; expectedPerMonth: string; wantsPaid: Bool; reviewNote: string | null; submittedAt: string;
   settings: Json | null;
+  /** See 0013_host_contact: opt-in public number and social links (JSON). */
+  publicPhone?: string | null;
+  links?: Json | null;
+  /** 1 = a real host account runs it; 0 = a brand created from imported data (see 0007_places). */
+  claimed: Bool;
+  /** See 0010_content_updated_at; null on older rows, set by the repository. */
+  updatedAt?: string | null;
+  /** See 0011_reviews: blended rating (null = none) and how many ratings it is from. Set by repo.ratings only. */
+  rating?: number | null; ratingCount?: number;
 }
 export interface HostDocumentsTable { id: string; hostId: string; kind: string; fileName: string; mediaId: string | null; status: string; sort: number }
 export interface HostMembersTable {
@@ -35,6 +44,10 @@ export interface ListingsTable {
   slug: string; title: string; summary: string; description: string; media: Json; venueName: string; address: string; lat: number;
   lng: number; ageLimit: string; languages: Json; tags: Json; thingsToKnow: Json; externalUrl: string | null; status: string;
   featuredRank: number | null; formFields: Json; createdAt: string; reviewNote: string | null;
+  /** See 0010_content_updated_at; null on older rows, set by the repository. */
+  updatedAt?: string | null;
+  /** See 0011_reviews: blended rating (null = none) and how many ratings it is from. Set by repo.ratings only. */
+  rating?: number | null; ratingCount?: number;
 }
 export interface ListingSessionsTable { id: string; listingId: string; startsAt: string; endsAt: string; capacity: number; sold: number; label: string }
 export interface TicketTypesTable {
@@ -45,6 +58,10 @@ export interface VenuesTable {
   id: string; hostId: string; cityId: string; areaId: string; templateId: string; slug: string; name: string; summary: string;
   description: string; media: Json; address: string; lat: number; lng: number; amenities: Json; hoursLabel: string; sports: Json;
   thingsToKnow: Json; featuredRank: number | null; status: string; reviewNote: string | null;
+  /** See 0010_content_updated_at; null on older rows, set by the repository. */
+  updatedAt?: string | null;
+  /** See 0011_reviews: blended rating (null = none) and how many ratings it is from. Set by repo.ratings only. */
+  rating?: number | null; ratingCount?: number;
 }
 export interface ResourcesTable {
   id: string; venueId: string; name: string; sport: string; indoor: Bool; surface: string; slotLengthMins: number; capacity: number; sort: number;
@@ -95,6 +112,43 @@ export interface ListingRevisionsTable {
   createdAt: string; decidedAt: string | null;
 }
 export interface ListingViewsTable { targetId: string; day: string; count: number }
+export interface GuidesTable {
+  id: string; cityId: string; slug: string; title: string; intro: string; categoryId: string | null; status: string; authorName: string;
+  coverMediaId: string | null; faq: Json; publishedAt: string | null; updatedAt: string; createdAt: string;
+}
+export interface GuideItemsTable {
+  id: string; guideId: string; position: number; kind: string; listingId: string | null; venueId: string | null; name: string | null;
+  areaId: string | null; address: string | null; lat: number | null; lng: number | null; mapsUrl: string | null; blurb: string; imageMediaId: string | null;
+}
+export interface PlacesTable {
+  id: string; hostId: string; cityId: string; areaId: string | null; slug: string; name: string; type: string; address: string | null;
+  postcode: string | null; lat: number; lng: number; phone: string | null; website: string | null; email: string | null; instagram: string | null;
+  openingHours: Json | null; priceRange: number | null; cuisines: Json; tags: Json; media: Json; description: string | null; venueId: string | null;
+  status: string; source: string; fsqPlaceId: string | null; fsqCategories: Json | null; fsqRefreshedAt: string | null; googlePlaceId: string | null;
+  googleBusinessStatus: string | null; googleCheckedAt: string | null; createdAt: string; updatedAt: string;
+  /** See 0011_reviews: blended rating (null = none) and how many ratings it is from. Set by repo.ratings only. */
+  rating?: number | null; ratingCount?: number;
+}
+/** Google Places Details responses, at most 30 days old (see 0008_google_place_cache). */
+export interface GooglePlaceCacheTable { googlePlaceId: string; fields: string; payload: Json; fetchedAt: string }
+export interface PlaceClaimsTable {
+  id: string; hostId: string; userId: string; placeId: string | null; method: string; phoneUsed: string | null; status: string;
+  message: string | null; notes: string | null; documents: Json; createdAt: string; updatedAt: string; decidedAt: string | null; decidedBy: string | null;
+}
+
+export interface ReviewsTable {
+  id: string; targetKind: string; targetId: string; resourceId: string | null; source: string; sourceUrl: string | null; sourceRef: string | null;
+  userId: string | null; bookingId: string | null; authorName: string; authorAvatar: string | null; rating: number; title: string | null; body: string | null;
+  published: Bool; publishedAt: string | null; moderationNote: string | null; reviewedAt: string; createdAt: string; updatedAt: string;
+}
+export interface RatingSummariesTable {
+  targetKind: string; targetId: string; source: string; rating: number | null; ratingCount: number; sourceUrl: string | null; fetchedAt: string;
+}
+/** Background fetches from a source for one city (see 0012_import_runs). */
+export interface ImportRunsTable {
+  id: string; source: string; cityId: string; status: string; startedBy: string | null; startedAt: string; finishedAt: string | null;
+  progress: Json | null; error: string | null; snapshot: string | null; summary: Json | null;
+}
 
 export interface Database {
   cities: CitiesTable;
@@ -128,4 +182,12 @@ export interface Database {
   listingRevisions: ListingRevisionsTable;
   bookingEvents: BookingEventsTable;
   notifications: NotificationsTable;
+  guides: GuidesTable;
+  guideItems: GuideItemsTable;
+  places: PlacesTable;
+  googlePlaceCache: GooglePlaceCacheTable;
+  placeClaims: PlaceClaimsTable;
+  reviews: ReviewsTable;
+  ratingSummaries: RatingSummariesTable;
+  importRuns: ImportRunsTable;
 }

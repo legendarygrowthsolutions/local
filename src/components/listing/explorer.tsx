@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
-import type { Area, Category } from "@/contracts";
+import type { Area, Category, ListingCard as Card } from "@/contracts";
 import type { SearchResult } from "@/services/discover";
 import { useListings, type ListingQuery } from "@/lib/api/hooks";
 import { addDays, dateStripParts, formatDate, todayIST, weekdayOf } from "@/lib/time";
@@ -16,6 +16,11 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { cn } from "@/lib/utils";
 import { ListingCard, ListingCardSkeleton } from "./listing-card";
+import type { PlayBandSummary } from "@/services/sport-page";
+import { sportTheme, type SportStats } from "@/lib/sports/themes";
+import { SportHero } from "@/components/sports/sport-hero";
+import { PlayBands } from "@/components/sports/play-bands";
+import { BeginnerCard } from "@/components/sports/beginner-card";
 
 export interface ExplorerFilters {
   when?: string;
@@ -26,8 +31,23 @@ export interface ExplorerFilters {
   sort?: string;
   q?: string;
   kind?: string;
+  /** Sports pages: time-of-day band, and "1" flags. */
+  time?: string;
+  covered?: string;
+  gear?: string;
+  offpeak?: string;
 }
-const KEYS = ["when", "price", "min", "max", "area", "sort", "q", "kind"] as const;
+const KEYS = ["when", "price", "min", "max", "area", "sort", "q", "kind", "time", "covered", "gear", "offpeak"] as const;
+
+/** What a sports page knows beyond the list: live numbers for its header and time-of-day shortcuts. */
+export interface SportSection {
+  /** Set when the sport has its own look (lib/sports/themes). */
+  slug: string | null;
+  intro: string | null;
+  bands: PlayBandSummary[];
+  stats: SportStats;
+  gearVenues: number;
+}
 
 const SORTS = [
   { id: "relevance", label: "Relevance" },
@@ -61,9 +81,11 @@ export function Explorer({
   initialFilters,
   showDates = true,
   searchMode = false,
+  featured = [],
   title,
   blurb,
   crumbs,
+  sport,
 }: {
   city: string;
   cityName: string;
@@ -75,9 +97,12 @@ export function Explorer({
   initialFilters: ExplorerFilters;
   showDates?: boolean;
   searchMode?: boolean;
+  /** Search start screen: featured events shown above the popular searches. */
+  featured?: Card[];
   title?: string;
   blurb?: string;
   crumbs?: Crumb[];
+  sport?: SportSection;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -146,7 +171,9 @@ export function Explorer({
   }, []);
 
   const hasPrice = !!(filters.price || filters.min || filters.max);
-  const activeCount = [filters.when && searchMode ? filters.when : undefined, hasPrice || undefined, filters.area, filters.sort && filters.sort !== "relevance" ? filters.sort : undefined].filter(Boolean).length;
+  const activeCount = [filters.when && searchMode ? filters.when : undefined, hasPrice || undefined, filters.area, filters.sort && filters.sort !== "relevance" ? filters.sort : undefined, filters.covered, filters.gear, filters.offpeak].filter(Boolean).length;
+  const theme = sportTheme(sport?.slug);
+  const timeBand = sport?.bands.find((b) => b.id === filters.time);
   const base = `/${city}/${category?.slug ?? ""}`;
   const noun = category ? (category.slug === "sports" ? "venues" : category.name.toLowerCase()) : "results";
   const whenLabel = filters.when && /^\d{4}-/.test(filters.when) ? formatDate(filters.when) : WHEN_LABEL[filters.when ?? ""];
@@ -222,6 +249,10 @@ export function Explorer({
         </div>
       )}
 
+      {sport && theme && sport.intro && <SportHero theme={theme} intro={sport.intro} stats={sport.stats} gearVenues={sport.gearVenues} name={sub?.name ?? theme.slug} />}
+      {sport && <PlayBands bands={sport.bands} active={filters.time} onPick={(time) => sync({ ...filters, time })} />}
+      {sport && theme && <BeginnerCard theme={theme} gearVenues={sport.gearVenues} onShowGear={() => sync({ ...filters, gear: "1" })} />}
+
       {searchMode && enabled && (
         <div className="flex gap-2 px-5 md:px-0" role="group" aria-label="Show">
           {[
@@ -269,6 +300,7 @@ export function Explorer({
                 {total} {total === 1 ? noun.replace(/s$/, "") : noun}
               </b>
               {whenLabel ? ` · ${whenLabel}` : ""}
+              {timeBand ? ` · free ${timeBand.label.toLowerCase()} (${timeBand.hint})` : ""}
             </>
           )
         ) : (
@@ -282,7 +314,7 @@ export function Explorer({
           <ErrorState error={error} onRetry={() => refetch()} />
         </div>
       ) : !enabled ? (
-        <SearchSuggestions cityName={cityName} onPick={(q) => setQInput(q)} />
+        <SearchSuggestions cityName={cityName} featured={featured} onPick={(q) => setQInput(q)} />
       ) : isPending ? (
         <Grid rows={searchMode}>
           {Array.from({ length: 6 }, (_, i) => (
@@ -336,6 +368,7 @@ export function Explorer({
         draft={draft}
         setDraft={setDraft}
         areas={areas}
+        sports={sport ? { gear: theme?.gear ?? "Gear on rent", covered: sport.stats.covered > 0 && sport.stats.covered < sport.stats.courts } : undefined}
         previewTotal={previewTotal}
         previewLoading={preview.isFetching}
         onApply={() => {
@@ -406,6 +439,7 @@ function FilterSheet({
   draft,
   setDraft,
   areas,
+  sports,
   previewTotal,
   previewLoading,
   onApply,
@@ -415,6 +449,8 @@ function FilterSheet({
   draft: ExplorerFilters;
   setDraft: (f: ExplorerFilters) => void;
   areas: Area[];
+  /** Sports pages get a "Court" group (covered, gear on rent, off-peak prices). */
+  sports?: { gear: string; covered: boolean };
   previewTotal: number | undefined;
   previewLoading: boolean;
   onApply: () => void;
@@ -426,7 +462,7 @@ function FilterSheet({
   const hi = draft.max ? Number(draft.max) : legacy ? legacy[1] : PRICE_CAP;
   const freeOnly = draft.price === "free";
   const dateValue = draft.when && /^\d{4}-/.test(draft.when) ? draft.when : "";
-  const count = [draft.when, draft.price || draft.min || draft.max, draft.area, draft.sort && draft.sort !== "relevance" ? draft.sort : undefined].filter(Boolean).length;
+  const count = [draft.when, draft.price || draft.min || draft.max, draft.area, draft.sort && draft.sort !== "relevance" ? draft.sort : undefined, draft.covered, draft.gear, draft.offpeak].filter(Boolean).length;
   const setRange = (a: number, b: number) =>
     setDraft({ ...draft, price: undefined, min: a > 0 ? String(a) : undefined, max: b < PRICE_CAP ? String(b) : undefined });
   const shownAreas = allAreas ? areas : areas.slice(0, 5);
@@ -489,6 +525,25 @@ function FilterSheet({
           </label>
         </fieldset>
 
+        {sports && (
+          <FilterGroup label="Court">
+            {(
+              [
+                ["covered", "Covered / indoor"],
+                ["gear", sports.gear],
+                ["offpeak", "Cheaper off-peak hours"],
+              ] as const
+            )
+              // Only offer "covered" where it narrows things down (not when every court, or none, is covered).
+              .filter(([k]) => k !== "covered" || sports.covered || draft.covered)
+              .map(([k, label]) => (
+              <Chip key={k} active={draft[k] === "1"} onClick={() => setDraft({ ...draft, [k]: draft[k] === "1" ? undefined : "1" })} className="h-[38px] px-3.5 text-[13px]">
+                {label}
+              </Chip>
+            ))}
+          </FilterGroup>
+        )}
+
         {areas.length > 0 && (
           <FilterGroup label="Area">
             {shownAreas.map((a) => (
@@ -542,17 +597,29 @@ function FilterGroup({ label, children }: { label: string; children: React.React
 
 const SUGGESTIONS = ["Comedy", "Pickleball", "Pottery", "Jazz", "Run club", "Quiz", "Football", "Yoga", "Festival", "Free"];
 
-function SearchSuggestions({ cityName, onPick }: { cityName: string; onPick: (q: string) => void }) {
+function SearchSuggestions({ cityName, featured, onPick }: { cityName: string; featured: Card[]; onPick: (q: string) => void }) {
   return (
-    <div className="flex flex-col gap-3 px-5 md:px-0">
-      <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted">Popular in {cityName}</p>
-      <div className="flex flex-wrap gap-2">
-        {SUGGESTIONS.map((s) => (
-          <Chip key={s} onClick={() => onPick(s.toLowerCase())}>
-            {s}
-          </Chip>
-        ))}
-      </div>
+    <div className="flex flex-col gap-7 px-5 md:px-0">
+      <section className="flex flex-col gap-3">
+        <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted">Popular in {cityName}</p>
+        <div className="flex flex-wrap gap-2">
+          {SUGGESTIONS.map((s) => (
+            <Chip key={s} onClick={() => onPick(s.toLowerCase())}>
+              {s}
+            </Chip>
+          ))}
+        </div>
+      </section>
+      {featured.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted">Featured in {cityName}</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {featured.map((c) => (
+              <ListingCard key={c.id} card={c} layout="row" />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

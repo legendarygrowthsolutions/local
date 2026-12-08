@@ -45,6 +45,19 @@ describe("getHome", () => {
     expect(home.rails.find((r) => r.id === "because")?.title).toMatch(/comedy/i);
   });
 
+  it("leads with a rail from the hosts the user follows", async () => {
+    const l = (await repo.listings.listLive("c_mumbai"))[0];
+    const u = { ...(await repo.users.byId("u_demo"))!, following: [l.hostId] };
+    const home = await getHome("mumbai", u);
+    const rail = home.rails[0];
+    expect(rail.id).toBe("following");
+    expect(rail.items.length).toBeGreaterThan(0);
+    const hostIds = new Set([...(await repo.listings.listByHost(l.hostId)).map((x) => x.id), ...(await repo.venues.listByHost(l.hostId)).map((x) => x.id)]);
+    for (const c of rail.items) expect(hostIds.has(c.id)).toBe(true);
+    // Not following anyone: no rail.
+    expect((await getHome("mumbai", { ...u, following: [] })).rails.some((r) => r.id === "following")).toBe(false);
+  });
+
   it("unknown city is 404", async () => {
     expect(await err(getHome("atlantis", null))).toMatchObject({ status: 404 });
   });
