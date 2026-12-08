@@ -8,7 +8,7 @@ import { addDays, daysBetween, formatWhen, fromISO, istParts, toISO, weekdayOf }
 import { buildCourtLine, buildTicketLines, courtItem, courtLabel, courtSlots, ticketValue } from "./booking-items";
 import { rescheduleBooking } from "./bookings";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
-import { assertApproved, hostTargets, type HostBookingRow, type HostContext, bookingRow } from "./host";
+import { assertOperate, hostTargets, type HostBookingRow, type HostContext, bookingRow } from "./host";
 import { canEditBookings, canOverridePrice, hostSettings } from "./host-settings";
 import { loadInventory } from "./inventory";
 import { queueNotification } from "./notifications";
@@ -32,7 +32,7 @@ const MAX_BULK = 200;
 const hostPrice = (subtotal: number): PriceBreakdown => ({ subtotal: r2(subtotal), discount: 0, convenienceFee: 0, gstOnFee: 0, total: r2(subtotal) });
 
 function assertCanEdit(ctx: HostContext) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   if (!canEditBookings(ctx)) throw forbidden("Your owner hasn't allowed managers to change bookings");
 }
 
@@ -133,7 +133,7 @@ export async function createHostBooking(ctx: HostContext, input: HostBookingInpu
       // A price override spreads across the lines so per-line totals still add up.
       const factor = lines.subtotal > 0 ? subtotal / lines.subtotal : 0;
       const items = lines.items.map((i) => ({ ...i, unitPrice: r2(i.unitPrice * factor) }));
-      b = await repo.bookings.insert({ ...base, kind: "listing", listingId: listing.id, venueId: null, cityId: listing.cityId, title: listing.title, venueName: listing.venueName, status: "confirmed", items, price: hostPrice(subtotal), startsAt: lines.startsAt, endsAt: lines.endsAt, amountDue: input.paymentMethod === "pay_later" ? subtotal : 0 });
+      b = await repo.bookings.insert({ ...base, kind: "listing", listingId: listing.id, venueId: null, cityId: listing.cityId, title: listing.title, venueName: listing.venueName ?? "Venue to be shared", status: "confirmed", items, price: hostPrice(subtotal), startsAt: lines.startsAt, endsAt: lines.endsAt, amountDue: input.paymentMethod === "pay_later" ? subtotal : 0 });
     }
     if (input.paymentMethod !== "pay_later" && input.paymentMethod !== "complimentary") await recordOfflinePayment(b.id, input.paymentMethod, b.price.total, now);
     await event(b.id, "created", ctx, { source: "host", paymentMethod: input.paymentMethod, price: b.price.total }, now);
@@ -367,7 +367,7 @@ export async function removeCharge(ctx: HostContext, id: string, line: number, n
 }
 
 export async function settleDue(ctx: HostContext, id: string, input: { method: Exclude<PaymentMethod, "online" | "pay_later">; amount?: number }, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   return repo.transaction(async () => {
     const b = await ownBooking(ctx, id);
     // Pay-at-venue money is collected by whoever is at the desk, whatever the console-booking permissions say.
@@ -394,7 +394,7 @@ export async function settleDue(ctx: HostContext, id: string, input: { method: E
 
 /** The guest paid at the desk: the whole amount due, in one go. Any team member can do this. */
 export async function markPaidAtVenue(ctx: HostContext, id: string, method: (typeof import("@/contracts").OFFLINE_METHODS)[number] = "cash", now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const b = await ownBooking(ctx, id);
   if (!isPayAtVenue(b)) throw badRequest("This booking wasn't a pay-at-venue booking");
   if (!["confirmed", "checked_in"].includes(b.status)) throw conflict("This booking can't be marked as paid");
@@ -412,7 +412,7 @@ async function guestNoShows(b: Booking) {
  * no-shows they can no longer choose to pay at the venue.
  */
 export async function markNoShow(ctx: HostContext, id: string, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const result = await repo.transaction(async () => {
     const b = await ownBooking(ctx, id);
     if (b.status === "no_show") throw conflict("Already marked as a no-show");
@@ -429,7 +429,7 @@ export async function markNoShow(ctx: HostContext, id: string, now = new Date())
 
 /** Marked by mistake: back to confirmed, with whatever was due restored. */
 export async function undoNoShow(ctx: HostContext, id: string, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   return repo.transaction(async () => {
     const b = await ownBooking(ctx, id);
     if (b.status !== "no_show") throw conflict("This booking isn't marked as a no-show");
@@ -443,7 +443,7 @@ export async function undoNoShow(ctx: HostContext, id: string, now = new Date())
 }
 
 export async function setBookingNotes(ctx: HostContext, id: string, notes: string, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const b = await ownBooking(ctx, id);
   const updated = (await repo.bookings.update(b.id, { notes: notes || null }))!;
   await event(b.id, "notes", ctx, { notes }, now);
@@ -536,7 +536,7 @@ const summarise = (e: BookingEvent, now: Date): string => {
 };
 
 export async function hostBookingDetail(ctx: HostContext, id: string, now = new Date()): Promise<HostBookingDetail> {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const b = await ownBooking(ctx, id);
   const [events, messages, members] = await Promise.all([repo.bookingEvents.listByBooking(id), repo.notifications.listByBooking(id), repo.members.listByHost(ctx.host.id)]);
   const s = hostSettings(ctx.host);
@@ -597,7 +597,7 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
 
 /** A listing's dates and ticket types with what's left, for recording a booking from the console. */
 export async function hostListingInventory(ctx: HostContext, listingId: string) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { listings } = await hostTargets(ctx);
   const listing = listings.find((l) => l.id === listingId);
   if (!listing) throw notFound("Listing not found");

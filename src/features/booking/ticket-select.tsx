@@ -10,6 +10,7 @@ import { formatDate, formatMins, formatRange, fromISO } from "@/lib/time";
 import { formatINR } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { hasStep } from "./screens";
+import { locationLine } from "./location";
 
 type S = ListingDetail["sessions"][number];
 type T = ListingDetail["ticketTypes"][number];
@@ -200,7 +201,7 @@ function SessionCard({ d, s }: { d: ListingDetail; s: S }) {
         <Clock className="size-[18px] text-muted" /> {formatRange(s.startsAt, s.endsAt)}
       </p>
       <p className="flex items-center gap-2.5">
-        <MapPin className="size-[18px] text-muted" /> {d.listing.venueName}, {d.area.name}
+        <MapPin className="size-[18px] text-muted" /> {locationLine(d.listing.venueName, d.area?.name, d.listing.address)}
       </p>
     </div>
   );

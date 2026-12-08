@@ -7,6 +7,8 @@ import {
   type Session, type SlotRule, type TicketType, type User, type Venue, type VenueInput,
 } from "@/contracts";
 import { repo } from "@/repositories";
+import { canListPublic, canOperate, isStandalone } from "./organiser";
+import { newShareToken } from "@/lib/share-token";
 import { generateSlots } from "@/lib/slots/engine";
 import { addDays, formatDate, formatMins, formatWhen, fromISO, istParts, toISO, todayIST } from "@/lib/time";
 import { formatINR } from "@/lib/pricing";
@@ -61,6 +63,19 @@ export async function hostTargets(ctx: HostContext) {
 export function assertApproved(ctx: HostContext) {
   if (ctx.host.status !== "approved") throw new ServiceError(403, "not_approved", "Your host account isn't approved yet");
 }
+
+/** Console operations on existing listings: approved hosts, and organisers waiting on a public upgrade. */
+export function assertOperate(ctx: HostContext) {
+  if (!canOperate(ctx.host)) throw new ServiceError(403, "not_approved", "Your host account isn't approved yet");
+}
+
+/** Private-event saves are open to organisers waiting on a public upgrade; everything else needs an approved host. */
+export function assertCanSave(ctx: HostContext, input: ListingInput) {
+  const requested = (input as { visibility?: string }).visibility;
+  const isPrivate = (requested ?? (isStandalone(ctx.host) ? "private" : "public")) === "private";
+  if (isPrivate && canOperate(ctx.host)) return;
+  assertOperate(ctx);
+}
 export function assertOwner(ctx: HostContext) {
   if (!ctx.isOwner) throw forbidden();
 }
@@ -113,7 +128,7 @@ export async function applyAsHost(user: User, input: HostApplicationInput) {
     return repo.hosts.update(mine.host.id, fields);
   }
   const slug = await freeHostSlug(hostSlugFrom(input.brandName));
-  const host = await repo.hosts.insert({ id: rid("h"), userId: user.id, slug, since: todayIST().slice(0, 7) + "-01", ...fields });
+  const host = await repo.hosts.insert({ id: rid("h"), userId: user.id, slug, since: todayIST().slice(0, 7) + "-01", mode: "marketplace", ...fields });
   await repo.members.insert({ id: rid("hm"), hostId: host.id, userId: user.id, phone: user.phone, name: user.name, role: "owner", status: "active", invitedBy: null, createdAt: new Date().toISOString(), scope: null });
   return host;
 }
@@ -233,7 +248,7 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
       capacity,
       soldLabel: tpl.bookingMode === "none" ? "Free listing" : capacity ? `${sold} / ${capacity}` : `${sold}`,
       revenue: money(ctx, lb.reduce((s, b) => s + b.price.subtotal - b.price.discount, 0)),
-      publicHref: l.status === "live" ? `/${citySlug(l.cityId)}/e/${l.slug}` : null,
+      publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : `/${citySlug(l.cityId)}/e/${l.slug}`) : null,
       editHref: `/host/listings/${l.id}/edit`,
       reviewNote: l.reviewNote ?? null,
       pendingReview: pending.has(l.id),
@@ -273,7 +288,7 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
 }
 
 export async function hostDashboard(ctx: HostContext, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { listings, venues } = await targets(ctx);
   const bookings = await repo.bookings.listForTargets(listings.map((l) => l.id), venues.map((v) => v.id));
   const counted = bookings.filter((b) => COUNTED.includes(b.status));
@@ -345,8 +360,10 @@ async function validateEvent(ctx: HostContext, input: EventListingInput, tpl: Jo
   if (cat.slug === "sports") throw badRequest("Courts and turfs are listed as a venue, not an event");
   if (!tpl.allowedCategories.includes(cat.slug)) throw badRequest(`“${tpl.name}” isn't available for ${cat.name.toLowerCase()}`);
   if (tpl.bookingMode === "slot") throw badRequest("Pick an event booking type");
-  const area = await repo.areas.byId(input.areaId);
-  if (!area || area.cityId !== ctx.host.cityId) throw badRequest("Choose an area in your city");
+  const isPrivate = (input.visibility ?? (isStandalone(ctx.host) ? "private" : "public")) === "private";
+  const area = input.areaId ? await repo.areas.byId(input.areaId) : null;
+  if (input.areaId && (!area || area.cityId !== ctx.host.cityId)) throw badRequest("Choose an area in your city");
+  if (!area && !isPrivate) throw badRequest("Choose an area in your city");
   const n = input.sessions.length;
   if (["single"].includes(tpl.schedule) && n !== 1) throw badRequest("This booking type has exactly one date");
   if (["multi_day", "recurring"].includes(tpl.schedule) && n < 2) throw badRequest("Add at least two dates");
@@ -421,10 +438,11 @@ class DryRun extends Error {}
  * as a pending revision. The live version stays bookable until a superadmin approves the change.
  */
 export async function saveListing(ctx: HostContext, input: ListingInput, submit: boolean, id?: string) {
-  assertApproved(ctx);
+  assertCanSave(ctx, input);
   if (id && !inScope(ctx, id)) throw notFound("Listing not found");
   const live = id ? ((await repo.listings.byId(id)) ?? (await repo.venues.byId(id))) : null;
-  if (id && live && live.hostId === ctx.host.id && live.status === "live") {
+  const livePrivate = !!live && "visibility" in live && live.visibility === "private";
+  if (id && live && live.hostId === ctx.host.id && live.status === "live" && !livePrivate) {
     input = { ...input, media: await storeImages(ctx.user.id, input.media) } as ListingInput;
     const current = (await listingInputFor(id, ctx.host.id)).input;
     if (materialFingerprint(current) !== materialFingerprint(input)) {
@@ -491,18 +509,26 @@ export async function pendingRevision(ctx: HostContext, id: string) {
 async function saveEvent(ctx: HostContext, input: EventListingInput, submit: boolean, id?: string) {
   const tpl = await repo.templates.byId(input.templateId);
   if (!tpl) throw badRequest("Unknown booking type");
-  const { area } = await validateEvent(ctx, input, tpl);
   const existing = id ? await repo.listings.byId(id) : null;
   if (id && (!existing || existing.hostId !== ctx.host.id)) throw notFound("Listing not found");
+  // An edit keeps the listing's current visibility unless the input changes it; the organiser default is for new listings only.
+  const visibility = input.visibility ?? existing?.visibility;
+  const willBePrivate = (visibility ?? (isStandalone(ctx.host) ? "private" : "public")) === "private";
+  if (!willBePrivate && !canListPublic(ctx.host) && (!existing || existing.visibility !== "public")) throw new ServiceError(403, "organiser_private_only", "Organisers can list private events only. Apply to list publicly.");
+  const { area } = await validateEvent(ctx, { ...input, visibility }, tpl);
   const listingId = existing?.id ?? rid("l");
   const [oldSessions, oldTickets] = existing ? await Promise.all([repo.listings.sessions([listingId]), repo.listings.ticketTypes([listingId])]) : [[], []];
   const { sessions, tickets } = buildSessionsAndTickets(input, tpl, listingId, { sessions: oldSessions, tickets: oldTickets });
   if (existing) await assertNoOrphans(listingId, sessions.map((s) => s.id), tickets.map((t) => t.id));
   const formFields = tpl.bookingMode === "registration" && !input.formFields.some((f) => f.id === "f_team") ? [...TEAM_FIELDS, ...input.formFields] : input.formFields;
+  const isPrivate = (visibility ?? (isStandalone(ctx.host) ? "private" : "public")) === "private";
   const base: Omit<Listing, "id" | "createdAt" | "featuredRank" | "slug"> = {
     hostId: ctx.host.id,
     cityId: ctx.host.cityId,
-    areaId: input.areaId,
+    areaId: input.areaId ?? null,
+    visibility: isPrivate ? "private" : "public",
+    shareToken: isPrivate ? (existing?.shareToken ?? newShareToken()) : null,
+    inviteOnly: existing?.inviteOnly ?? false,
     categoryId: input.categoryId,
     subcategoryId: input.subcategoryId,
     templateId: tpl.id,
@@ -510,16 +536,16 @@ async function saveEvent(ctx: HostContext, input: EventListingInput, submit: boo
     summary: input.summary,
     description: input.description,
     media: await storeImages(ctx.user.id, input.media),
-    venueName: input.venueName,
-    address: input.address,
-    lat: existing?.lat ?? area.lat + (Math.random() - 0.5) * 0.01,
-    lng: existing?.lng ?? area.lng + (Math.random() - 0.5) * 0.01,
+    venueName: input.venueName ?? null,
+    address: input.address ?? null,
+    lat: existing?.lat ?? (area ? area.lat + (Math.random() - 0.5) * 0.01 : null),
+    lng: existing?.lng ?? (area ? area.lng + (Math.random() - 0.5) * 0.01 : null),
     ageLimit: input.ageLimit,
     languages: input.languages,
     tags: [],
     thingsToKnow: input.thingsToKnow,
     externalUrl: input.externalUrl || null,
-    status: nextStatus(existing?.status ?? null, submit),
+    status: isPrivate && submit ? "live" : nextStatus(existing?.status ?? null, submit),
     formFields,
     reviewNote: submit ? null : existing?.reviewNote ?? null,
   };
@@ -539,6 +565,7 @@ async function saveEvent(ctx: HostContext, input: EventListingInput, submit: boo
 
 async function saveVenue(ctx: HostContext, input: VenueInput, submit: boolean, id?: string) {
   if (ctx.host.type !== "venue") throw badRequest("Only venue hosts can list courts");
+  if (!canListPublic(ctx.host)) throw new ServiceError(403, "organiser_private_only", "Organisers can list private events only. Apply to list publicly.");
   if (input.closeMins <= input.openMins) throw badRequest("Closing time must be after opening time");
   const paid = input.courts.some((c) => c.priceBase > 0 || c.pricePeak > 0);
   if (paid && ctx.host.kycStatus !== "verified") throw new ServiceError(403, "kyc_required", "You can take paid court bookings once your PAN and bank details are verified.");
@@ -620,6 +647,7 @@ export async function listingInputFor(id: string, hostId: string): Promise<{ inp
       status: l.status,
       input: {
         kind: "event",
+        visibility: l.visibility,
         title: l.title,
         categoryId: l.categoryId,
         subcategoryId: l.subcategoryId,
@@ -707,7 +735,7 @@ export async function hostBookings(
   opts: { when?: "today" | "upcoming" | "past"; target?: string; q?: string; limit?: number; source?: "online" | "host"; due?: boolean; pay?: "venue" | "online" },
   now = new Date(),
 ) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { listings, venues } = await targets(ctx);
   const all = await repo.bookings.listForTargets(listings.map((l) => l.id), venues.map((v) => v.id));
   const t = now.getTime();
@@ -739,7 +767,7 @@ export async function hostBookings(
 }
 
 export async function checkIn(ctx: HostContext, code: string, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const b = await repo.bookings.byCode(code.trim().replace(/^LOCAL:/i, ""));
   const { listings, venues } = await targets(ctx);
   if (!b || !(listings.some((l) => l.id === b.listingId) || venues.some((v) => v.id === b.venueId))) throw notFound("No booking with that code for your listings");
@@ -764,7 +792,7 @@ export async function checkIn(ctx: HostContext, code: string, now = new Date()) 
 // ---------------------------------------------------------------------------
 
 export async function venueSchedule(ctx: HostContext, venueId: string | undefined, date: string | undefined, now = new Date()) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { venues } = await targets(ctx);
   if (!venues.length) return null;
   const venue = venues.find((v) => v.id === venueId) ?? venues[0];
@@ -809,7 +837,7 @@ export async function venueSchedule(ctx: HostContext, venueId: string | undefine
 }
 
 export async function addBlock(ctx: HostContext, input: { resourceId: string; date: string; startMins: number; endMins: number; reason: string }) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { venues } = await targets(ctx);
   const res = (await repo.venues.resources(venues.map((v) => v.id))).find((r) => r.id === input.resourceId);
   if (!res) throw notFound("Court not found");
@@ -821,7 +849,7 @@ export async function addBlock(ctx: HostContext, input: { resourceId: string; da
 }
 
 export async function removeBlock(ctx: HostContext, id: string) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   const { venues } = await targets(ctx);
   const resources = await repo.venues.resources(venues.map((v) => v.id));
   const blocks = await repo.venues.blocks(resources.map((r) => r.id));
@@ -869,7 +897,7 @@ async function validScope(ctx: HostContext, scope: string[] | null | undefined):
 }
 
 export async function inviteMember(ctx: HostContext, phone: string, name?: string, scope?: string[] | null) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   assertOwner(ctx);
   const team = await repo.members.listByHost(ctx.host.id);
   if (team.some((m) => m.phone === phone)) throw conflict("That number is already on your team");
@@ -890,7 +918,7 @@ export async function inviteMember(ctx: HostContext, phone: string, name?: strin
 
 /** Change which venues and events a manager can access. Owners always have everything. */
 export async function setMemberScope(ctx: HostContext, memberId: string, scope: string[] | null) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   assertOwner(ctx);
   const m = (await repo.members.listByHost(ctx.host.id)).find((x) => x.id === memberId);
   if (!m) throw notFound("Member not found");
@@ -911,7 +939,7 @@ export async function removeMember(ctx: HostContext, memberId: string) {
 const freeHostSlug = (base: string, exceptId?: string) => uniqueSlug(base, async (s) => ((await repo.hosts.bySlug(s))?.id ?? exceptId) !== exceptId);
 
 export async function updateHostProfile(ctx: HostContext, patch: Partial<Pick<Host, "brandName" | "bio" | "instagram" | "email" | "slug">>) {
-  assertApproved(ctx);
+  assertOperate(ctx);
   assertOwner(ctx);
   if (patch.slug !== undefined && patch.slug !== ctx.host.slug) {
     const other = await repo.hosts.bySlug(patch.slug);

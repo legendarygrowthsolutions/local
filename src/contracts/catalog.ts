@@ -31,6 +31,7 @@ export const CategorySchema = z.object({
   icon: z.string(),
   sort: z.number(),
   blurb: z.string().optional(),
+  hidden: z.boolean().optional(),
 });
 export type Category = z.infer<typeof CategorySchema>;
 
@@ -67,6 +68,8 @@ export const HostSchema = z.object({
   reviewNote: z.string().nullable(),
   submittedAt: z.string(),
   /** Owner-set operational settings (alerts, rescheduling, extras, permissions). Null = defaults. */
+  /** 'marketplace' hosts list publicly after admin approval; 'standalone' hosts run private events only. */
+  mode: z.enum(["marketplace", "standalone"]),
   settings: z.unknown().nullable().optional(),
 });
 export type Host = z.infer<typeof HostSchema>;

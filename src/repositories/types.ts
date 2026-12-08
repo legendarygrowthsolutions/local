@@ -157,6 +157,7 @@ export interface Repository {
     listAll(): Promise<Listing[]>;
     bySlug(cityId: string, slug: string): Promise<Listing | null>;
     byId(id: string): Promise<Listing | null>;
+    byShareToken(token: string): Promise<Listing | null>;
     sessions(listingIds: string[]): Promise<Session[]>;
     ticketTypes(listingIds: string[]): Promise<TicketType[]>;
     listByHost(hostId: string): Promise<Listing[]>;

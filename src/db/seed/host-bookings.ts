@@ -77,7 +77,7 @@ export function seedBookings(db: SeedData, now = new Date()) {
         venueId: null,
         cityId: l.cityId,
         title: l.title,
-        venueName: l.venueName,
+        venueName: l.venueName ?? "Venue to be shared",
         status: ended ? "checked_in" : "confirmed",
         items: [{ ticketTypeId: tt.id, sessionId: s.id, resourceId: null, startsAt: s.startsAt, endsAt: s.endsAt, label: tt.name, qty: ln.qty, unitPrice: tt.price }],
         price: computePrice(sub, t.fees),

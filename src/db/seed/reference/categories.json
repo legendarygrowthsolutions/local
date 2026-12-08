@@ -365,5 +365,15 @@
   "parentId": "cat_sports",
   "icon": "Gamepad2",
   "sort": 8
+ },
+ {
+  "id": "cat_private-event",
+  "slug": "private-event",
+  "name": "Private events",
+  "singular": "Private event",
+  "parentId": null,
+  "icon": "Lock",
+  "sort": 99,
+  "hidden": true
  }
 ]

@@ -40,7 +40,7 @@ export function eventJsonLd(d: ListingDetail) {
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     location: {
       "@type": "Place",
-      name: d.listing.venueName,
+      name: d.listing.venueName ?? "Venue to be shared",
       address: { "@type": "PostalAddress", streetAddress: d.listing.address, addressLocality: d.city.name, addressRegion: d.city.state, addressCountry: "IN" },
       geo: { "@type": "GeoCoordinates", latitude: d.listing.lat, longitude: d.listing.lng },
     },

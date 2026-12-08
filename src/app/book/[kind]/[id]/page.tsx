@@ -8,9 +8,9 @@ import type { JourneyTarget } from "@/features/booking/types";
 
 export const metadata: Metadata = { title: "Book" };
 
-async function loadTarget(kind: string, id: string): Promise<JourneyTarget> {
+async function loadTarget(kind: string, id: string, token: string | null): Promise<JourneyTarget> {
   if (kind === "e") {
-    const detail = await or404(getListingDetailById(id));
+    const detail = await or404(getListingDetailById(id, { token }));
     if (detail.template.bookingMode === "none") notFound();
     return { kind: "e", detail };
   }
@@ -18,9 +18,10 @@ async function loadTarget(kind: string, id: string): Promise<JourneyTarget> {
   notFound();
 }
 
-export default async function BookPage({ params }: { params: Promise<{ kind: string; id: string }> }) {
+export default async function BookPage({ params, searchParams }: { params: Promise<{ kind: string; id: string }>; searchParams: Promise<{ t?: string }> }) {
   const { kind, id } = await params;
-  const target = await loadTarget(kind, id);
+  const { t } = await searchParams;
+  const target = await loadTarget(kind, id, t ?? null);
   return (
     <Suspense>
       <Journey target={target} />

@@ -103,6 +103,7 @@ describe("hosts & members", () => {
     id: "h_test_rt",
     userId: null,
     type: "organiser",
+    mode: "marketplace",
     slug: "rt-host",
     brandName: "RT Host",
     cityId: "c_mumbai",
@@ -166,6 +167,14 @@ describe("listings", () => {
     const upd = await repo.listings.update(l.id, { title: "Renamed", featuredRank: null, tags: [] });
     expect(upd).toEqual({ ...l, title: "Renamed", featuredRank: null, tags: [] });
     expect((await repo.listings.listByHost("h_mumbai_1")).map((x) => x.id)).toContain(l.id);
+  });
+
+  it("private listings are hidden from listLive and reachable by share token", async () => {
+    const priv = listingRow({ visibility: "private", shareToken: "tok_private_test_0123456789abcdef", inviteOnly: true, areaId: null, venueName: null, address: null, lat: null, lng: null });
+    await repo.listings.insert(priv);
+    expect((await repo.listings.listLive("c_mumbai")).map((x) => x.id)).not.toContain(priv.id);
+    expect((await repo.listings.byShareToken("tok_private_test_0123456789abcdef"))?.id).toBe(priv.id);
+    expect(await repo.listings.byShareToken("tok_missing")).toBeNull();
   });
 
   it("ticket prices keep paise (₹99.50) and booleans", async () => {

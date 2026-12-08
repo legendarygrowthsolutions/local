@@ -15,10 +15,13 @@ const input = "h-12 w-full rounded-xl border border-line-strong bg-surface px-3.
 export function HostSettings({
   host,
   linkBase,
+  showProfile = true,
 }: {
   host: { slug: string; brandName: string; bio: string; instagram: string; email: string; kycStatus: string; gstin: string | null; documents: { kind: string; fileName: string; status: string; mediaId?: string | null }[] };
   /** Absolute prefix of the public page, e.g. https://local.in/h/ */
   linkBase: string;
+  /** Organisers run private events only and do not get a public profile. */
+  showProfile?: boolean;
 }) {
   const initial = { slug: host.slug, brandName: host.brandName, bio: host.bio, instagram: host.instagram, email: host.email };
   const [v, setV] = useState(initial);
@@ -28,6 +31,7 @@ export function HostSettings({
   const slugOk = HOST_SLUG_RE.test(v.slug);
   return (
     <div className="flex flex-col gap-6">
+      {showProfile && (
       <form
         className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4 md:p-5"
         onSubmit={(e) => {
@@ -91,6 +95,7 @@ export function HostSettings({
           Save profile
         </Button>
       </form>
+      )}
 
       <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4 md:p-5">
         <div className="flex items-center justify-between gap-3">

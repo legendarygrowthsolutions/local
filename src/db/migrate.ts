@@ -5,6 +5,8 @@ import * as m0002 from "./migrations/0002_coupons_payouts";
 import * as m0003 from "./migrations/0003_member_scope";
 import * as m0004 from "./migrations/0004_host_slugs";
 import * as m0005 from "./migrations/0005_operations";
+import * as m0006 from "./migrations/0006_private_events";
+import * as m0007 from "./migrations/0007_host_mode";
 
 /** Static list (no filesystem scan) so it works the same from scripts, tests and the bundled server. */
 export const migrations: Record<string, Migration> = {
@@ -13,6 +15,8 @@ export const migrations: Record<string, Migration> = {
   "0003_member_scope": m0003,
   "0004_host_slugs": m0004,
   "0005_operations": m0005,
+  "0006_private_events": m0006,
+  "0007_host_mode": m0007,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

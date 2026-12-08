@@ -8,6 +8,7 @@ import { formatWhen, istParts } from "@/lib/time";
 import { ServiceError, badRequest, conflict, notFound } from "./errors";
 import { applyListing, listingInputFor, resolveHostContext } from "./host";
 import { cancelWithRefund } from "./payments";
+import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { queueNotification } from "./notifications";
 import { newId } from "@/lib/crypto";
 import type { ListingInput } from "@/contracts";
@@ -129,6 +130,10 @@ export async function decideHost(hostId: string, decision: "approved" | "changes
   if ((decision === "changes" || decision === "rejected") && !note) throw badRequest("Add a note so the applicant knows what to do");
   const patch: Partial<Host> = { status: decision, reviewNote: decision === "approved" ? null : note ?? null };
   if (decision === "approved") patch.kycStatus = kycFrom(h);
+  // A standalone host approved for a public upgrade becomes a marketplace host; its type keeps its business meaning.
+  if (isStandalone(h) && decision === "approved") patch.mode = "marketplace";
+  // A standalone host declined for a public upgrade keeps private-event access (status approved, mode standalone).
+  if (isStandalone(h) && decision === "rejected") patch.status = "approved";
   return repo.hosts.update(hostId, patch);
 }
 
@@ -223,7 +228,7 @@ export async function listModeration(tab: ModerationTab, cityId?: string, now = 
       featured: l.featuredRank !== null,
       reviewNote: l.reviewNote ?? null,
       createdAt: l.createdAt,
-      publicHref: l.status === "live" ? `/${city(l.cityId)?.slug}/e/${l.slug}` : null,
+      publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : `/${city(l.cityId)?.slug}/e/${l.slug}`) : null,
       checks: [
         { label: "Host approved", ok: host?.status === "approved" },
         { label: paid ? "Paid tickets: host KYC verified" : "Free listing (no KYC needed)", ok: !paid || host?.kycStatus === "verified" },
@@ -234,8 +239,8 @@ export async function listModeration(tab: ModerationTab, cityId?: string, now = 
       ],
       revision: null,
       details: [
-        ["Venue", `${l.venueName}, ${areas.find((a) => a.id === l.areaId)?.name ?? ""}`],
-        ["Address", l.address],
+        ["Venue", `${l.venueName ?? "Venue to be shared"}, ${areas.find((a) => a.id === l.areaId)?.name ?? ""}`],
+        ["Address", l.address ?? "-"],
         ["Tickets", lt.length ? lt.map((t) => `${t.name} ₹${t.price}${t.qty < 9999 ? ` × ${t.qty}` : ""}`).join(", ") : "-"],
         ["Age · language", `${l.ageLimit} · ${l.languages.join(", ")}`],
         ["Questions", l.formFields.map((f) => f.label).join(", ") || "-"],
@@ -314,7 +319,8 @@ export async function decideListing(id: string, decision: "approve" | "reject", 
   if (decision === "reject" && !note) throw badRequest("Tell the host what to fix");
   if (decision === "approve") {
     const host = await repo.hosts.byId(t.item.hostId);
-    if (host?.status !== "approved") throw conflict("The host isn't approved yet");
+    const isPrivate = t.kind === "event" && t.item.visibility === "private";
+    if (!host || !(isPrivate ? canOperate(host) : canListPublic(host))) throw conflict("The host isn't approved yet");
     const paid =
       t.kind === "event"
         ? (await repo.listings.ticketTypes([id])).some((x) => x.price > 0)
@@ -339,7 +345,9 @@ export async function decideRevision(id: string, decision: "approve" | "reject",
     return null;
   }
   const host = await repo.hosts.byId(rev.hostId);
-  if (host?.status !== "approved") throw conflict("The host isn't approved");
+  const listing = await repo.listings.byId(id);
+  const isPrivate = listing?.visibility === "private";
+  if (!host || !(isPrivate ? canOperate(host) : canListPublic(host))) throw conflict("The host isn't approved");
   const members = await repo.members.listByHost(rev.hostId);
   const actor = members.find((m) => m.userId === rev.submittedBy && m.status === "active") ?? members.find((m) => m.role === "owner" && m.status === "active" && m.userId);
   const user = actor?.userId ? await repo.users.byId(actor.userId) : null;

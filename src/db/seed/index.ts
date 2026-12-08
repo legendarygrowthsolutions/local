@@ -3,7 +3,7 @@ import { hash01 } from "@/lib/hash";
 import { addDays, todayIST } from "@/lib/time";
 import type { Db } from "../client";
 import * as M from "../mappers";
-import { loadImportedData, loadSeedData } from "./data";
+import { keepImportedSessionsUpcoming, loadImportedData, loadSeedData } from "./data";
 import { seedBookings } from "./host-bookings";
 import { reference, seedReference } from "./reference";
 
@@ -27,7 +27,7 @@ async function insertAll<R extends object>(db: Db, table: string, rows: R[], chu
  */
 export async function seedDemo(db: Db, now = new Date()) {
   const d = loadSeedData(now);
-  const im = loadImportedData();
+  const im = keepImportedSessionsUpcoming(loadImportedData(), now);
   const generated = seedBookings(d, now);
 
   // Seeded event sales are real rows now, so take them out of the fixtures' baseline counters

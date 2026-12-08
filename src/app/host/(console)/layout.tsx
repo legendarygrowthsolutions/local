@@ -11,7 +11,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
   const [{ venues }, city] = await Promise.all([hostTargets(ctx), repo.cities.byId(ctx.host.cityId)]);
   return (
     <HostShell
-      host={{ id: ctx.host.id, brandName: ctx.host.brandName, type: ctx.host.type, kycStatus: ctx.host.kycStatus }}
+      host={{ id: ctx.host.id, brandName: ctx.host.brandName, type: ctx.host.type, kycStatus: ctx.host.kycStatus, mode: ctx.host.mode }}
       role={ctx.member.role}
       scoped={ctx.scope !== null}
       hasVenues={venues.length > 0 || ctx.host.type === "venue"}

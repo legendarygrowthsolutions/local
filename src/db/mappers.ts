@@ -42,10 +42,10 @@ const EMPTY_CITY: City = { id: "", slug: "", name: "", state: "", lat: 0, lng: 0
 export const areaToRow = (a: Area): T.AreasTable => ({ ...a });
 export const areaFromRow = (r: T.AreasTable): Area => ({ ...r, lat: num(r.lat), lng: num(r.lng) });
 
-export const categoryToRow = (c: Category): T.CategoriesTable => ({ ...c, blurb: c.blurb ?? null });
+export const categoryToRow = (c: Category): T.CategoriesTable => ({ ...c, blurb: c.blurb ?? null, hidden: c.hidden ? 1 : 0 });
 export const categoryFromRow = (r: T.CategoriesTable): Category => {
-  const { blurb, ...rest } = r;
-  return { ...rest, sort: num(r.sort), ...(blurb != null ? { blurb } : {}) };
+  const { blurb, hidden, ...rest } = r;
+  return { ...rest, sort: num(r.sort), ...(blurb != null ? { blurb } : {}), ...(hidden ? { hidden: true } : {}) };
 };
 
 // ---------- journey templates ----------
@@ -137,7 +137,7 @@ export const hostToRow = (h: Host): T.HostsTable => {
   const { documents: _d, ...rest } = h;
   void _d;
   const { settings, ...row } = rest;
-  return { ...row, wantsPaid: b(h.wantsPaid), submittedAt: utc(rest.submittedAt), settings: settings == null ? null : j(settings) };
+  return { ...row, mode: h.mode ?? "marketplace", wantsPaid: b(h.wantsPaid), submittedAt: utc(rest.submittedAt), settings: settings == null ? null : j(settings) };
 };
 export const hostDocToRow = (hostId: string, d: HostDocument, sort: number): T.HostDocumentsTable => ({
   id: d.id,
@@ -154,6 +154,7 @@ export const hostFromRow = ({ settings, ...r }: T.HostsTable, docs: T.HostDocume
   type: r.type as Host["type"],
   kycStatus: r.kycStatus as Host["kycStatus"],
   status: r.status as Host["status"],
+  mode: r.mode as Host["mode"],
   wantsPaid: isTrue(r.wantsPaid),
   documents: docs
     .sort((a, b) => num(a.sort) - num(b.sort))
@@ -168,6 +169,7 @@ const EMPTY_HOST = {
   id: "", userId: null, type: "organiser", slug: "", brandName: "", cityId: "", bio: "", instagram: null, kycStatus: "none", status: "pending", since: "",
   contactName: "", contactPhone: "", email: null, website: null, gstin: null, expectedPerMonth: "", wantsPaid: false, documents: [], reviewNote: null, submittedAt: "",
   settings: null,
+  mode: "marketplace",
 } as Host;
 
 export const memberToRow = (m: HostMember): T.HostMembersTable => ({ ...m, createdAt: utc(m.createdAt), scope: m.scope ? JSON.stringify(m.scope) : null });
@@ -206,24 +208,34 @@ export const listingToRow = (l: Listing): T.ListingsTable => ({
   formFields: j(l.formFields),
   createdAt: utc(l.createdAt),
   reviewNote: l.reviewNote ?? null,
+  visibility: l.visibility ?? "public",
+  shareToken: l.shareToken ?? null,
+  inviteOnly: l.inviteOnly ? 1 : 0,
 });
 export const listingFromRow = (r: T.ListingsTable): Listing => ({
   ...r,
   media: pj(r.media, []),
-  lat: num(r.lat),
-  lng: num(r.lng),
   languages: pj(r.languages, []),
   tags: pj(r.tags, []),
   thingsToKnow: pj(r.thingsToKnow, []),
   status: r.status as Listing["status"],
   featuredRank: r.featuredRank == null ? null : num(r.featuredRank),
   formFields: pj(r.formFields, []),
+  areaId: r.areaId ?? null,
+  venueName: r.venueName ?? null,
+  address: r.address ?? null,
+  lat: r.lat == null ? null : num(r.lat),
+  lng: r.lng == null ? null : num(r.lng),
+  visibility: (r.visibility === "private" ? "private" : "public") as Listing["visibility"],
+  shareToken: r.shareToken ?? null,
+  inviteOnly: Boolean(r.inviteOnly),
 });
 export const listingPatch = (p: Partial<Listing>) => pick(listingToRow({ ...EMPTY_LISTING, ...p }), p);
 const EMPTY_LISTING = {
   id: "", hostId: "", cityId: "", areaId: "", categoryId: "", subcategoryId: null, templateId: "", slug: "", title: "", summary: "", description: "",
   media: [], venueName: "", address: "", lat: 0, lng: 0, ageLimit: "", languages: [], tags: [], thingsToKnow: [], externalUrl: null, status: "draft",
   featuredRank: null, formFields: [], createdAt: "", reviewNote: null,
+  visibility: "public", shareToken: null, inviteOnly: false,
 } as Listing;
 
 export const sessionToRow = (s: Session & { sold?: number }): T.ListingSessionsTable => ({

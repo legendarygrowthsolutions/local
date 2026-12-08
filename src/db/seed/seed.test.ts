@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { setupTestDb } from "@/test/db";
 import { repo } from "@/repositories";
 import { getHome, getListingDetail, getListingDetailById } from "@/services/discover";
 import nagpur from "./real/nagpur.json";
 
-setupTestDb(new Date(), { launchCities: true });
+// Imported Nagpur sessions run Oct to Jan (the last one is 2027-01-30). Pin the clock inside that
+// window so the "future session" test never expires. Same approach as discover.test.ts.
+const CLOCK = new Date("2026-10-01T06:00:00+05:30");
+vi.setSystemTime(CLOCK);
+setupTestDb(CLOCK, { launchCities: true });
 
 describe("launch seed", () => {
   it("only Nagpur is live; Mumbai and Pune are hidden", async () => {

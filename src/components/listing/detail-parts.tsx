@@ -53,10 +53,17 @@ export function HostCard({ host }: { host: Host }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted">Hosted by</p>
-        <Link href={`/h/${host.slug}`} className="flex items-center gap-1 truncate text-sm font-bold hover:text-brand-ink hover:underline">
-          {host.brandName}
-          {host.kycStatus === "verified" && <BadgeCheck className="size-4 shrink-0 text-brand" aria-label="Verified host" />}
-        </Link>
+        {host.mode === "standalone" ? (
+          <span className="flex items-center gap-1 truncate text-sm font-bold">
+            {host.brandName}
+            {host.kycStatus === "verified" && <BadgeCheck className="size-4 shrink-0 text-brand" aria-label="Verified host" />}
+          </span>
+        ) : (
+          <Link href={`/h/${host.slug}`} className="flex items-center gap-1 truncate text-sm font-bold hover:text-brand-ink hover:underline">
+            {host.brandName}
+            {host.kycStatus === "verified" && <BadgeCheck className="size-4 shrink-0 text-brand" aria-label="Verified host" />}
+          </Link>
+        )}
       </div>
       <FollowButton hostId={host.id} hostName={host.brandName} />
     </div>

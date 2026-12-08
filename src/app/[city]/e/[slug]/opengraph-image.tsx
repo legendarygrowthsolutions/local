@@ -20,7 +20,7 @@ export default async function OgImage({ params }: { params: Promise<{ city: stri
             {d ? `${d.subcategory?.name ?? d.category.singular} · ${d.city.name}` : "local."}
           </div>
           <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.02, maxWidth: 1000 }}>{d?.listing.title ?? "Things to do near you"}</div>
-          <div style={{ fontSize: 32, color: "#A9C3C4" }}>{d ? `${d.card.whenLabel} · ${d.listing.venueName} · ${d.card.priceLabel}` : ""}</div>
+          <div style={{ fontSize: 32, color: "#A9C3C4" }}>{d ? `${d.card.whenLabel} · ${d.listing.venueName ?? "Venue to be shared"} · ${d.card.priceLabel}` : ""}</div>
         </div>
       </div>
     ),

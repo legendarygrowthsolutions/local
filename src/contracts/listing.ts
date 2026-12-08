@@ -39,7 +39,7 @@ export const ListingSchema = z.object({
   id: z.string(),
   hostId: z.string(),
   cityId: z.string(),
-  areaId: z.string(),
+  areaId: z.string().nullable(),
   categoryId: z.string(),
   subcategoryId: z.string().nullable(),
   templateId: z.string(),
@@ -48,10 +48,10 @@ export const ListingSchema = z.object({
   summary: z.string(),
   description: z.string(),
   media: z.array(z.string()),
-  venueName: z.string(),
-  address: z.string(),
-  lat: z.number(),
-  lng: z.number(),
+  venueName: z.string().nullable(),
+  address: z.string().nullable(),
+  lat: z.number().nullable(),
+  lng: z.number().nullable(),
   ageLimit: z.string(),
   languages: z.array(z.string()),
   tags: z.array(z.string()),
@@ -62,6 +62,9 @@ export const ListingSchema = z.object({
   formFields: z.array(FormFieldSchema),
   createdAt: z.string(),
   reviewNote: z.string().nullable().optional(),
+  visibility: z.enum(["public", "private"]),
+  shareToken: z.string().nullable(),
+  inviteOnly: z.boolean(),
 });
 export type Listing = z.infer<typeof ListingSchema>;
 

@@ -73,7 +73,7 @@ export const isEvent = (i: ListingInput): i is EventListingInput => i.kind === "
 
 /** Switching booking type between an event and a court venue keeps what the two share. */
 export function eventToVenue(e: EventListingInput): VenueInput {
-  return { ...newVenue(), name: e.title, summary: e.summary, description: e.description, areaId: e.areaId, address: e.address, media: e.media };
+  return { ...newVenue(), name: e.title, summary: e.summary, description: e.description, areaId: e.areaId ?? "", address: e.address ?? "", media: e.media };
 }
 export function venueToEvent(v: VenueInput): EventListingInput {
   return { ...newEvent(), title: v.name, summary: v.summary, description: v.description, areaId: v.areaId, address: v.address, media: v.media, venueName: v.name };

@@ -27,7 +27,7 @@ async function freshHost() {
   n++;
   const owner = await makeUser({ name: `Owner ${n}` });
   const host: Host = {
-    id: `h_pay_${n}_${Date.now()}`, userId: owner.id, type: "organiser", slug: `payout-host-${n}-${Date.now()}`, brandName: `Payout Host ${n}`, cityId: "c_mumbai", bio: "", instagram: null,
+    id: `h_pay_${n}_${Date.now()}`, userId: owner.id, type: "organiser", mode: "marketplace", slug: `payout-host-${n}-${Date.now()}`, brandName: `Payout Host ${n}`, cityId: "c_mumbai", bio: "", instagram: null,
     kycStatus: "verified", status: "approved", since: "2026", contactName: "Owner", contactPhone: owner.phone, email: null, website: null, gstin: null,
     expectedPerMonth: "", wantsPaid: true, documents: [], reviewNote: null, submittedAt: new Date().toISOString(),
   };

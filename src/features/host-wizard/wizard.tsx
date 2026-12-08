@@ -15,6 +15,8 @@ import { formatINR } from "@/lib/pricing";
 import { formatDate, formatMins } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { isEvent, newEvent, newVenue } from "./defaults";
+import { isPrivateInput, newPrivateEvent, PRIVATE_HEADING } from "./private";
+import { PrivateBasics, PrivatePlace, PrivatePricing, PrivateQuestions, PrivateTickets, PrivateWhen } from "./steps-private";
 import { BookingModes } from "./booking-setup";
 import { EventBasics, EventLocation, EventPolicies, EventSetup, EventTickets } from "./steps-event";
 import { VenueBasics, VenueCourts, VenueLocation, VenuePolicies, VenuePricing } from "./steps-venue";
@@ -49,6 +51,7 @@ const STEP_FIELDS: Record<StepId, string[]> = {
 };
 
 function stepsFor(input: ListingInput, catalog: WizardCatalog): StepId[] {
+  if (isPrivateInput(input)) return ["basics", "setup", "location", "tickets", "policies", "review"];
   if (!isEvent(input)) return ["basics", "location", "courts", "pricing", "policies", "review"];
   const tpl = catalog.templates.find((t) => t.id === input.templateId);
   const skipTickets = tpl && (tpl.bookingMode === "rsvp" || tpl.bookingMode === "none");
@@ -94,8 +97,9 @@ export function ListingWizard({
   revisionNote?: string | null;
 }) {
   const router = useRouter();
-  const [input, setInput] = useState<ListingInput>(initial ?? (host.type === "venue" ? newVenue() : newEvent()));
+  const [input, setInput] = useState<ListingInput>(initial ?? (host.type === "venue" ? newVenue() : host.mode === "standalone" ? newPrivateEvent() : newEvent()));
   const steps = useMemo(() => stepsFor(input, catalog), [input, catalog]);
+  const privateMode = isPrivateInput(input);
   const [stepIdx, setStepIdx] = useState(0);
   const step = steps[Math.min(stepIdx, steps.length - 1)];
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -181,7 +185,7 @@ export function ListingWizard({
   const name = (isEvent(input) ? input.title : (input as VenueInput).name).trim();
   const title = id ? name || "Edit listing" : `New listing${name ? `: ${name}` : ""}`;
 
-  const heading = STEP_HEADING[step] ?? { title: STEP_LABEL[step], sub: "" };
+  const heading = (privateMode ? PRIVATE_HEADING[step] : undefined) ?? STEP_HEADING[step] ?? { title: STEP_LABEL[step], sub: "" };
   const nextLabel = STEP_LABEL[steps[stepIdx + 1]];
 
   return (
@@ -293,7 +297,9 @@ export function ListingWizard({
                     onNeedCategory={() => go(0)}
                   />
                 )}
-                {isEvent(input) ? (
+                {privateMode ? (
+                  <PrivateStep step={step} v={input as EventListingInput} set={set as (p: Partial<EventListingInput>) => void} errors={errors} catalog={catalog} host={host} />
+                ) : isEvent(input) ? (
                   <EventStep step={step} v={input} set={set as (p: Partial<EventListingInput>) => void} errors={errors} catalog={catalog} host={host} />
                 ) : (
                   <VenueStep step={step} v={input} set={set as (p: Partial<VenueInput>) => void} errors={errors} catalog={catalog} host={host} />
@@ -312,7 +318,7 @@ export function ListingWizard({
               )}
               {step === "review" ? (
                 <Button size="lg" className="h-[46px] rounded-xl px-6 font-bold" onClick={() => submit(true)} loading={save.isPending && !!save.variables?.submit}>
-                  {isLive ? "Save changes" : status === "review" ? "Update submission" : "Submit for review"}
+                  {isLive ? "Save changes" : privateMode ? "Create event" : status === "review" ? "Update submission" : "Submit for review"}
                 </Button>
               ) : (
                 <Button size="lg" className="h-[46px] rounded-xl px-6 font-bold" onClick={next}>
@@ -326,6 +332,28 @@ export function ListingWizard({
       </div>
     </div>
   );
+}
+
+function PrivateStep(p: { step: StepId; v: EventListingInput; set: (p: Partial<EventListingInput>) => void; errors: Record<string, string>; catalog: WizardCatalog; host: WizardHost }) {
+  switch (p.step) {
+    case "basics":
+      return <PrivateBasics {...p} />;
+    case "setup":
+      return <PrivateWhen {...p} />;
+    case "location":
+      return <PrivatePlace {...p} />;
+    case "tickets":
+      return (
+        <>
+          <PrivatePricing {...p} />
+          <PrivateTickets {...p} />
+        </>
+      );
+    case "policies":
+      return <PrivateQuestions {...p} />;
+    default:
+      return null;
+  }
 }
 
 function EventStep(p: { step: StepId; v: EventListingInput; set: (p: Partial<EventListingInput>) => void; errors: Record<string, string>; catalog: WizardCatalog; host: WizardHost }) {
@@ -383,7 +411,7 @@ function Review({ input, catalog, errors, onJump, isLive }: { input: ListingInpu
     cardPrice = tpl?.bookingMode === "rsvp" || tpl?.bookingMode === "none" || !prices.length || Math.max(...prices) === 0 ? "Free" : `${formatINR(Math.min(...prices))}${prices.length > 1 ? " onwards" : ""}`;
     rows = [
       ["Category", [cat?.name, sub?.name].filter(Boolean).join(" · ") || "-", "basics"],
-      ["Where", `${input.venueName || "-"}, ${area?.name ?? "-"}`, "location"],
+      ["Where", [input.venueName, input.address, area?.name].filter(Boolean).join(", ") || "-", "location"],
       ["Photos", input.media.length ? `${input.media.length} added` : "None, we'll add artwork for you", "location"],
       ["Booking type", tpl?.name ?? "-", "setup"],
       ["Dates", `${input.sessions.length} ${input.sessions.length === 1 ? "date" : "dates"}`, "setup"],

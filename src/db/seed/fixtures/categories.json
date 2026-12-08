@@ -274,5 +274,15 @@
   "parentId": "cat_competitions",
   "icon": "Medal",
   "sort": 2
+ },
+ {
+  "id": "cat_private-event",
+  "slug": "private-event",
+  "name": "Private events",
+  "singular": "Private event",
+  "parentId": null,
+  "icon": "Lock",
+  "sort": 99,
+  "hidden": true
  }
 ]

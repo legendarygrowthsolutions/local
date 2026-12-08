@@ -171,7 +171,9 @@ export const sqlRepository: Repository = {
     update: async (id, patch) => {
       const { id: _id, ...rest } = patch;
       void _id;
-      if (Object.keys(rest).length) await db().updateTable("categories").set({ ...rest, ...("blurb" in rest ? { blurb: rest.blurb ?? null } : {}) }).where("id", "=", id).execute();
+      const { hidden, ...cols } = rest;
+      const set = { ...cols, ...("blurb" in cols ? { blurb: cols.blurb ?? null } : {}), ...("hidden" in rest ? { hidden: hidden ? 1 : 0 } : {}) };
+      if (Object.keys(set).length) await db().updateTable("categories").set(set).where("id", "=", id).execute();
       invalidate("categories");
       return (await sqlRepository.categories.list()).find((c) => c.id === id) ?? null;
     },
@@ -257,8 +259,12 @@ export const sqlRepository: Repository = {
 
   listings: {
     listLive: async (cityId) =>
-      (await db().selectFrom("listings").selectAll().where("cityId", "=", cityId).where("status", "=", "live").orderBy("createdAt").execute()).map(M.listingFromRow),
+      (await db().selectFrom("listings").selectAll().where("cityId", "=", cityId).where("status", "=", "live").where("visibility", "=", "public").orderBy("createdAt").execute()).map(M.listingFromRow),
     listAll: async () => (await db().selectFrom("listings").selectAll().orderBy("createdAt").execute()).map(M.listingFromRow),
+    byShareToken: async (token) => {
+      const r = await db().selectFrom("listings").selectAll().where("shareToken", "=", token).executeTakeFirst();
+      return r ? M.listingFromRow(r) : null;
+    },
     bySlug: async (cityId, slug) => {
       const r = await db().selectFrom("listings").selectAll().where("cityId", "=", cityId).where("slug", "=", slug).executeTakeFirst();
       return r ? M.listingFromRow(r) : null;
@@ -547,7 +553,13 @@ export const sqlRepository: Repository = {
 
   bookingEvents: {
     insert: async (e) => {
-      await db().insertInto("bookingEvents").values({ id: e.id, bookingId: e.bookingId, kind: e.kind, actorUserId: e.actorUserId, actorRole: e.actorRole, data: JSON.stringify(e.data ?? {}), createdAt: e.createdAt }).execute();
+      // Events written in the same millisecond used to tie and come back in random-id order.
+      // Bump each booking's timestamp to stay strictly after its previous event. The map is read and
+      // written before any await, so unawaited inserts (host-ops.ts:74) still keep their call order.
+      const prevMs = lastBookingEventMs.get(e.bookingId) ?? 0;
+      const ms = Math.max(Date.parse(e.createdAt) || 0, prevMs + 1);
+      lastBookingEventMs.set(e.bookingId, ms);
+      await db().insertInto("bookingEvents").values({ id: e.id, bookingId: e.bookingId, kind: e.kind, actorUserId: e.actorUserId, actorRole: e.actorRole, data: JSON.stringify(e.data ?? {}), createdAt: new Date(ms).toISOString() }).execute();
     },
     listByBooking: async (bookingId) =>
       (await db().selectFrom("bookingEvents").selectAll().where("bookingId", "=", bookingId).orderBy("createdAt").orderBy("id").execute()).map(eventFromRow),
@@ -882,6 +894,9 @@ function revisionFromRow(r: import("@/db/tables").ListingRevisionsTable): import
 function allAreas() {
   return cached("areas", async () => (await db().selectFrom("areas").selectAll().orderBy("name").execute()).map(M.areaFromRow));
 }
+
+/** Last createdAt (ms) written per booking, so same-millisecond booking events stay strictly ordered. */
+const lastBookingEventMs = new Map<string, number>();
 
 /** Diff-update a user's saved items / followed hosts so existing rows keep their timestamps (and order). */
 async function syncLinks(table: "userSaved" | "userFollowing", col: "itemId" | "hostId", userId: string, wanted: string[], at: string) {

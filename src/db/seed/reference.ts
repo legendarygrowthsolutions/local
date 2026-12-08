@@ -20,21 +20,22 @@ export const reference = {
 };
 
 /**
- * Load the reference data into a fresh database (no cities yet); a no-op otherwise, so it's safe on
- * every start and never brings back something an admin deleted. Inserts only ids that are missing,
- * so it can also run under the demo seed. Returns how many rows it added.
+ * Load the reference data. Cities and areas load only into a fresh database (no cities yet). Categories
+ * and journey templates load by id whenever missing, so the private-event templates reach databases that
+ * already have cities. Inserts only ids that are missing, so it is safe on every start and under the demo
+ * seed. Returns how many rows it added.
  */
 export async function seedReference(db: Db) {
   let added = 0;
   await db.transaction().execute(async (trx) => {
-    if (await trx.selectFrom("cities").select("id").limit(1).executeTakeFirst()) return;
     const missing = async <T extends { id: string }>(table: "cities" | "areas" | "categories" | "journeyTemplates", rows: T[]) => {
       const have = new Set((await trx.selectFrom(table).select("id").execute()).map((r) => r.id));
       return rows.filter((r) => !have.has(r.id));
     };
-    const c = await missing("cities", reference.cities);
+    const fresh = !(await trx.selectFrom("cities").select("id").limit(1).executeTakeFirst());
+    const c = fresh ? await missing("cities", reference.cities) : [];
     if (c.length) await trx.insertInto("cities").values(c.map(M.cityToRow)).execute();
-    const a = await missing("areas", reference.areas);
+    const a = fresh ? await missing("areas", reference.areas) : [];
     if (a.length) await trx.insertInto("areas").values(a.map(M.areaToRow)).execute();
     const cat = await missing("categories", reference.categories);
     if (cat.length) await trx.insertInto("categories").values(cat.map(M.categoryToRow)).execute();

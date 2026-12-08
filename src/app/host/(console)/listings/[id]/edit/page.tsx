@@ -3,6 +3,10 @@ import { getListingInput } from "@/services/host";
 import { or404 } from "@/lib/or404";
 import { wizardProps } from "@/features/host-wizard/catalog";
 import { ListingWizard } from "@/features/host-wizard/wizard";
+import { repo } from "@/repositories";
+import { abs } from "@/lib/seo";
+import { SharePanel } from "@/components/host/share-panel";
+import { regenerateShareTokenAction } from "@/app/organiser/share-actions";
 
 export const metadata = { title: "Edit listing" };
 
@@ -10,5 +14,16 @@ export default async function EditListing({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const ctx = await requireHostPage(`/host/listings/${id}/edit`);
   const [{ input, status, pendingReview, revisionNote }, props] = await Promise.all([or404(getListingInput(ctx, id)), wizardProps(ctx)]);
-  return <ListingWizard {...props} id={id} initial={input} status={status} pendingReview={pendingReview} revisionNote={revisionNote} />;
+  const listing = await repo.listings.byId(id);
+  const share = listing && listing.visibility === "private" && listing.shareToken ? listing.shareToken : null;
+  return (
+    <>
+      {share && (
+        <div className="mx-auto max-w-3xl px-4 pt-6 md:px-8">
+          <SharePanel origin={abs("/").replace(/\/$/, "")} shareToken={share} onRegenerateAction={regenerateShareTokenAction.bind(null, id)} />
+        </div>
+      )}
+      <ListingWizard {...props} id={id} initial={input} status={status} pendingReview={pendingReview} revisionNote={revisionNote} />
+    </>
+  );
 }

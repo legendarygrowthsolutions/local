@@ -106,6 +106,7 @@ export const isPayAtVenue = (b: Pick<Booking, "source" | "paymentMethod" | "paym
 export const HoldRequestSchema = z.object({
   kind: z.enum(["listing", "venue"]),
   targetId: z.string().max(60),
+  shareToken: z.string().max(60).nullable().optional(),
   sessionId: z.string().max(60).nullable().optional(),
   tickets: z
     .array(z.object({ ticketTypeId: z.string().max(60), qty: z.number().int().min(1).max(50) }))
