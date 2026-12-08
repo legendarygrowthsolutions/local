@@ -1,10 +1,11 @@
-import type { Booking } from "@/contracts";
+import { blendRatings, type Booking } from "@/contracts";
 import { hash01 } from "@/lib/hash";
 import { addDays, todayIST } from "@/lib/time";
 import type { Db } from "../client";
 import * as M from "../mappers";
 import { keepImportedSessionsUpcoming, loadImportedData, loadSeedData } from "./data";
 import { seedBookings } from "./host-bookings";
+import { demoGuides } from "./demo-guides";
 import { reference, seedReference } from "./reference";
 
 export { seedReference } from "./reference";
@@ -78,11 +79,22 @@ export async function seedDemo(db: Db, now = new Date()) {
     await insertAll(trx, "venues", [...d.venues, ...im.venues].map(M.venueToRow));
     await insertAll(trx, "resources", [...d.resources, ...im.resources].map((r, i) => M.resourceToRow(r, i)));
     await insertAll(trx, "slotRules", [...d.slotRules, ...im.slotRules].map(M.ruleToRow));
+    // Source ratings for imported venues, blended onto each venue (no internal reviews in the seed).
+    await insertAll(trx, "ratingSummaries", im.ratingSummaries);
+    for (const s of im.ratingSummaries) {
+      const blend = blendRatings(im.ratingSummaries.filter((x) => x.targetKind === s.targetKind && x.targetId === s.targetId));
+      await trx.updateTable("venues").set({ rating: blend.rating, ratingCount: blend.ratingCount }).where("id", "=", s.targetId).execute();
+    }
     await insertAll(trx, "blocks", d.blocks.map(M.blockToRow));
     await insertAll(trx, "coupons", d.coupons.map(M.couponToRow));
     await insertAll(trx, "bookings", bookings.map(M.bookingToRow));
     await insertAll(trx, "bookingItems", bookings.flatMap((bk) => bk.items.map((it, i) => M.itemToRow(bk.id, it, i))));
     await insertAll(trx, "listingViews", views);
+    // A sample guide (clearly labelled demo) in a city that's switched on.
+    const activeCities = new Set([...reference.cities, ...d.cities].filter((c) => c.active).map((c) => c.id));
+    const guides = demoGuides([...d.listings, ...im.listings], [...d.sessions, ...im.sessions], [...d.venues, ...im.venues], activeCities, now);
+    await insertAll(trx, "guides", guides.map(M.guideToRow));
+    await insertAll(trx, "guideItems", guides.flatMap((g) => g.items.map(M.guideItemToRow)));
   });
 
   return { bookings: bookings.length, listings: d.listings.length + im.listings.length, venues: d.venues.length + im.venues.length, views: views.length };

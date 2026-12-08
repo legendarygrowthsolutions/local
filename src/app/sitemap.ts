@@ -1,11 +1,45 @@
 import type { MetadataRoute } from "next";
-import { allIndexablePaths } from "@/services/discover";
+import { allIndexablePaths, type SitemapPath } from "@/services/discover";
 import { abs } from "@/lib/seo";
+import { timePageIndexablePaths } from "@/services/time-pages";
+import { guideIndexablePaths } from "@/services/guides";
+import { placesIndexablePaths } from "@/services/places-seo";
 
-// Built from the database on request (builds don't need a database); it's one cheap query.
+// Built from the database at request time (builds run without one). Building it loads every city's
+// cards several times over, so the result is kept in memory for an hour: crawlers fetch sitemaps
+// often, and an hour's delay before a new page appears doesn't matter.
 export const dynamic = "force-dynamic";
 
+const TTL_MS = 60 * 60 * 1000;
+let cached: { at: number; entries: MetadataRoute.Sitemap } | null = null;
+let building: Promise<MetadataRoute.Sitemap> | null = null;
+
+async function build(): Promise<MetadataRoute.Sitemap> {
+  const groups = await Promise.all([allIndexablePaths(), timePageIndexablePaths(), guideIndexablePaths(), placesIndexablePaths()]);
+  const all: SitemapPath[] = [...groups.flat(), { path: "/for-hosts", priority: 0.8 }];
+  // Google ignores priority/changefreq; lastmod is what it uses, so it's only set where we know it.
+  const seen = new Set<string>();
+  const out: MetadataRoute.Sitemap = [];
+  for (const p of all) {
+    const url = abs(p.path);
+    if (seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url, priority: p.priority, ...(p.lastModified ? { lastModified: new Date(p.lastModified) } : {}) });
+  }
+  return out;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const paths = await allIndexablePaths();
-  return paths.map((p) => ({ url: abs(p.path), changeFrequency: "daily", priority: p.priority }));
+  const now = Date.now();
+  if (cached && now - cached.at < TTL_MS) return cached.entries;
+  // One build at a time, even if several crawlers ask at once.
+  building ??= build()
+    .then((entries) => {
+      cached = { at: Date.now(), entries };
+      return entries;
+    })
+    .finally(() => {
+      building = null;
+    });
+  return building;
 }

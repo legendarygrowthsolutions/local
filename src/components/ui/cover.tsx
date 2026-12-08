@@ -18,20 +18,33 @@ export function Cover({
   priority,
   sizes = "(max-width: 768px) 80vw, 320px",
   variant = 0,
+  fit = "cover",
 }: {
   media: string[];
   tone: number;
   icon: string;
   alt: string;
   className?: string;
+  /** Above-the-fold image (hero, first cards): load eagerly at high priority instead of lazily. */
   priority?: boolean;
   sizes?: string;
   variant?: number;
+  /**
+   * "cover" fills and crops. "contain" shows the whole image over a blurred copy of itself, for frames whose shape
+   * doesn't match the artwork (a portrait event poster in a wide hero), so poster text is never cut off.
+   */
+  fit?: "cover" | "contain";
 }) {
   if (media[0]) {
+    const load = priority ? ({ loading: "eager", fetchPriority: "high" } as const) : ({ loading: "lazy" } as const);
     return (
-      <div className={cn("relative overflow-hidden", className)}>
-        <Image src={media[0]} alt={alt} fill sizes={sizes} priority={priority} className="object-cover" />
+      // The tone fills the frame while the image loads, so there is no white flash.
+      <div className={cn("relative overflow-hidden", TONES[tone % 4], className)}>
+        {fit === "contain" && (
+          // A tiny rendition, blurred: costs a few KB and fills the bars around the poster.
+          <Image src={media[0]} alt="" aria-hidden fill sizes="48px" {...load} className="scale-125 object-cover opacity-80 blur-2xl" />
+        )}
+        <Image src={media[0]} alt={alt} fill sizes={sizes} {...load} className={fit === "contain" ? "object-contain" : "object-cover"} />
       </div>
     );
   }

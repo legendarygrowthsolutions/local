@@ -6,7 +6,7 @@ export const slugify = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 
-/** A host's public handle (`/h/<slug>`): 3–40 chars of letters, digits and dashes, no leading/trailing dash. */
+/** A host's public handle (`/b/<slug>`): 3–40 chars of letters, digits and dashes, no leading/trailing dash. */
 export const HOST_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 export const HOST_SLUG_HINT = "3–40 lower-case letters, numbers or dashes";
 

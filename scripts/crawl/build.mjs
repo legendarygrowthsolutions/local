@@ -139,6 +139,8 @@ const categories = [
   { id: "cat_sports_table-tennis", slug: "table-tennis", name: "Table tennis", singular: "Table tennis", parentId: "cat_sports", icon: "Activity", sort: 6 },
   { id: "cat_sports_snooker-pool", slug: "snooker-pool", name: "Snooker & pool", singular: "Snooker & pool", parentId: "cat_sports", icon: "Activity", sort: 7 },
   { id: "cat_sports_gaming", slug: "gaming", name: "Gaming lounges", singular: "Gaming", parentId: "cat_sports", icon: "Gamepad2", sort: 8 },
+  { id: "cat_sports_go-karting", slug: "go-karting", name: "Go-karting", singular: "Go-karting", parentId: "cat_sports", icon: "Flag", sort: 9 },
+  { id: "cat_sports_paintball", slug: "paintball", name: "Paintball", singular: "Paintball", parentId: "cat_sports", icon: "Crosshair", sort: 10 },
 ];
 const templates = [
   {
@@ -216,8 +218,17 @@ const MAP = {
   "jamie-lever-india-tour-2026-nagpur-buy-tickets": { cat: "events/comedy", featured: 6 },
   "fresh-humor-hour-mar23-2026-buy-tickets": { cat: "events/comedy", tpl: "tpl_ticket_dates" },
   // Open daily; District lists it until Oct 31, 11 AM – 10 PM.
-  "timezone-virtuous-retail-mall-nagpur-buy-tickets": { cat: "activities/arcades", tpl: "tpl_ticket_dates", run: { from: "2026-10-12", to: "2026-10-31", start: "11:00", end: "22:00" }, alsoOn: "activities/timezone-virtuous-retail-mall-nagpur/ET00502262" },
-  "xplore-2026-buy-tickets": { cat: "activities/arcades", tpl: "tpl_ticket_dates" },
+  "timezone-virtuous-retail-mall-nagpur-buy-tickets": { cat: "activities/arcades", tpl: "tpl_ticket_dates", run: { days: 30, start: "11:00", end: "22:00" }, alsoOn: "activities/timezone-virtuous-retail-mall-nagpur/ET00502262" },
+  // Open daily 11:30 AM – 10 PM; next 30 days.
+  "xplore-2026-buy-tickets": { cat: "activities/arcades", tpl: "tpl_ticket_dates", run: { days: 30, start: "11:30", end: "22:00" } },
+  "screening-of-abu-dhabi-grand-prix-formula-1-at-the-studs-nagpur-dec6-2026-buy-tickets": { cat: "events/screenings" },
+  // The slug says Sahakarnagar but the venue is The Studs, Civil Lines.
+  "screening-of-newcastle-united-vs-sunderland-football-at-the-studs-sahakarnagar-dec6-2026-buy-tickets": { cat: "events/screenings" },
+  "christmas-eve-special-at-the-studs-nagpur-dec24-2026-buy-tickets": { cat: "events/music" },
+  "kahanibaaz-by-ashish-vidyarthi-nagpur-dec19-2026-buy-tickets": { cat: "events/theatre", alsoOn: "plays/kahanibaaz-by-ashish-vidyarthi/ET00521436" },
+  "bharat-brands-conclave-2027-3rd-edition-jan16-2027-buy-tickets": { cat: "meetups/talks" },
+  // Open daily 10 AM – 6 PM; next 30 days.
+  "lighthouse-waterpark-day-out-experience-aug22-2026-buy-tickets": { cat: "activities/theme-parks", tpl: "tpl_ticket_dates", run: { days: 30, start: "10:00", end: "18:00" } },
   // BookMyShow
   "events/sharon-verma-live-in-nagpur/ET00513357": { cat: "events/comedy" },
   "events/oversmartgiri-by-aditya-gundeti/ET00473415": { cat: "events/comedy" },
@@ -246,7 +257,7 @@ const MAP = {
   "activities/dreamasia-water-adventure-park-nagpur/ET00404517": { cat: "activities/theme-parks", tpl: "tpl_ticket_dates", run: { from: "2026-10-14", to: "2026-10-31", start: "10:00", end: "18:00" } },
   "activities/lighthouse-waterpark-monsoon-is-here/ET00502982": { cat: "activities/theme-parks", summaryFrom: "Central India", tpl: "tpl_ticket_dates", run: { from: "2026-10-13", to: "2026-10-31", start: "10:00", end: "17:30" } },
 };
-const SKIP = new Set(["activities/timezone-virtuous-retail-mall-nagpur/ET00502262", "events/ghar-an-open-mic-for-words-by-tape-a-tale/ET00377836"]); // merged into District copies
+const SKIP = new Set(["activities/timezone-virtuous-retail-mall-nagpur/ET00502262", "events/ghar-an-open-mic-for-words-by-tape-a-tale/ET00377836", "plays/kahanibaaz-by-ashish-vidyarthi/ET00521436"]); // merged into District copies
 
 const listings = [];
 const sessions = [];
@@ -298,6 +309,11 @@ function addListing({ key, sourceUrl, source, title, description, media, venueNa
     report.push(`past, skipped: ${title}`);
     return;
   }
+  // No offers at all means the source isn't selling it today; a made-up ₹0 ticket would read as free entry.
+  if (!offers.some((o) => o.price || o.price === 0)) {
+    report.push(`no ticket prices on the source, skipped: ${title}`);
+    return;
+  }
   const desc = paragraphs(description) || title;
   const slug = `${slugify(title).slice(0, 60)}-${hash(key, 4)}`;
   listings.push({
@@ -337,8 +353,7 @@ function addListing({ key, sourceUrl, source, title, description, media, venueNa
     if (!o.price && o.price !== 0) continue;
     if (!seen.has(name) || (seen.get(name).soldOut && !o.soldOut)) seen.set(name, { ...o, name });
   }
-  let list = [...seen.values()].sort((a, b) => a.price - b.price);
-  if (!list.length) list = [{ name: "Entry", price: 0, soldOut: false }];
+  const list = [...seen.values()].sort((a, b) => a.price - b.price);
   let n = 0;
   const tid = () => `t_ngp_${hash(key)}_${++n}`;
   const isPass = (t) => /season|\bpass\b.*\b(9|all|full)\b|\b9 days?\b/i.test(t.name) && !/day pass|single day|one day/i.test(t.name);
@@ -478,16 +493,17 @@ for (const e of km.events) {
     ageLimit: e.minAge ? `${e.minAge}+` : "All ages",
     languages: [],
     things,
-    occurrences: [{ start: istAt(e.startDate, e.startTime), end: istAt(e.endDate, e.endTime) }],
+    // KheloMore leaves times blank on some events (e.g. a league with only a start time): fall back to the whole day.
+    occurrences: [{ start: istAt(e.startDate, e.startTime || "09:00"), end: istAt(e.endDate || e.startDate, e.endTime || "23:00") }],
     offers: (e.tickets ?? []).filter((t) => t.isActive).map((t) => ({ name: t.name, price: t.disPrice || t.price, description: clean(t.description), soldOut: t.availableTicketCount === 0 })),
     hostId: hostFor(clean(e.venueName) || clean(e.hostName), "organiser"),
   });
 }
 
 // ---------- KheloMore venues → venues, courts, slot rules ----------
-const SPORT = { pickleball: "pickleball", badminton: "badminton", "box cricket": "box-cricket", cricket: "box-cricket", football: "football", "table tennis": "table-tennis", snooker: "snooker-pool", pool: "snooker-pool", esports: "gaming", foosball: "gaming" };
+const SPORT = { pickleball: "pickleball", badminton: "badminton", "box cricket": "box-cricket", cricket: "box-cricket", football: "football", "table tennis": "table-tennis", snooker: "snooker-pool", pool: "snooker-pool", esports: "gaming", foosball: "gaming", "go carting": "go-karting", "go karting": "go-karting", paintball: "paintball" };
 const INDOOR = new Set(["badminton", "table-tennis", "snooker-pool", "gaming"]);
-const SPORT_NAME = { pickleball: "pickleball", badminton: "badminton", "box-cricket": "box cricket", football: "football", "table-tennis": "table tennis", "snooker-pool": "snooker & pool", gaming: "gaming" };
+const SPORT_NAME = { pickleball: "pickleball", badminton: "badminton", "box-cricket": "box cricket", football: "football", "table-tennis": "table tennis", "snooker-pool": "snooker & pool", gaming: "gaming", "go-karting": "go-karting", paintball: "paintball" };
 const fmtHour = (hhmm) => {
   let m = minsOf(hhmm);
   if (m >= 1439) m = 1440;
@@ -499,6 +515,8 @@ const fmtHour = (hhmm) => {
 const venues = [];
 const resources = [];
 const slotRules = [];
+/** What KheloMore says about each venue (its own rating and count), stored as a per-source rating summary. */
+const ratingSummaries = [];
 for (const v of km.venues) {
   const name = clean(v.name);
   const lat = Number(v.location?.lat);
@@ -506,15 +524,37 @@ for (const v of km.venues) {
   const vid = `v_ngp_km${v.id}`;
   const courts = [];
   for (const p of v.properties ?? []) {
-    const sport = SPORT[(p.sports?.[0]?.name ?? "").toLowerCase()];
+    // A court can list several sports ("Go Carting", "Paintball"); the one it's named after wins, else the first.
+    const names = (p.sports ?? []).map((x) => (x.name ?? "").toLowerCase());
+    const sport = SPORT[names.find((n) => n && (p.name ?? "").toLowerCase().includes(n)) ?? names[0] ?? ""];
     if (!sport) continue;
     const parse = (kind) =>
       (v.slots[`${p.id}:${kind}`] ?? [])
         .map((s) => ({ from: minsOf(s.startTime), to: s.endTime === "00:00" || s.endTime === "23:59" ? 1440 : minsOf(s.endTime), price: Number(s.specialPrice || s.price) }))
         // Slots straddling midnight belong to the previous day's late session; the model keeps one window per day.
         .filter((s) => s.from >= 300 && s.to > s.from);
-    const wk = parse("weekday");
-    const we = parse("weekend");
+    let wk = parse("weekday");
+    let we = parse("weekend");
+    if (!wk.length && !we.length) {
+      // No slot grid on the sample dates (venue not taking online bookings that day): build one from the
+      // venue's listed hours and its min/max price, with the higher price in the evening.
+      const len = Math.max(30, p.minDurationPolicy || 60);
+      const open = minsOf(v.startTime ?? "06:00");
+      // Closing after midnight (e.g. 02:00) is capped at midnight: the model keeps one window per day.
+      const end = v.endTime ? minsOf(v.endTime) : 1440;
+      const close = end <= open || end >= 1439 ? 1440 : end;
+      const lo = Number(v.minPrice) || 0;
+      const hi = Number(v.maxPrice) || lo;
+      if (!lo || close <= open) continue;
+      const grid = (eveningFrom) => {
+        const out = [];
+        for (let t = Math.max(open, 300); t + len <= close; t += len) out.push({ from: t, to: t + len, price: t >= eveningFrom ? hi : lo });
+        return out;
+      };
+      wk = grid(17 * 60);
+      we = grid(hi > lo ? open : 1440);
+      report.push(`no slots on KheloMore, hours/prices from listing: ${name} · ${clean(p.name)}`);
+    }
     if (!wk.length && !we.length) continue;
     const all = [...wk, ...we];
     const len = all[0].to - all[0].from;
@@ -531,7 +571,11 @@ for (const v of km.venues) {
       venueId: vid,
       name: clean(p.name),
       sport,
-      indoor: INDOOR.has(sport) || (sport === "pickleball" && /floor|mall|hall|dome/i.test(`${v.addressLine1} ${name}`)),
+      // Court names say it best ("Karna (open)", "Arjuna (Shed)"); otherwise an upper floor, a mall or a hall means a roof.
+      // "Ground floor" alone doesn't.
+      indoor: /\bopen\b|outdoor/i.test(p.name)
+        ? false
+        : INDOOR.has(sport) || /\b(shed|covered|indoor)\b/i.test(p.name) || (sport === "pickleball" && /\b(\d+(st|nd|rd|th)|first|second|third|top|upper) floor\b|\bmall\b|\bhall\b|\bdome\b/i.test(`${v.addressLine1} ${name}`)),
       surface: clean(p.dimension) || "Standard",
       slotLengthMins: len,
       capacity: p.capacity || 4,
@@ -588,6 +632,19 @@ for (const v of km.venues) {
     featuredRank: null,
     status: "live",
   });
+  const kmRating = Number(v.overallRating);
+  const kmCount = Number(v.numberOfRatings) || 0;
+  if (kmCount > 0 && kmRating > 0 && kmRating <= 5) {
+    ratingSummaries.push({
+      targetKind: "venue",
+      targetId: vid,
+      source: "khelomore",
+      rating: Math.round(kmRating * 100) / 100,
+      ratingCount: kmCount,
+      sourceUrl: `https://www.khelomore.com/sports-venues/nagpur/${slugify(name)}/${v.id}`,
+      fetchedAt: km.crawledAt,
+    });
+  }
 }
 // Busiest venues first in "Play near you".
 venues
@@ -619,6 +676,7 @@ const out = {
   venues,
   resources,
   slotRules,
+  ratingSummaries,
 };
 writeFileSync(join(ROOT, "src/db/seed/real/nagpur.json"), JSON.stringify(out, null, 1) + "\n");
 

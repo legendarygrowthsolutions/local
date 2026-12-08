@@ -74,8 +74,9 @@ export async function adminOverview(now = new Date()) {
 }
 
 export async function adminBadges() {
-  const [hosts, listings, venues] = await Promise.all([repo.hosts.list(), repo.listings.listAll(), repo.venues.listAll()]);
+  const [hosts, listings, venues, reviews] = await Promise.all([repo.hosts.list(), repo.listings.listAll(), repo.venues.listAll(), repo.reviews.counts()]);
   return {
+    reviews: reviews.unpublished,
     hosts: hosts.filter((h) => h.status === "pending" || (h.status === "approved" && h.kycStatus === "pending")).length,
     listings: listings.filter((l) => l.status === "review").length + venues.filter((v) => v.status === "review").length,
   };
@@ -482,6 +483,11 @@ export async function saveCategory(input: CategoryInput, id?: string) {
   const cats = await repo.categories.list();
   const clash = cats.find((c) => c.slug === input.slug && c.parentId === input.parentId && c.id !== id);
   if (clash) throw conflict("That slug is already used at this level");
+  // Top-level category slugs share /<city>/<slug> with fixed pages; subcategory slugs share
+  // /<city>/<category>/<slug> with month pages (e.g. december-2026).
+  const reservedTop = ["e", "v", "search", "today", "tomorrow", "this-weekend", "this-week", "whats-on", "guide", "guides", "p", "places"];
+  if (!input.parentId && reservedTop.includes(input.slug)) throw badRequest("That slug is reserved for a site page");
+  if (input.parentId && /^[a-z]+-\d{4}$/.test(input.slug)) throw badRequest("Subcategory slugs can't look like a month (e.g. december-2026)");
   if (input.parentId && !cats.some((c) => c.id === input.parentId && c.parentId === null)) throw badRequest("Parent must be a top-level category");
   if (id) {
     const c = cats.find((x) => x.id === id);
@@ -530,7 +536,7 @@ export async function citiesWithStats() {
 export async function saveCity(input: CityInput, id?: string): Promise<City | null> {
   const all = await repo.cities.listAll();
   if (all.some((c) => c.slug === input.slug && c.id !== id)) throw conflict("Another city uses that slug");
-  const reserved = ["login", "onboarding", "city", "me", "book", "host", "admin", "api", "search"];
+  const reserved = ["login", "onboarding", "city", "me", "book", "host", "admin", "api", "search", "claim"];
   if (reserved.includes(input.slug)) throw badRequest("That slug is reserved");
   if (id) {
     const c = all.find((x) => x.id === id);

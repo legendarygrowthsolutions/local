@@ -1,9 +1,21 @@
 import type { ListingInput, PayoutAccount } from "@/contracts";
 import type {
-  Area, Block, Booking, Category, City, Host, HostMember, JourneyTemplate, Listing, Resource, Session, SlotRule, TicketType, User, Venue,
+  Area, Block, Booking, Category, City, EntityRating, Guide, GuideItem, Host, HostMember, JourneyTemplate, Listing, Place, PlaceClaim, RatingSummary, Resource, Review,
+  ReviewTargetKind, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import type { TakenRange } from "@/lib/slots/engine";
+
+export interface ReviewAdminFilter {
+  published?: boolean;
+  source?: Review["source"];
+  targetKind?: ReviewTargetKind;
+  targetId?: string;
+  rating?: number;
+  q?: string;
+  offset: number;
+  limit: number;
+}
 
 export interface OtpRecord {
   codeHash: string;
@@ -84,6 +96,48 @@ export interface NotificationRecord {
   createdAt: string;
 }
 
+/** One background fetch of a source for a city (table `import_runs`). Snapshot is read separately. */
+export interface ImportRun {
+  id: string;
+  source: "khelomore";
+  cityId: string;
+  status: "queued" | "running" | "done" | "failed";
+  startedBy: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  progress: { step: string; done: number; total: number } | null;
+  error: string | null;
+  /** Fetch counts, then a record of every apply. Shape owned by the importer. */
+  summary: Record<string, unknown> | null;
+}
+
+/** Filters for the admin places table. Every field is optional. */
+export interface PlaceAdminFilter {
+  cityId?: string;
+  type?: Place["type"];
+  status?: Place["status"];
+  source?: Place["source"];
+  /** Only places of claimed (true) / unclaimed (false) brands. */
+  claimed?: boolean;
+  /** Only places with (true) / without (false) a Google place id. */
+  hasGoogleId?: boolean;
+  hostId?: string;
+  /** Case-insensitive substring of the name or address. */
+  q?: string;
+  offset: number;
+  limit: number;
+}
+
+/** A brand (host) as places need it: no documents, settings or contact details. */
+export interface BrandSummary {
+  id: string;
+  slug: string;
+  brandName: string;
+  cityId: string;
+  status: Host["status"];
+  claimed: boolean;
+}
+
 export interface PaymentRecord {
   id: string;
   bookingId: string;
@@ -139,7 +193,14 @@ export interface Repository {
     followerCounts(hostIds: string[]): Promise<Map<string, number>>;
     /** The host whose verification documents include this upload. */
     hostIdForDocumentMedia(mediaId: string): Promise<string | null>;
-    list(): Promise<Host[]>;
+    /**
+     * Real hosts (claimed), newest application first. Unclaimed brands (imported place data) are left
+     * out unless `includeUnclaimed` is set, so host consoles, admin queues, payouts and sitemaps never
+     * see them. `byId` / `bySlug` return either kind.
+     */
+    list(opts?: { includeUnclaimed?: boolean }): Promise<Host[]>;
+    /** Lean brand rows (no documents) for matching and joining places; all hosts, or just `ids`. */
+    brandSummaries(ids?: string[]): Promise<BrandSummary[]>;
     insert(h: Host): Promise<Host>;
     update(id: string, patch: Partial<Host>): Promise<Host | null>;
   };
@@ -151,6 +212,10 @@ export interface Repository {
     insert(m: HostMember): Promise<HostMember>;
     update(id: string, patch: Partial<HostMember>): Promise<HostMember | null>;
     remove(id: string): Promise<void>;
+  };
+  /** When each listing / venue / host page last changed (ISO), for the sitemap's lastmod. */
+  content: {
+    lastModified(): Promise<{ listings: Map<string, string>; venues: Map<string, string>; hosts: Map<string, string> }>;
   };
   listings: {
     listLive(cityId: string): Promise<Listing[]>;
@@ -299,6 +364,101 @@ export interface Repository {
     decide(id: string, status: "approved" | "rejected", note: string | null, at: string): Promise<void>;
     /** Most recent approved/rejected revision for the target (so hosts see why an edit was declined). */
     lastDecided(targetId: string): Promise<ListingRevision | null>;
+  };
+  guides: {
+    /** Guides with their items, newest edit first. Filters are optional. */
+    list(filter?: { cityId?: string; status?: Guide["status"] }): Promise<Guide[]>;
+    byId(id: string): Promise<Guide | null>;
+    bySlug(cityId: string, slug: string): Promise<Guide | null>;
+    /** Insert a guide and its items (`g.items`) atomically. */
+    insert(g: Guide): Promise<Guide>;
+    /** Patch the guide row; when `items` is given, replace all of its items. */
+    update(id: string, patch: Partial<Omit<Guide, "id" | "items">>, items?: GuideItem[]): Promise<Guide | null>;
+    remove(id: string): Promise<void>;
+  };
+  places: {
+    byId(id: string): Promise<Place | null>;
+    bySlug(cityId: string, slug: string): Promise<Place | null>;
+    /** Places in a city, by name. Hidden places are left out unless `includeHidden`. */
+    listByCity(cityId: string, opts?: { type?: Place["type"]; includeHidden?: boolean }): Promise<Place[]>;
+    /** A brand's places in every city, by name. Hidden places are left out unless `includeHidden`. */
+    listByHost(hostId: string, opts?: { includeHidden?: boolean }): Promise<Place[]>;
+    /** Places already imported from these Foursquare ids, keyed by fsq id. */
+    byFsqIds(fsqIds: string[]): Promise<Map<string, Place>>;
+    /** Places linked to these sports venues (hidden too), keyed by venue id. */
+    byVenueIds(venueIds: string[]): Promise<Map<string, Place>>;
+    /** Every slug used in a city (hidden places too), for picking a free one. */
+    slugsInCity(cityId: string): Promise<Set<string>>;
+    insert(p: Place): Promise<Place>;
+    update(id: string, patch: Partial<Place>): Promise<Place | null>;
+    /** Admin search over every place (hidden too), by name; paged. */
+    adminSearch(f: PlaceAdminFilter): Promise<{ total: number; items: Place[] }>;
+  };
+  claims: {
+    byId(id: string): Promise<PlaceClaim | null>;
+    /** A brand's claims, newest first. */
+    listByHost(hostId: string): Promise<PlaceClaim[]>;
+    /** A person's claims, newest first. */
+    listByUser(userId: string): Promise<PlaceClaim[]>;
+    /** Claims in these states, oldest first (the review queue). */
+    listByStatus(statuses: PlaceClaim["status"][]): Promise<PlaceClaim[]>;
+    insert(c: PlaceClaim): Promise<PlaceClaim>;
+    update(id: string, patch: Partial<Omit<PlaceClaim, "id">>): Promise<PlaceClaim | null>;
+  };
+  /**
+   * Reviews of venues, listings, hosts and places (see 0014_reviews). Every write recomputes the
+   * target's internal rating summary and blended rating in the same transaction.
+   */
+  reviews: {
+    byId(id: string): Promise<Review | null>;
+    bySourceRef(source: Review["source"], sourceRef: string): Promise<Review | null>;
+    /** A target's reviews, newest first. `published` filters by state; omitted = all. */
+    listForTarget(kind: ReviewTargetKind, targetId: string, opts?: { published?: boolean; limit?: number; offset?: number }): Promise<Review[]>;
+    /** A person's internal reviews, newest first. */
+    listByUser(userId: string): Promise<Review[]>;
+    insert(r: Review): Promise<Review>;
+    /** Patch any field but `id`; moving a review to another target recomputes both. */
+    update(id: string, patch: Partial<Omit<Review, "id">>): Promise<Review | null>;
+    remove(id: string): Promise<void>;
+    /** Insert, or update the review with the same (source, sourceRef): re-importing an external source. Needs a sourceRef. */
+    upsertBySourceRef(r: Review): Promise<Review>;
+    /** Admin search, newest first, paged. `q` matches author, title and body. */
+    adminSearch(f: ReviewAdminFilter): Promise<{ total: number; items: Review[] }>;
+    /** How many reviews are published / unpublished. */
+    counts(): Promise<{ published: number; unpublished: number }>;
+  };
+  /** Per-source rating summaries and the blended rating on each entity. */
+  ratings: {
+    summaries(kind: ReviewTargetKind, targetId: string): Promise<RatingSummary[]>;
+    /** Store what an external source says (not `internal`: that one is computed). Recomputes the blend. */
+    upsertSummary(s: RatingSummary): Promise<void>;
+    removeSummary(kind: ReviewTargetKind, targetId: string, source: RatingSummary["source"]): Promise<void>;
+    /** Admin list of summaries, most recently fetched first, paged. */
+    search(f: { source?: RatingSummary["source"]; targetKind?: ReviewTargetKind; targetId?: string; offset: number; limit: number }): Promise<{ total: number; items: RatingSummary[] }>;
+    /** Rebuild the internal summary from published internal reviews and write the blend onto the entity. */
+    recompute(kind: ReviewTargetKind, targetId: string): Promise<EntityRating>;
+  };
+  /** Background imports (src/services/importers/runs.ts). Reads never include the snapshot unless asked. */
+  importRuns: {
+    insert(r: ImportRun): Promise<ImportRun>;
+    byId(id: string): Promise<ImportRun | null>;
+    /** The fetched raw data (gzip+base64 JSON), or null. */
+    snapshot(id: string): Promise<string | null>;
+    /** Newest first. */
+    list(filter?: { source?: string; cityId?: string; limit?: number }): Promise<ImportRun[]>;
+    /** Queued or running runs for this source and city. */
+    active(source: string, cityId: string): Promise<ImportRun[]>;
+    update(id: string, patch: Partial<Omit<ImportRun, "id">> & { snapshot?: string | null }): Promise<void>;
+    /** Mark queued/running runs started before `before` as failed with `error`; returns how many. */
+    failStale(before: string, at: string, error: string): Promise<number>;
+  };
+  /** Google Places Details responses (src/services/places-google.ts decides what is fresh). */
+  googlePlaceCache: {
+    get(googlePlaceId: string): Promise<{ fields: string; payload: string; fetchedAt: string } | null>;
+    /** Insert or replace the entry for this place id. */
+    put(googlePlaceId: string, entry: { fields: string; payload: string; fetchedAt: string }): Promise<void>;
+    /** Delete entries fetched before `before` (ISO); returns how many. */
+    pruneBefore(before: string): Promise<number>;
   };
   media: {
     insert(m: { id: string; ownerId: string; contentType: string; data: Buffer; createdAt: string; private?: boolean }): Promise<void>;

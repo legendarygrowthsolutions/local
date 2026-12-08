@@ -1,12 +1,14 @@
 import "server-only";
 import { isBookableByLink, isPublic } from "./visibility";
 import { canOperate, isStandalone } from "./organiser";
-import type { CardKind, City, HomePayload, HomeRail, HostProfile, ListingCard, ListingDetail, Paginated, User, VenueDetail } from "@/contracts";
+import type { CardKind, City, HomePayload, HomeRail, HostProfile, ListingCard, ListingDetail, Paginated, Resource, SlotRule, User, Venue, VenueDetail } from "@/contracts";
 import { repo } from "@/repositories";
 import { addDays, fromISO, todayIST, weekdayOf } from "@/lib/time";
 import { listingCard, venueCard, type CardContext } from "./cards";
 import { loadInventory } from "./inventory";
 import { notFound } from "./errors";
+import { rentsGear, type PlayBandId } from "@/lib/sports/themes";
+import { freeStartsByVenue } from "./sport-times";
 
 export type WhenFilter = "today" | "tomorrow" | "weekend" | "week" | (string & {});
 export type PriceFilter = "free" | "under-500" | "500-1500" | "1500-plus";
@@ -28,6 +30,12 @@ export interface SearchParams {
   /** Price range in rupees (inclusive); free listings count as ₹0 */
   min?: number;
   max?: number;
+  /** Sports only: a court free in this time-of-day band today (or tomorrow once it has passed). */
+  time?: PlayBandId;
+  /** Sports only: a covered court, gear on rent, cheaper off-peak hours. */
+  covered?: boolean;
+  gear?: boolean;
+  offpeak?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -48,7 +56,7 @@ async function cardContext(city: City): Promise<CardContext> {
 }
 
 /** Every bookable thing in a city as cards, with the dates each one runs on. */
-async function allCards(city: City, now = new Date()) {
+export async function allCards(city: City, now = new Date()) {
   const ctx = await cardContext(city);
   const [allListings, allVenues, hosts] = await Promise.all([repo.listings.listLive(city.id), repo.venues.listLive(city.id), repo.hosts.list()]);
   // Suspended hosts' listings disappear from discovery.
@@ -59,7 +67,18 @@ async function allCards(city: City, now = new Date()) {
   const resources = await repo.venues.resources(venues.map((v) => v.id));
   const rules = await repo.venues.slotRules(resources.map((r) => r.id));
 
-  const entries: { card: ListingCard; dates: Set<string> | "always"; featuredRank: number | null; createdAt: string; text: string; areaSlug: string; subSlugs: string[] }[] = [];
+  const entries: {
+    card: ListingCard;
+    dates: Set<string> | "always";
+    featuredRank: number | null;
+    hostId: string;
+    createdAt: string;
+    text: string;
+    areaSlug: string;
+    subSlugs: string[];
+    /** Venues only: the venue, its courts and their slot rules (for sports filters). */
+    venue?: { v: Venue; courts: Resource[]; rules: SlotRule[] };
+  }[] = [];
   for (const l of listings) {
     const i = inv.get(l.id)!;
     const card = listingCard(l, i, ctx, now);
@@ -69,6 +88,7 @@ async function allCards(city: City, now = new Date()) {
       card,
       dates: new Set(i.upcoming.map((s) => fromISO(s.startsAt).ymd)),
       featuredRank: l.featuredRank,
+      hostId: l.hostId,
       createdAt: l.createdAt,
       text: [l.title, l.summary, l.venueName, card.areaName, card.categoryLabel, sub?.name ?? "", ...l.tags].join(" ").toLowerCase(),
       areaSlug: ctx.areas.find((a) => a.id === l.areaId)?.slug ?? "",
@@ -81,10 +101,12 @@ async function allCards(city: City, now = new Date()) {
       card,
       dates: "always",
       featuredRank: v.featuredRank,
+      hostId: v.hostId,
       createdAt: "2026-01-01",
       text: [v.name, v.summary, card.areaName, "sports", "court", "turf", ...v.sports].join(" ").toLowerCase(),
       areaSlug: ctx.areas.find((a) => a.id === v.areaId)?.slug ?? "",
       subSlugs: v.sports,
+      venue: { v, courts: resources.filter((r) => r.venueId === v.id), rules: rules.filter((r) => resources.some((c) => c.id === r.resourceId && c.venueId === v.id)) },
     });
   }
   return { entries, ctx };
@@ -141,13 +163,32 @@ export async function searchListings(params: SearchParams, now = new Date()): Pr
     if (params.min !== undefined && p < params.min) return false;
     if (params.max !== undefined && p > params.max) return false;
     if (terms.length && !terms.every((t) => e.text.includes(t))) return false;
+    if (params.covered || params.gear || params.offpeak) {
+      if (!e.venue) return false;
+      const courts = e.venue.courts.filter((c) => !params.sub || c.sport === params.sub);
+      if (params.covered && !courts.some((c) => c.indoor)) return false;
+      if (params.gear && !rentsGear(e.venue.v)) return false;
+      if (params.offpeak && !e.venue.rules.some((r) => courts.some((c) => c.id === r.resourceId) && r.pricePeak > r.priceBase)) return false;
+    }
     return true;
   });
+  // A court free in the chosen band: only venues with one, soonest first.
+  let freeAt: Map<string, number> | null = null;
+  if (params.time) {
+    const venues = rows.filter((r) => r.venue).map((r) => r.venue!);
+    const free = await freeStartsByVenue(venues, params.sub, now);
+    freeAt = new Map();
+    for (const [id, bands] of free) {
+      const f = bands[params.time];
+      if (f) freeAt.set(id, Date.parse(f.startsAt));
+    }
+    rows = rows.filter((r) => freeAt!.has(r.card.id));
+  }
   // Tab counts ignore the kind filter itself.
   const facets = { event: rows.filter((r) => r.card.kind === "event").length, venue: rows.filter((r) => r.card.kind === "venue").length };
   if (params.kind) rows = rows.filter((r) => r.card.kind === params.kind);
 
-  const sort = params.sort ?? "relevance";
+  const sort: SortKey | "free-soonest" = params.sort ?? (freeAt ? "free-soonest" : "relevance");
   const soon = (c: ListingCard) => c.startsAt ?? "9999";
   const price = (c: ListingCard) => c.priceFrom ?? 0;
   rows = rows.sort((a, b) => {
@@ -160,6 +201,8 @@ export async function searchListings(params: SearchParams, now = new Date()): Pr
         return price(b.card) - price(a.card);
       case "newest":
         return b.createdAt.localeCompare(a.createdAt);
+      case "free-soonest":
+        return freeAt!.get(a.card.id)! - freeAt!.get(b.card.id)! || (a.featuredRank ?? 99) - (b.featuredRank ?? 99) || a.card.title.localeCompare(b.card.title);
       default: {
         const fa = a.featuredRank ?? 99;
         const fb = b.featuredRank ?? 99;
@@ -174,6 +217,17 @@ export async function searchListings(params: SearchParams, now = new Date()): Pr
   const page = Math.max(1, params.page ?? 1);
   const items = rows.slice((page - 1) * pageSize, page * pageSize).map((r) => r.card);
   return { items, page, pageSize, total: rows.length, hasMore: page * pageSize < rows.length, facets };
+}
+
+/** Featured events in admin order (Admin → Homepage), for the Explore start screen. */
+export async function getFeaturedEvents(citySlug: string, limit = 4, now = new Date()): Promise<ListingCard[]> {
+  const city = await cityOr404(citySlug);
+  const { entries } = await allCards(city, now);
+  return entries
+    .filter((e) => e.featuredRank !== null && e.card.kind === "event")
+    .sort((a, b) => a.featuredRank! - b.featuredRank!)
+    .slice(0, limit)
+    .map((e) => e.card);
 }
 
 export async function getHome(citySlug: string, user: User | null, now = new Date()): Promise<HomePayload> {
@@ -197,6 +251,14 @@ export async function getHome(citySlug: string, user: User | null, now = new Dat
   const push = (r: Omit<HomeRail, "items">, items: ListingCard[]) => {
     if (items.length >= 2) rails.push({ ...r, items: items.slice(0, 10) });
   };
+
+  // First rail for anyone who follows hosts: their events (soonest first), then their venues. One card is enough.
+  const followed = new Set(user?.following ?? []);
+  if (followed.size) {
+    const mine = entries.filter((e) => followed.has(e.hostId));
+    const items = [...mine.filter((e) => e.card.kind === "event").sort(bySoon), ...mine.filter((e) => e.card.kind === "venue")].map((e) => e.card);
+    if (items.length) rails.push({ id: "following", title: "From hosts you follow", subtitle: "New dates and drops from the people you follow", layout: "carousel", items: items.slice(0, 10) });
+  }
 
   push(
     { id: "play", title: "Play near you", subtitle: "Courts and turfs you can book right now", href: `/${city.slug}/sports`, layout: "carousel" },
@@ -412,21 +474,78 @@ export async function getHostProfile(slug: string, now = new Date()): Promise<Ho
   return { host, cities: profileCities, events, venues: venueCards, followers: followers.get(host.id) ?? 0 };
 }
 
-/** For sitemap.ts */
-export async function allIndexablePaths() {
-  const cities = await repo.cities.list();
-  const cats = await repo.categories.list();
-  const out: { path: string; priority: number }[] = [];
-  for (const c of cities) {
-    out.push({ path: `/${c.slug}`, priority: 1 });
-    for (const cat of cats.filter((x) => x.parentId === null && !x.hidden)) {
-      out.push({ path: `/${c.slug}/${cat.slug}`, priority: 0.8 });
-      for (const sub of cats.filter((x) => x.parentId === cat.id && !x.hidden)) out.push({ path: `/${c.slug}/${cat.slug}/${sub.slug}`, priority: 0.6 });
+/**
+ * A listing page (city, category, month…) is only worth indexing when it has at least this many
+ * things on it. Below that it's thin content: the page still renders, but with noindex and out of
+ * the sitemap.
+ */
+export const MIN_INDEXABLE = 5;
+
+/** How many live cards each city/category/subcategory page shows, keyed by path. */
+export async function cityPageCounts(city: City, now = new Date()) {
+  const { entries, ctx } = await allCards(city, now);
+  const counts = new Map<string, number>();
+  const bump = (path: string) => counts.set(path, (counts.get(path) ?? 0) + 1);
+  for (const e of entries) {
+    bump(`/${city.slug}`);
+    bump(`/${city.slug}/${e.card.categorySlug}`);
+    for (const s of e.subSlugs) {
+      const sub = ctx.categories.find((c) => c.slug === s && c.parentId !== null);
+      const parent = sub && ctx.categories.find((c) => c.id === sub.parentId);
+      if (parent && parent.slug === e.card.categorySlug) bump(`/${city.slug}/${parent.slug}/${s}`);
     }
-    for (const l of await repo.listings.listLive(c.id)) out.push({ path: `/${c.slug}/e/${l.slug}`, priority: 0.7 });
-    for (const v of await repo.venues.listLive(c.id)) out.push({ path: `/${c.slug}/v/${v.slug}`, priority: 0.7 });
   }
-  for (const h of await repo.hosts.list()) if (h.status === "approved" && !isStandalone(h)) out.push({ path: `/h/${h.slug}`, priority: 0.5 });
+  return { counts, entries };
+}
+
+/** Whether a city/category/subcategory page clears the thin-content bar. */
+export async function isIndexable(citySlug: string, path: string, now = new Date()) {
+  const city = await repo.cities.bySlug(citySlug);
+  if (!city || !city.active) return false;
+  const { counts } = await cityPageCounts(city, now);
+  return (counts.get(path) ?? 0) >= MIN_INDEXABLE;
+}
+
+/** A sitemap entry. `lastModified` (ISO) is set only where we know when the page's content changed. */
+export interface SitemapPath {
+  path: string;
+  priority: number;
+  lastModified?: string;
+}
+
+/** Latest of a set of ISO timestamps (undefined when none). */
+export function latest(times: (string | null | undefined)[]): string | undefined {
+  let best: string | undefined;
+  for (const t of times) if (t && (!best || new Date(t) > new Date(best))) best = t;
+  return best;
+}
+
+/** For sitemap.ts: only pages that are live and clear MIN_INDEXABLE. */
+export async function allIndexablePaths(now = new Date()): Promise<SitemapPath[]> {
+  const cities = (await repo.cities.list()).filter((c) => c.active);
+  const cats = await repo.categories.list();
+  const lm = await repo.content.lastModified();
+  const cardTime = (e: { card: ListingCard }) => (e.card.kind === "venue" ? lm.venues : lm.listings).get(e.card.id);
+  const out: SitemapPath[] = [];
+  for (const c of cities) {
+    const { counts, entries } = await cityPageCounts(c, now);
+    const ok = (path: string) => (counts.get(path) ?? 0) >= MIN_INDEXABLE;
+    // A hub page changes when any of the cards on it does.
+    const hubTime = (pred: (e: (typeof entries)[number]) => boolean) => latest(entries.filter(pred).map(cardTime));
+    // The city home is the hub: always listed while the city is live.
+    out.push({ path: `/${c.slug}`, priority: 1, lastModified: hubTime(() => true) });
+    for (const cat of cats.filter((x) => x.parentId === null && !x.hidden)) {
+      const catPath = `/${c.slug}/${cat.slug}`;
+      if (ok(catPath)) out.push({ path: catPath, priority: 0.8, lastModified: hubTime((e) => e.card.categorySlug === cat.slug) });
+      for (const sub of cats.filter((x) => x.parentId === cat.id && !x.hidden)) {
+        const subPath = `${catPath}/${sub.slug}`;
+        if (ok(subPath)) out.push({ path: subPath, priority: 0.6, lastModified: hubTime((e) => e.card.categorySlug === cat.slug && e.subSlugs.includes(sub.slug)) });
+      }
+    }
+    // Only listings that are actually shown (approved host, upcoming dates).
+    for (const e of entries) out.push({ path: e.card.href, priority: 0.7, lastModified: cardTime(e) });
+  }
+  for (const h of await repo.hosts.list()) if (h.status === "approved" && !isStandalone(h)) out.push({ path: `/b/${h.slug}`, priority: 0.5, lastModified: lm.hosts.get(h.id) });
   return out;
 }
 

@@ -20,7 +20,9 @@ export type MessageKind =
   | "guest_no_show"
   | "host_new_booking"
   | "host_cancelled"
-  | "host_rescheduled";
+  | "host_rescheduled"
+  | "claim_approved"
+  | "claim_rejected";
 
 export interface MessageVars {
   title: string;
@@ -46,6 +48,9 @@ export const TEMPLATE_VARS: Record<MessageKind, (keyof MessageVars)[]> = {
   host_new_booking: ["venue", "customer", "title", "when", "amount", "code", "count"],
   host_cancelled: ["venue", "customer", "title", "when", "code"],
   host_rescheduled: ["venue", "customer", "title", "when", "oldWhen", "code"],
+  // Business claims: `title` = brand name, `code` = claim reference, `change` = the reviewer's note.
+  claim_approved: ["title", "code"],
+  claim_rejected: ["title", "change", "code"],
 };
 
 const SIGN = " - local.";
@@ -70,6 +75,10 @@ export function renderMessage(kind: MessageKind, v: MessageVars): string {
       return `Cancelled at ${v.venue}: ${v.customer ?? "Guest"}, ${v.title}, ${v.when}. Code ${v.code}. The slot is open again.${SIGN}`;
     case "host_rescheduled":
       return `Moved at ${v.venue}: ${v.customer ?? "Guest"}, ${v.title}, now ${v.when} (was ${v.oldWhen ?? "earlier"}). Code ${v.code}.${SIGN}`;
+    case "claim_approved":
+      return `${v.title} is now yours on local. Open the host console to update your locations and list events. Ref ${v.code}.${SIGN}`;
+    case "claim_rejected":
+      return `We couldn't approve your claim for ${v.title} (ref ${v.code}).${v.change ? ` ${v.change}` : ""} You can try again with other proof.${SIGN}`;
   }
 }
 

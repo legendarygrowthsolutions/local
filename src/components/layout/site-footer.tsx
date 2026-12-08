@@ -21,7 +21,7 @@ export function SiteFooter({ cities, categories }: { cities: City[]; categories:
         ))}
         <div className="flex flex-col">
           <p className="mb-1.5 text-sm font-bold">Company</p>
-          <Link href="/host/apply" className={link}>
+          <Link href="/for-hosts" className={link}>
             Host with us
           </Link>
           <Link href="/legal#help" className={link}>

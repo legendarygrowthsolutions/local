@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { VenueDetail } from "@/contracts";
 import { formatINR } from "@/lib/pricing";
+import { perPlayer } from "@/lib/sports/themes";
 import { cn } from "@/lib/utils";
 import { StickyCta } from "./sticky-cta";
 
@@ -13,6 +14,7 @@ export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "r
   const current = sportSummaries.find((s) => s.slug === sport) ?? sportSummaries[0];
   const courts = resources.filter((r) => r.sport === current?.slug);
   const href = `/book/v/${venue.id}${current ? `?sport=${current.slug}` : ""}`;
+  const split = perPlayer(current?.slug, current?.priceFrom ?? 0);
   return (
     <>
       {sportSummaries.length > 1 && (
@@ -57,6 +59,14 @@ export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "r
             </li>
           ))}
         </ul>
+        {split && current && (
+          <p className="mt-2 flex items-baseline gap-2 rounded-2xl bg-tint px-4 py-3 text-sm">
+            <b className="font-display text-lg text-brand-ink">{formatINR(split.each)} each</b>
+            <span className="text-muted">
+              for {split.label}: {formatINR(current.priceFrom)}/hr split {split.players} ways
+            </span>
+          </p>
+        )}
       </section>
 
       <StickyCta
@@ -67,6 +77,7 @@ export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "r
             <span className="font-sans text-sm font-medium text-muted">/hr</span>
           </>
         }
+        note={split ? `${formatINR(split.each)} each for ${split.label}` : undefined}
         href={href}
         label="Book a slot"
       />

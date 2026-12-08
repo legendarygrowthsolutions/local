@@ -1,12 +1,12 @@
 import "server-only";
-import type { Booking } from "@/contracts";
+import { blendRatings, type Booking } from "@/contracts";
 import { sql } from "kysely";
 import { db, withTransaction } from "@/db/client";
 import * as M from "@/db/mappers";
 import type { BookingItemsTable, BookingsTable } from "@/db/tables";
 import { fromISO } from "@/lib/time";
 import type { TakenRange } from "@/lib/slots/engine";
-import type { BookingEvent, NotificationRecord, PaymentRecord, Repository } from "../types";
+import type { BookingEvent, BrandSummary, NotificationRecord, PaymentRecord, Repository } from "../types";
 
 type PaymentRecordStatus = PaymentRecord["status"];
 
@@ -212,10 +212,17 @@ export const sqlRepository: Repository = {
     },
     hostIdForDocumentMedia: async (mediaId) =>
       (await db().selectFrom("hostDocuments").select("hostId").where("mediaId", "=", mediaId).executeTakeFirst())?.hostId ?? null,
-    list: () => loadHosts((q) => q.orderBy("submittedAt", "desc")),
+    list: (opts = {}) => loadHosts((q) => (opts.includeUnclaimed ? q : q.where("claimed", "=", 1)).orderBy("submittedAt", "desc")),
+    brandSummaries: async (ids) => {
+      if (ids && !ids.length) return [];
+      let q = db().selectFrom("hosts").select(["id", "slug", "brandName", "cityId", "status", "claimed"]);
+      if (ids) q = q.where("id", "in", ids);
+      const rows = await q.orderBy("id").execute();
+      return rows.map((r) => ({ id: r.id, slug: r.slug, brandName: r.brandName, cityId: r.cityId, status: r.status as BrandSummary["status"], claimed: Number(r.claimed) !== 0 }));
+    },
     insert: async (h) => {
       await withTransaction(async () => {
-        await db().insertInto("hosts").values(M.hostToRow(h)).execute();
+        await db().insertInto("hosts").values({ ...M.hostToRow(h), updatedAt: new Date().toISOString() }).execute();
         if (h.documents.length) await db().insertInto("hostDocuments").values(h.documents.map((d, i) => M.hostDocToRow(h.id, d, i))).execute();
       });
       return h;
@@ -224,7 +231,7 @@ export const sqlRepository: Repository = {
       await withTransaction(async () => {
         const row = M.hostPatch(patch);
         delete (row as { id?: string }).id;
-        if (Object.keys(row).length) await db().updateTable("hosts").set(row).where("id", "=", id).execute();
+        if (Object.keys(row).length) await db().updateTable("hosts").set({ ...row, updatedAt: new Date().toISOString() }).where("id", "=", id).execute();
         if (patch.documents) {
           await db().deleteFrom("hostDocuments").where("hostId", "=", id).execute();
           if (patch.documents.length) await db().insertInto("hostDocuments").values(patch.documents.map((d, i) => M.hostDocToRow(id, d, i))).execute();
@@ -279,13 +286,13 @@ export const sqlRepository: Repository = {
       ids.length ? (await db().selectFrom("ticketTypes").selectAll().where("listingId", "in", ids).orderBy("sort").execute()).map(M.ticketFromRow) : [],
     listByHost: async (hostId) => (await db().selectFrom("listings").selectAll().where("hostId", "=", hostId).orderBy("createdAt").execute()).map(M.listingFromRow),
     insert: async (l) => {
-      await db().insertInto("listings").values(M.listingToRow(l)).execute();
+      await db().insertInto("listings").values({ ...M.listingToRow(l), updatedAt: new Date().toISOString() }).execute();
       return l;
     },
     update: async (id, patch) => {
       const row = M.listingPatch(patch);
       delete (row as { id?: string }).id;
-      if (Object.keys(row).length) await db().updateTable("listings").set(row).where("id", "=", id).execute();
+      if (Object.keys(row).length) await db().updateTable("listings").set({ ...row, updatedAt: new Date().toISOString() }).where("id", "=", id).execute();
       return sqlRepository.listings.byId(id);
     },
     replaceSessions: async (listingId, sessions) => {
@@ -298,13 +305,31 @@ export const sqlRepository: Repository = {
             .insertInto("listingSessions")
             .values(sessions.map((s) => M.sessionToRow({ ...s, sold: s.sold ?? prev.get(s.id) ?? 0 })))
             .execute();
+        await db().updateTable("listings").set({ updatedAt: new Date().toISOString() }).where("id", "=", listingId).execute();
       });
     },
     replaceTicketTypes: async (listingId, tickets) => {
       await withTransaction(async () => {
         await db().deleteFrom("ticketTypes").where("listingId", "=", listingId).execute();
         if (tickets.length) await db().insertInto("ticketTypes").values(tickets.map((t, i) => M.ticketToRow(t, i))).execute();
+        await db().updateTable("listings").set({ updatedAt: new Date().toISOString() }).where("id", "=", listingId).execute();
       });
+    },
+  },
+
+  content: {
+    lastModified: async () => {
+      const [listings, venues, hosts] = await Promise.all([
+        db().selectFrom("listings").select(["id", "updatedAt", "createdAt"]).execute(),
+        db().selectFrom("venues").select(["id", "updatedAt"]).execute(),
+        db().selectFrom("hosts").select(["id", "updatedAt", "submittedAt"]).execute(),
+      ]);
+      const map = (rows: { id: string; at?: string | null }[]) => new Map(rows.filter((r) => r.at).map((r) => [r.id, r.at!]));
+      return {
+        listings: map(listings.map((r) => ({ id: r.id, at: r.updatedAt ?? r.createdAt }))),
+        venues: map(venues.map((r) => ({ id: r.id, at: r.updatedAt }))),
+        hosts: map(hosts.map((r) => ({ id: r.id, at: r.updatedAt ?? r.submittedAt }))),
+      };
     },
   },
 
@@ -355,13 +380,13 @@ export const sqlRepository: Repository = {
     },
     listByHost: async (hostId) => (await db().selectFrom("venues").selectAll().where("hostId", "=", hostId).orderBy("id").execute()).map(M.venueFromRow),
     insert: async (v) => {
-      await db().insertInto("venues").values(M.venueToRow(v)).execute();
+      await db().insertInto("venues").values({ ...M.venueToRow(v), updatedAt: new Date().toISOString() }).execute();
       return v;
     },
     update: async (id, patch) => {
       const row = M.venuePatch(patch);
       delete (row as { id?: string }).id;
-      if (Object.keys(row).length) await db().updateTable("venues").set(row).where("id", "=", id).execute();
+      if (Object.keys(row).length) await db().updateTable("venues").set({ ...row, updatedAt: new Date().toISOString() }).where("id", "=", id).execute();
       return sqlRepository.venues.byId(id);
     },
     replaceResources: async (venueId, resources, rules) => {
@@ -813,6 +838,322 @@ export const sqlRepository: Repository = {
     },
   },
 
+  places: {
+    byId: async (id) => {
+      const r = await db().selectFrom("places").selectAll().where("id", "=", id).executeTakeFirst();
+      return r ? M.placeFromRow(r) : null;
+    },
+    bySlug: async (cityId, slug) => {
+      const r = await db().selectFrom("places").selectAll().where("cityId", "=", cityId).where("slug", "=", slug).executeTakeFirst();
+      return r ? M.placeFromRow(r) : null;
+    },
+    listByCity: async (cityId, opts = {}) => {
+      let q = db().selectFrom("places").selectAll().where("cityId", "=", cityId);
+      if (opts.type) q = q.where("type", "=", opts.type);
+      if (!opts.includeHidden) q = q.where("status", "!=", "hidden");
+      return (await q.orderBy("name").orderBy("id").execute()).map(M.placeFromRow);
+    },
+    listByHost: async (hostId, opts = {}) => {
+      let q = db().selectFrom("places").selectAll().where("hostId", "=", hostId);
+      if (!opts.includeHidden) q = q.where("status", "!=", "hidden");
+      return (await q.orderBy("name").orderBy("id").execute()).map(M.placeFromRow);
+    },
+    byFsqIds: async (fsqIds) => {
+      const out = new Map<string, import("@/contracts").Place>();
+      // Chunked: one IN list per 500 ids keeps every engine under its parameter limit.
+      for (let i = 0; i < fsqIds.length; i += 500) {
+        const rows = await db().selectFrom("places").selectAll().where("fsqPlaceId", "in", fsqIds.slice(i, i + 500)).execute();
+        for (const r of rows) out.set(r.fsqPlaceId!, M.placeFromRow(r));
+      }
+      return out;
+    },
+    byVenueIds: async (venueIds) => {
+      const out = new Map<string, import("@/contracts").Place>();
+      for (let i = 0; i < venueIds.length; i += 500) {
+        const rows = await db().selectFrom("places").selectAll().where("venueId", "in", venueIds.slice(i, i + 500)).orderBy("createdAt").execute();
+        for (const r of rows) if (!out.has(r.venueId!)) out.set(r.venueId!, M.placeFromRow(r));
+      }
+      return out;
+    },
+    slugsInCity: async (cityId) => new Set((await db().selectFrom("places").select("slug").where("cityId", "=", cityId).execute()).map((r) => r.slug)),
+    insert: async (p) => {
+      await db().insertInto("places").values(M.placeToRow(p)).execute();
+      return p;
+    },
+    update: async (id, patch) => {
+      const row = M.placePatch(patch);
+      if (Object.keys(row).length) await db().updateTable("places").set(row).where("id", "=", id).execute();
+      return sqlRepository.places.byId(id);
+    },
+    adminSearch: async (f) => {
+      let q = db().selectFrom("places");
+      if (f.cityId) q = q.where("cityId", "=", f.cityId);
+      if (f.type) q = q.where("type", "=", f.type);
+      if (f.status) q = q.where("status", "=", f.status);
+      if (f.source) q = q.where("source", "=", f.source);
+      if (f.hostId) q = q.where("hostId", "=", f.hostId);
+      if (f.hasGoogleId !== undefined) q = q.where("googlePlaceId", f.hasGoogleId ? "is not" : "is", null);
+      if (f.claimed !== undefined) q = q.where("hostId", "in", db().selectFrom("hosts").select("id").where("claimed", "=", f.claimed ? 1 : 0));
+      if (f.q) {
+        // lower() on both sides: LIKE is case-sensitive on Postgres.
+        const like = `%${f.q.toLowerCase().replace(/[%_\\]/g, "")}%`;
+        q = q.where((eb) => eb.or([eb(eb.fn("lower", ["name"]), "like", like), eb(eb.fn("lower", ["address"]), "like", like)]));
+      }
+      const total = Number((await q.select((eb) => eb.fn.countAll<number>().as("n")).executeTakeFirst())?.n ?? 0);
+      const rows = await q.selectAll().orderBy("name").orderBy("id").limit(f.limit).offset(f.offset).execute();
+      return { total, items: rows.map(M.placeFromRow) };
+    },
+  },
+
+  claims: {
+    byId: async (id) => {
+      const r = await db().selectFrom("placeClaims").selectAll().where("id", "=", id).executeTakeFirst();
+      return r ? M.claimFromRow(r) : null;
+    },
+    listByHost: async (hostId) =>
+      (await db().selectFrom("placeClaims").selectAll().where("hostId", "=", hostId).orderBy("createdAt", "desc").orderBy("id").execute()).map(M.claimFromRow),
+    listByUser: async (userId) =>
+      (await db().selectFrom("placeClaims").selectAll().where("userId", "=", userId).orderBy("createdAt", "desc").orderBy("id").execute()).map(M.claimFromRow),
+    listByStatus: async (statuses) => {
+      if (!statuses.length) return [];
+      return (await db().selectFrom("placeClaims").selectAll().where("status", "in", statuses).orderBy("createdAt").orderBy("id").execute()).map(M.claimFromRow);
+    },
+    insert: async (c) => {
+      await db().insertInto("placeClaims").values(M.claimToRow(c)).execute();
+      return c;
+    },
+    update: async (id, patch) => {
+      const row: Record<string, unknown> = { ...patch };
+      if (patch.documents) row.documents = JSON.stringify(patch.documents);
+      for (const k of Object.keys(row)) if (row[k] === undefined) delete row[k];
+      if (Object.keys(row).length) await db().updateTable("placeClaims").set(row).where("id", "=", id).execute();
+      return sqlRepository.claims.byId(id);
+    },
+  },
+
+  reviews: {
+    byId: async (id) => {
+      const r = await db().selectFrom("reviews").selectAll().where("id", "=", id).executeTakeFirst();
+      return r ? M.reviewFromRow(r) : null;
+    },
+    bySourceRef: async (source, sourceRef) => {
+      const r = await db().selectFrom("reviews").selectAll().where("source", "=", source).where("sourceRef", "=", sourceRef).executeTakeFirst();
+      return r ? M.reviewFromRow(r) : null;
+    },
+    listForTarget: async (kind, targetId, opts = {}) => {
+      let q = db().selectFrom("reviews").selectAll().where("targetKind", "=", kind).where("targetId", "=", targetId);
+      if (opts.published !== undefined) q = q.where("published", "=", opts.published ? 1 : 0);
+      q = q.orderBy("reviewedAt", "desc").orderBy("id");
+      if (opts.limit !== undefined) q = q.limit(opts.limit).offset(opts.offset ?? 0);
+      return (await q.execute()).map(M.reviewFromRow);
+    },
+    listByUser: async (userId) =>
+      (await db().selectFrom("reviews").selectAll().where("userId", "=", userId).orderBy("reviewedAt", "desc").orderBy("id").execute()).map(M.reviewFromRow),
+    insert: (r) =>
+      withTransaction(async () => {
+        await db().insertInto("reviews").values(M.reviewToRow(r)).execute();
+        await sqlRepository.ratings.recompute(r.targetKind, r.targetId);
+        return r;
+      }),
+    update: (id, patch) =>
+      withTransaction(async () => {
+        const before = await sqlRepository.reviews.byId(id);
+        if (!before) return null;
+        const row: Record<string, unknown> = { ...patch };
+        if (patch.published !== undefined) row.published = patch.published ? 1 : 0;
+        for (const k of Object.keys(row)) if (row[k] === undefined) delete row[k];
+        if (Object.keys(row).length) await db().updateTable("reviews").set(row).where("id", "=", id).execute();
+        const after = (await sqlRepository.reviews.byId(id))!;
+        await sqlRepository.ratings.recompute(after.targetKind, after.targetId);
+        if (before.targetKind !== after.targetKind || before.targetId !== after.targetId) await sqlRepository.ratings.recompute(before.targetKind, before.targetId);
+        return after;
+      }),
+    remove: (id) =>
+      withTransaction(async () => {
+        const before = await sqlRepository.reviews.byId(id);
+        if (!before) return;
+        await db().deleteFrom("reviews").where("id", "=", id).execute();
+        await sqlRepository.ratings.recompute(before.targetKind, before.targetId);
+      }),
+    upsertBySourceRef: (r) =>
+      withTransaction(async () => {
+        if (!r.sourceRef) throw new Error("upsertBySourceRef needs a sourceRef");
+        const existing = await sqlRepository.reviews.bySourceRef(r.source, r.sourceRef);
+        if (!existing) return sqlRepository.reviews.insert(r);
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { id: _id, createdAt: _c, ...patch } = r;
+        return (await sqlRepository.reviews.update(existing.id, patch))!;
+      }),
+    adminSearch: async (f) => {
+      let q = db().selectFrom("reviews");
+      if (f.published !== undefined) q = q.where("published", "=", f.published ? 1 : 0);
+      if (f.source) q = q.where("source", "=", f.source);
+      if (f.targetKind) q = q.where("targetKind", "=", f.targetKind);
+      if (f.targetId) q = q.where("targetId", "=", f.targetId);
+      if (f.rating) q = q.where("rating", "=", f.rating);
+      if (f.q) {
+        // lower() on both sides: LIKE is case-sensitive on Postgres.
+        const like = `%${f.q.toLowerCase().replace(/[%_\\]/g, "")}%`;
+        q = q.where((eb) => eb.or([eb(eb.fn("lower", ["authorName"]), "like", like), eb(eb.fn("lower", ["title"]), "like", like), eb(eb.fn("lower", ["body"]), "like", like)]));
+      }
+      const total = Number((await q.select((eb) => eb.fn.countAll<number>().as("n")).executeTakeFirst())?.n ?? 0);
+      const rows = await q.selectAll().orderBy("reviewedAt", "desc").orderBy("id").limit(f.limit).offset(f.offset).execute();
+      return { total, items: rows.map(M.reviewFromRow) };
+    },
+    counts: async () => {
+      const rows = await db().selectFrom("reviews").select(["published", (eb) => eb.fn.countAll<number>().as("n")]).groupBy("published").execute();
+      const n = (p: number) => Number(rows.find((r) => Number(r.published) === p)?.n ?? 0);
+      return { published: n(1), unpublished: n(0) };
+    },
+  },
+
+  ratings: {
+    summaries: async (kind, targetId) =>
+      (await db().selectFrom("ratingSummaries").selectAll().where("targetKind", "=", kind).where("targetId", "=", targetId).orderBy("source").execute()).map(
+        M.ratingSummaryFromRow,
+      ),
+    upsertSummary: (s) =>
+      withTransaction(async () => {
+        if (s.source === "internal") throw new Error("The internal summary is computed from reviews");
+        await putSummary(s);
+        await writeBlend(s.targetKind, s.targetId);
+      }),
+    removeSummary: (kind, targetId, source) =>
+      withTransaction(async () => {
+        await db().deleteFrom("ratingSummaries").where("targetKind", "=", kind).where("targetId", "=", targetId).where("source", "=", source).execute();
+        await writeBlend(kind, targetId);
+      }),
+    search: async (f) => {
+      let q = db().selectFrom("ratingSummaries");
+      if (f.source) q = q.where("source", "=", f.source);
+      if (f.targetKind) q = q.where("targetKind", "=", f.targetKind);
+      if (f.targetId) q = q.where("targetId", "=", f.targetId);
+      const total = Number((await q.select((eb) => eb.fn.countAll<number>().as("n")).executeTakeFirst())?.n ?? 0);
+      const rows = await q.selectAll().orderBy("fetchedAt", "desc").orderBy("targetId").orderBy("source").limit(f.limit).offset(f.offset).execute();
+      return { total, items: rows.map(M.ratingSummaryFromRow) };
+    },
+    recompute: (kind, targetId) =>
+      withTransaction(async () => {
+        const agg = await db()
+          .selectFrom("reviews")
+          .select([(eb) => eb.fn.countAll<number>().as("n"), (eb) => eb.fn.avg<number>("rating").as("avg")])
+          .where("targetKind", "=", kind)
+          .where("targetId", "=", targetId)
+          .where("source", "=", "internal")
+          .where("published", "=", 1)
+          .executeTakeFirst();
+        const n = Number(agg?.n ?? 0);
+        if (n > 0) {
+          await putSummary({ targetKind: kind, targetId, source: "internal", rating: Math.round(Number(agg!.avg) * 100) / 100, ratingCount: n, sourceUrl: null, fetchedAt: nowIso() });
+        } else {
+          await db().deleteFrom("ratingSummaries").where("targetKind", "=", kind).where("targetId", "=", targetId).where("source", "=", "internal").execute();
+        }
+        return writeBlend(kind, targetId);
+      }),
+  },
+
+  importRuns: {
+    insert: async (r) => {
+      await db().insertInto("importRuns").values(importRunToRow(r)).execute();
+      return r;
+    },
+    byId: async (id) => {
+      const r = await db().selectFrom("importRuns").select(IMPORT_RUN_COLS).where("id", "=", id).executeTakeFirst();
+      return r ? importRunFromRow(r) : null;
+    },
+    snapshot: async (id) => (await db().selectFrom("importRuns").select("snapshot").where("id", "=", id).executeTakeFirst())?.snapshot ?? null,
+    list: async (filter = {}) => {
+      let q = db().selectFrom("importRuns").select(IMPORT_RUN_COLS);
+      if (filter.source) q = q.where("source", "=", filter.source);
+      if (filter.cityId) q = q.where("cityId", "=", filter.cityId);
+      return (await q.orderBy("startedAt", "desc").orderBy("id", "desc").limit(filter.limit ?? 50).execute()).map(importRunFromRow);
+    },
+    active: async (source, cityId) =>
+      (await db().selectFrom("importRuns").select(IMPORT_RUN_COLS).where("source", "=", source).where("cityId", "=", cityId).where("status", "in", ["queued", "running"]).execute()).map(
+        importRunFromRow,
+      ),
+    update: async (id, patch) => {
+      const { snapshot, ...rest } = patch;
+      const row: Record<string, unknown> = { ...rest };
+      if ("progress" in patch) row.progress = patch.progress ? JSON.stringify(patch.progress) : null;
+      if ("summary" in patch) row.summary = patch.summary ? JSON.stringify(patch.summary) : null;
+      if (snapshot !== undefined) row.snapshot = snapshot;
+      if (Object.keys(row).length) await db().updateTable("importRuns").set(row).where("id", "=", id).execute();
+    },
+    failStale: async (before, at, error) => {
+      const res = await db()
+        .updateTable("importRuns")
+        .set({ status: "failed", finishedAt: at, error })
+        .where("status", "in", ["queued", "running"])
+        .where("startedAt", "<", before)
+        .executeTakeFirst();
+      return Number(res.numUpdatedRows);
+    },
+  },
+
+  googlePlaceCache: {
+    get: async (googlePlaceId) => {
+      const r = await db().selectFrom("googlePlaceCache").select(["fields", "payload", "fetchedAt"]).where("googlePlaceId", "=", googlePlaceId).executeTakeFirst();
+      return r ?? null;
+    },
+    put: async (googlePlaceId, e) => {
+      // Portable upsert: update, and insert when there was nothing to update.
+      const row = { fields: e.fields, payload: e.payload, fetchedAt: e.fetchedAt };
+      const res = await db().updateTable("googlePlaceCache").set(row).where("googlePlaceId", "=", googlePlaceId).executeTakeFirst();
+      if (Number(res.numUpdatedRows) > 0) return;
+      try {
+        await db().insertInto("googlePlaceCache").values({ googlePlaceId, ...row }).execute();
+      } catch {
+        // Lost a race with a concurrent render that cached the same place: keep the newest.
+        await db().updateTable("googlePlaceCache").set(row).where("googlePlaceId", "=", googlePlaceId).execute();
+      }
+    },
+    pruneBefore: async (before) => {
+      const res = await db().deleteFrom("googlePlaceCache").where("fetchedAt", "<", before).executeTakeFirst();
+      return Number(res.numDeletedRows);
+    },
+  },
+
+  guides: {
+    list: async (filter = {}) => {
+      let q = db().selectFrom("guides").selectAll();
+      if (filter.cityId) q = q.where("cityId", "=", filter.cityId);
+      if (filter.status) q = q.where("status", "=", filter.status);
+      return loadGuides(await q.orderBy("updatedAt", "desc").orderBy("id").execute());
+    },
+    byId: async (id) => first(await loadGuides(await db().selectFrom("guides").selectAll().where("id", "=", id).execute())),
+    bySlug: async (cityId, slug) =>
+      first(await loadGuides(await db().selectFrom("guides").selectAll().where("cityId", "=", cityId).where("slug", "=", slug).execute())),
+    insert: async (g) => {
+      await withTransaction(async () => {
+        await db().insertInto("guides").values(M.guideToRow(g)).execute();
+        if (g.items.length) await db().insertInto("guideItems").values(g.items.map(M.guideItemToRow)).execute();
+      });
+      return (await sqlRepository.guides.byId(g.id))!;
+    },
+    update: async (id, patch, items) => {
+      await withTransaction(async () => {
+        const row: Record<string, unknown> = { ...patch };
+        delete row.id;
+        delete row.items;
+        if ("faq" in patch) row.faq = JSON.stringify(patch.faq ?? []);
+        if (Object.keys(row).length) await db().updateTable("guides").set(row).where("id", "=", id).execute();
+        if (items) {
+          await db().deleteFrom("guideItems").where("guideId", "=", id).execute();
+          if (items.length) await db().insertInto("guideItems").values(items.map(M.guideItemToRow)).execute();
+        }
+      });
+      return sqlRepository.guides.byId(id);
+    },
+    remove: async (id) => {
+      await withTransaction(async () => {
+        // Explicit: SQLite only cascades with foreign_keys on.
+        await db().deleteFrom("guideItems").where("guideId", "=", id).execute();
+        await db().deleteFrom("guides").where("id", "=", id).execute();
+      });
+    },
+  },
+
   payoutAccounts: {
     get: async (hostId) => {
       const r = await db().selectFrom("hostPayoutAccounts").selectAll().where("hostId", "=", hostId).executeTakeFirst();
@@ -859,6 +1200,20 @@ export const sqlRepository: Repository = {
   },
 };
 
+const IMPORT_RUN_COLS = ["id", "source", "cityId", "status", "startedBy", "startedAt", "finishedAt", "progress", "error", "summary"] as const;
+function importRunToRow(r: import("../types").ImportRun): import("@/db/tables").ImportRunsTable {
+  return { ...r, progress: r.progress ? JSON.stringify(r.progress) : null, summary: r.summary ? JSON.stringify(r.summary) : null, snapshot: null };
+}
+function importRunFromRow(r: Omit<import("@/db/tables").ImportRunsTable, "snapshot">): import("../types").ImportRun {
+  return {
+    ...r,
+    source: r.source as import("../types").ImportRun["source"],
+    status: r.status as import("../types").ImportRun["status"],
+    progress: r.progress ? JSON.parse(r.progress) : null,
+    summary: r.summary ? JSON.parse(r.summary) : null,
+  };
+}
+
 function eventFromRow(r: import("@/db/tables").BookingEventsTable): BookingEvent {
   let data: Record<string, unknown> = {};
   try {
@@ -891,6 +1246,12 @@ function revisionFromRow(r: import("@/db/tables").ListingRevisionsTable): import
   return { ...r, kind: r.kind as "event" | "venue", status: r.status as "pending" | "approved" | "rejected", input: JSON.parse(r.input) };
 }
 
+async function loadGuides(rows: import("@/db/tables").GuidesTable[]) {
+  if (!rows.length) return [];
+  const items = await db().selectFrom("guideItems").selectAll().where("guideId", "in", rows.map((r) => r.id)).orderBy("position").execute();
+  return rows.map((r) => M.guideFromRow(r, items.filter((it) => it.guideId === r.id)));
+}
+
 function allAreas() {
   return cached("areas", async () => (await db().selectFrom("areas").selectAll().orderBy("name").execute()).map(M.areaFromRow));
 }
@@ -913,3 +1274,25 @@ async function syncLinks(table: "userSaved" | "userFollowing", col: "itemId" | "
 }
 const replaceSaved = (userId: string, items: string[], at: string) => syncLinks("userSaved", "itemId", userId, items, at);
 const replaceFollowing = (userId: string, hosts: string[], at: string) => syncLinks("userFollowing", "hostId", userId, hosts, at);
+
+// ---------- ratings ----------
+const RATED_TABLE = { venue: "venues", listing: "listings", host: "hosts", place: "places" } as const;
+
+/** Portable upsert of one (target, source) summary. Google keeps a link only (its terms forbid storing ratings). */
+async function putSummary(s: import("@/contracts").RatingSummary) {
+  const google = s.source === "google";
+  const row = { rating: google ? null : s.rating, ratingCount: google ? 0 : s.ratingCount, sourceUrl: s.sourceUrl, fetchedAt: s.fetchedAt };
+  const where = (q: any) => q.where("targetKind", "=", s.targetKind).where("targetId", "=", s.targetId).where("source", "=", s.source);
+  const res = await where(db().updateTable("ratingSummaries").set(row)).executeTakeFirst();
+  if (Number(res.numUpdatedRows) > 0) return;
+  // MySQL reports 0 updated rows when nothing changed, so check before inserting.
+  const exists = await where(db().selectFrom("ratingSummaries").select("source")).executeTakeFirst();
+  if (!exists) await db().insertInto("ratingSummaries").values({ targetKind: s.targetKind, targetId: s.targetId, source: s.source, ...row }).execute();
+}
+
+/** Blend the target's summaries and write rating / rating_count onto the entity row. */
+async function writeBlend(kind: import("@/contracts").ReviewTargetKind, targetId: string) {
+  const blend = blendRatings(await sqlRepository.ratings.summaries(kind, targetId));
+  await db().updateTable(RATED_TABLE[kind]).set({ rating: blend.rating, ratingCount: blend.ratingCount }).where("id", "=", targetId).execute();
+  return blend;
+}

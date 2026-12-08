@@ -1,29 +1,89 @@
-import { ImageResponse } from "next/og";
 import { getListingDetail } from "@/services/discover";
+import { loadOgImage, OG, OG_SIZE, ogFonts, ogJpeg, titleSize, Wordmark } from "@/lib/og";
+import { formatDate, formatRange, fromISO } from "@/lib/time";
 
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+export const size = OG_SIZE;
+export const contentType = "image/jpeg";
 export const alt = "Event on local.";
 
+/**
+ * Share card for an event: its poster beside the title, date, venue and price, on the brand's dark ground.
+ * Dates are absolute ("Sat, 12 Dec"), never "Today", because shared images are cached by the apps that show them.
+ */
 export default async function OgImage({ params }: { params: Promise<{ city: string; slug: string }> }) {
   const { city, slug } = await params;
   const d = await getListingDetail(city, slug).catch(() => null);
-  return new ImageResponse(
+  const [fonts, img] = await Promise.all([ogFonts(), loadOgImage(d?.listing.media[0])]);
+
+  if (!d) {
+    return ogJpeg(
+      (
+        <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72, background: OG.bg, fontFamily: OG.sans }}>
+          <Wordmark size={48} />
+          <div style={{ fontFamily: OG.display, fontSize: 80, fontWeight: 800, color: "#fff" }}>Things to do near you</div>
+        </div>
+      ),
+      { ...size, fonts },
+    );
+  }
+
+  const { listing, card, sessions, template } = d;
+  const first = sessions[0];
+  const f = first ? fromISO(first.startsAt) : null;
+  const single = sessions.length === 1 || template.schedule === "single";
+  const when = f && single ? `${formatDate(f.ymd)} · ${formatRange(first.startsAt, first.endsAt)}` : card.whenLabel.replace(/^(Today|Tomorrow|Tonight) · /, f ? `${formatDate(f.ymd)} · ` : "");
+  const kicker = `${d.subcategory?.name ?? d.category.singular} · ${d.city.name}`;
+  const price = card.urgency === "Sold out" ? "Sold out" : card.priceFrom === null ? "Free entry" : `From ${card.priceLabel.replace(" onwards", "")}`;
+
+  // Portrait posters sit as a card; wide covers fill the right side and fade into the ground.
+  const portrait = img ? img.height / img.width > 1.05 : false;
+  const cardH = 510;
+  const cardW = img && portrait ? Math.round(Math.min(cardH / (img.height / img.width), 400)) : 0;
+  // Width of the text column, padding included.
+  const column = img ? (portrait ? 1200 - 72 - cardW - 24 : 640) : 1200;
+
+  return ogJpeg(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72, background: "#0C2326", color: "#fff", position: "relative" }}>
-        <div style={{ position: "absolute", right: -120, top: -160, width: 560, height: 560, borderRadius: 9999, background: "#E9B44C", opacity: 0.45, filter: "blur(80px)" }} />
-        <div style={{ display: "flex", fontSize: 44, fontWeight: 800 }}>
-          local<span style={{ color: "#E9B44C" }}>.</span>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div style={{ fontSize: 26, letterSpacing: 4, textTransform: "uppercase", color: "#7FD0D6", fontWeight: 700 }}>
-            {d ? `${d.subcategory?.name ?? d.category.singular} · ${d.city.name}` : "local."}
+      <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", background: OG.bg, fontFamily: OG.sans, color: "#fff" }}>
+        {/* Blurred-poster glow behind everything keeps each card on-palette for its event */}
+        {img && portrait && (
+          // eslint-disable-next-line jsx-a11y/alt-text
+          <img src={img.src} width={1200} height={630} style={{ position: "absolute", inset: 0, width: 1200, height: 630, objectFit: "cover", opacity: 0.22, filter: "blur(40px)" }} />
+        )}
+        {img && !portrait && (
+          <div style={{ position: "absolute", right: 0, top: 0, width: 640, height: 630, display: "flex" }}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text */}
+            <img src={img.src} width={640} height={630} style={{ width: 640, height: 630, objectFit: "cover" }} />
+            <div style={{ position: "absolute", inset: 0, display: "flex", backgroundImage: `linear-gradient(90deg, ${OG.bg} 0%, rgba(12,35,38,0.55) 30%, rgba(12,35,38,0) 60%)` }} />
           </div>
-          <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.02, maxWidth: 1000 }}>{d?.listing.title ?? "Things to do near you"}</div>
-          <div style={{ fontSize: 32, color: "#A9C3C4" }}>{d ? `${d.card.whenLabel} · ${d.listing.venueName ?? "Venue to be shared"} · ${d.card.priceLabel}` : ""}</div>
+        )}
+        {!img && <div style={{ position: "absolute", right: -120, top: -160, width: 560, height: 560, borderRadius: 9999, background: OG.spark, opacity: 0.4, filter: "blur(80px)" }} />}
+
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "space-between", width: column, height: "100%", padding: "60px 72px" }}>
+          <Wordmark size={44} />
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: OG.brandSoft }}>{kicker}</div>
+            <div style={{ display: "block", fontFamily: OG.display, fontSize: titleSize(listing.title), fontWeight: 800, lineHeight: 1.04, letterSpacing: -1, lineClamp: 3 }}>{listing.title}</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6, fontSize: 28, fontWeight: 500, color: OG.muted }}>
+              <div style={{ display: "flex" }}>{when}</div>
+              <div style={{ display: "block", lineClamp: 1 }}>{`${listing.venueName}, ${d.area.name}`}</div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <div style={{ display: "flex", padding: "12px 22px", borderRadius: 16, background: card.urgency === "Sold out" ? "#3a4a4c" : OG.spark, color: card.urgency === "Sold out" ? "#fff" : "#2A1D02", fontSize: 28, fontWeight: 700 }}>{price}</div>
+          </div>
         </div>
+
+        {img && portrait && (
+          <div style={{ position: "absolute", right: 72, top: (630 - cardH) / 2, display: "flex", width: cardW, height: cardH, borderRadius: 28, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text */}
+            <img src={img.src} width={cardW} height={cardH} style={{ width: cardW, height: cardH, objectFit: "cover" }} />
+          </div>
+        )}
       </div>
     ),
-    size,
+    { ...size, fonts },
   );
 }

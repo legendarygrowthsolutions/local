@@ -72,7 +72,18 @@ export const HostProfilePatchSchema = z.object({
   bio: z.string().trim().min(20).max(500).optional(),
   instagram: z.string().trim().max(40).optional(),
   email: z.string().trim().email().or(z.literal("")).optional(),
-  /** Public page handle (/h/<slug>). */
+  website: z.string().trim().max(200).optional(),
+  /** Shown publicly for calls/WhatsApp. "" clears it. */
+  publicPhone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s-]/g, "").replace(/^(\+91|0)/, ""))
+    .pipe(z.string().regex(/^([6-9]\d{9})?$/, "Enter a valid 10-digit Indian mobile number"))
+    .optional(),
+  youtube: z.string().trim().max(200).optional(),
+  facebook: z.string().trim().max(200).optional(),
+  x: z.string().trim().max(200).optional(),
+  /** Public page handle (/b/<slug>). */
   slug: z.string().trim().toLowerCase().regex(HOST_SLUG_RE, `Use ${HOST_SLUG_HINT}`).optional(),
 });
 

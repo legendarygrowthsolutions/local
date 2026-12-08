@@ -26,11 +26,11 @@ describe("standalone hosts have no /h/ page", () => {
     expect(await err(getHostProfile(host.slug))).toMatchObject({ status: 404 });
   });
 
-  it("the sitemap has no /h/ entry for a standalone host", async () => {
+  it("the sitemap has no /b/ entry for a standalone host", async () => {
     const user = await makeUser();
     const host = await startOrganiser(user.id, { brandName: "Hostpage Sitemap Crew" });
     const paths = await allIndexablePaths();
-    expect(paths.some((p) => p.path === `/h/${host.slug}`)).toBe(false);
+    expect(paths.some((p) => p.path === `/b/${host.slug}`)).toBe(false);
   });
 });
 
@@ -43,6 +43,6 @@ describe("marketplace hosts keep their /h/ page", () => {
 
   it("the sitemap still lists a marketplace host's /h/ entry", async () => {
     const paths = await allIndexablePaths();
-    expect(paths.some((p) => p.path === "/h/tidewater-collective")).toBe(true);
+    expect(paths.some((p) => p.path === "/b/tidewater-collective")).toBe(true);
   });
 });

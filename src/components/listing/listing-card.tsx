@@ -6,11 +6,22 @@ import type { ListingCard as Card } from "@/contracts";
 import { Cover } from "@/components/ui/cover";
 import { cn } from "@/lib/utils";
 import { coverTransitionName } from "@/lib/transitions";
+import { Star } from "lucide-react";
 import { SaveButton } from "./save-button";
 
 export function UrgencyTag({ label, className }: { label: string; className?: string }) {
   const soldOut = label === "Sold out";
   return <span className={cn("inline-flex h-6 items-center rounded-lg px-2 text-[11px] font-bold", soldOut ? "bg-ink/80 text-white" : "bg-urgent-tint text-urgent", className)}>{label}</span>;
+}
+
+/** Set by admins (Admin → Listings / Homepage). */
+export function FeaturedTag({ className }: { className?: string }) {
+  return (
+    <span className={cn("inline-flex h-6 items-center gap-1 rounded-lg bg-ink/85 px-2 text-[11px] font-bold tracking-[0.02em] text-white", className)}>
+      <Star className="size-3 fill-current" aria-hidden />
+      Featured
+    </span>
+  );
 }
 
 /** White date chip on posters: "SAT / 18" (wireframes 05, 18). */
@@ -67,15 +78,20 @@ export function ListingCard({ card, layout = "poster", priority }: { card: Card;
             {card.kind === "venue" && card.areaName && !card.title.includes(card.areaName) ? ` · ${card.areaName}` : ""}
           </h3>
           <p className="truncate text-xs text-muted">{card.kind === "venue" ? card.subcategoryLabel : `${card.whenLabel} · ${card.areaName}`}</p>
-          <p className="text-[13px] font-extrabold">
-            {card.priceFrom === null ? <Price card={card} /> : card.kind === "venue" ? (
-              <>
-                {card.priceLabel.replace("/hr onwards", "")}
-                <span className="font-medium text-muted"> /hr onwards</span>
-              </>
-            ) : (
-              card.priceLabel
-            )}
+          <p className="flex items-center gap-2 text-[13px] font-extrabold">
+            {card.featured && <FeaturedTag className="h-5 px-1.5 text-[10px]" />}
+            <span>
+              {card.priceFrom === null ? (
+                <Price card={card} />
+              ) : card.kind === "venue" ? (
+                <>
+                  {card.priceLabel.replace("/hr onwards", "")}
+                  <span className="font-medium text-muted"> /hr onwards</span>
+                </>
+              ) : (
+                card.priceLabel
+              )}
+            </span>
           </p>
         </div>
       </Link>
@@ -92,11 +108,17 @@ export function ListingCard({ card, layout = "poster", priority }: { card: Card;
               icon={card.icon}
               alt=""
               priority={priority}
+              fit="contain"
               sizes="(max-width: 640px) 100vw, 400px"
               className="h-[190px] rounded-[22px] transition-transform duration-300 ease-[var(--ease-out-soft)] group-hover:scale-[1.01] sm:h-auto sm:aspect-[16/10]"
             />,
           )}
-          {card.urgency && <UrgencyTag label={card.urgency} className="absolute left-3 top-3" />}
+          {(card.featured || card.urgency) && (
+            <div className="absolute left-3 top-3 flex gap-1.5">
+              {card.featured && <FeaturedTag />}
+              {card.urgency && <UrgencyTag label={card.urgency} />}
+            </div>
+          )}
           <SaveButton id={card.id} title={card.title} size="md" className="absolute right-2 top-2 border-0 bg-white" />
         </div>
         <div className="flex justify-between gap-3">
@@ -138,7 +160,12 @@ export function ListingCard({ card, layout = "poster", priority }: { card: Card;
         <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5">
           <SaveButton id={card.id} title={card.title} />
         </div>
-        {card.urgency && <UrgencyTag label={card.urgency} className="absolute bottom-2.5 left-2.5" />}
+        {(card.featured || card.urgency) && (
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap gap-1.5">
+            {card.featured && <FeaturedTag />}
+            {card.urgency && <UrgencyTag label={card.urgency} />}
+          </div>
+        )}
       </div>
       <span className="mt-1 truncate text-[11px] font-bold tracking-[0.03em] text-brand md:text-xs">{label}</span>
       <h3 className="line-clamp-2 text-sm font-bold leading-[1.25] group-hover:text-brand-ink md:text-base">{card.title}</h3>

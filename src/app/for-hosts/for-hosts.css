@@ -1,0 +1,340 @@
+/* Host landing page motion. Everything here switches off with prefers-reduced-motion (bottom of file). */
+
+/* ---------- Hero entrance: staggered rise, once on load ---------- */
+.fh-rise {
+  animation: fh-rise 700ms var(--ease-out-soft) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+@keyframes fh-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/* The gold full stop in the headline: lands last with a bounce, then breathes */
+.fh-dot {
+  display: inline-block;
+  animation:
+    fh-drop 700ms cubic-bezier(0.34, 1.56, 0.64, 1) 650ms both,
+    fh-breathe 3.2s ease-in-out 1.6s infinite;
+}
+@keyframes fh-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.4);
+  }
+}
+@keyframes fh-breathe {
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+/* Decorative shapes drift slowly */
+.fh-float {
+  animation: fh-float 7s ease-in-out infinite;
+}
+.fh-float-slow {
+  animation: fh-float 11s ease-in-out infinite reverse;
+}
+@keyframes fh-float {
+  50% {
+    transform: translate(10px, -14px);
+  }
+}
+
+/* ---------- Console preview ---------- */
+.fh-console {
+  animation: fh-console-in 900ms var(--ease-out-soft) 250ms both;
+  transform-style: preserve-3d;
+  transition: transform 400ms var(--ease-out-soft);
+}
+@keyframes fh-console-in {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) translateY(40px) rotateX(12deg) scale(0.96);
+  }
+}
+.fh-bar {
+  transform-origin: bottom;
+  animation: fh-bar 800ms var(--ease-out-soft) both;
+  animation-delay: calc(700ms + var(--i, 0) * 70ms);
+  transition: background-color 200ms;
+}
+@keyframes fh-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+.fh-row {
+  animation: fh-slide 600ms var(--ease-out-soft) both;
+  animation-delay: calc(1100ms + var(--i, 0) * 110ms);
+}
+@keyframes fh-slide {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+.fh-pop {
+  animation: fh-pop 500ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(1300ms + var(--i, 0) * 110ms);
+}
+@keyframes fh-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+/* Payout chip: arrives, then bobs */
+.fh-chip {
+  animation:
+    fh-chip-in 700ms cubic-bezier(0.34, 1.56, 0.64, 1) 1700ms both,
+    fh-bob 4s ease-in-out 2.4s infinite;
+}
+@keyframes fh-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.8) rotate(-4deg);
+  }
+}
+@keyframes fh-bob {
+  50% {
+    transform: translateY(-6px) rotate(-1.5deg);
+  }
+}
+
+/* Live booking ticker: each new message slides up */
+.fh-tick {
+  animation: fh-tick 450ms var(--ease-out-soft) both;
+}
+@keyframes fh-tick {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.fh-live-dot {
+  position: relative;
+}
+.fh-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: inherit;
+  animation: fh-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes fh-ping {
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+/* ---------- Cards: hover lift, icon tile flips to brand ---------- */
+.fh-card {
+  transition:
+    transform 300ms var(--ease-out-soft),
+    box-shadow 300ms var(--ease-out-soft),
+    border-color 200ms;
+}
+.fh-card:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in oklab, var(--color-brand) 35%, transparent);
+  box-shadow: 0 18px 40px -18px rgb(12 35 38 / 0.25);
+}
+.fh-card:active {
+  transform: translateY(-1px) scale(0.99);
+}
+.fh-icon {
+  transition:
+    background-color 250ms,
+    color 250ms,
+    transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.fh-card:hover .fh-icon {
+  background-color: var(--color-brand);
+  color: white;
+  transform: rotate(-8deg) scale(1.08);
+}
+
+/* Arrow in buttons nudges forward */
+.fh-arrow {
+  transition: transform 250ms var(--ease-out-soft);
+}
+:is(a, button):hover > .fh-arrow {
+  transform: translateX(4px);
+}
+
+/* Light sweep across the closing CTA button */
+.fh-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.fh-shine::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgb(127 208 214 / 0.45) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: fh-sweep 3.6s ease-in-out 1s infinite;
+}
+@keyframes fh-sweep {
+  40%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+/* ---------- Steps: line draws across as you scroll, numbers pop ---------- */
+.fh-step-num {
+  transition:
+    background-color 250ms,
+    transform 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.fh-step:hover .fh-step-num {
+  background-color: var(--color-brand);
+  transform: scale(1.12) rotate(-6deg);
+}
+@supports (animation-timeline: view()) {
+  .fh-line {
+    transform-origin: left;
+    animation: fh-draw linear both;
+    animation-timeline: view();
+    animation-range: entry 20% cover 45%;
+  }
+  .fh-in {
+    animation: fh-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 40%;
+  }
+}
+@keyframes fh-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* Transform only, so text never sits at low contrast mid-animation. */
+@keyframes fh-in {
+  from {
+    transform: translateY(28px) scale(0.98);
+  }
+}
+
+/* Pricing ticks pop when hovered */
+.fh-tickmark {
+  transition: transform 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+li:hover > .fh-tickmark {
+  transform: scale(1.2) rotate(-10deg);
+}
+
+/* ---------- FAQ: height animates open (where supported) ---------- */
+.fh-faq {
+  interpolate-size: allow-keywords;
+}
+.fh-faq::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition:
+    block-size 320ms var(--ease-out-soft),
+    content-visibility 320ms allow-discrete;
+}
+.fh-faq[open]::details-content {
+  block-size: auto;
+}
+.fh-faq summary {
+  transition: color 200ms;
+}
+.fh-faq summary:hover {
+  color: var(--color-brand);
+}
+.fh-faq[open] summary svg {
+  color: var(--color-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fh-rise,
+  .fh-dot,
+  .fh-float,
+  .fh-float-slow,
+  .fh-console,
+  .fh-bar,
+  .fh-row,
+  .fh-pop,
+  .fh-chip,
+  .fh-tick,
+  .fh-live-dot::after,
+  .fh-shine::before,
+  .fh-line,
+  .fh-in {
+    animation: none !important;
+  }
+  .fh-card:hover,
+  .fh-card:hover .fh-icon,
+  .fh-step:hover .fh-step-num {
+    transform: none;
+  }
+  .fh-console {
+    transform: none !important;
+  }
+}
+
+/* ---------- Channels highlight: chips slide in, dots flow into the guest list, bar fills ---------- */
+@supports (animation-timeline: view()) {
+  .fh-channel {
+    animation: fh-slide-l linear both;
+    animation-timeline: view();
+    animation-range: entry calc(10% + var(--i, 0) * 8%) entry calc(45% + var(--i, 0) * 8%);
+  }
+  .fh-fill {
+    transform-origin: left;
+    animation: fh-draw linear both;
+    animation-timeline: view();
+    animation-range: entry 30% cover 40%;
+  }
+}
+@keyframes fh-slide-l {
+  from {
+    transform: translateX(-24px);
+  }
+}
+.fh-flow {
+  animation: fh-flow 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.6s);
+  opacity: 0;
+}
+@keyframes fh-flow {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translateX(34px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(40px) scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fh-channel,
+  .fh-fill {
+    animation: none !important;
+  }
+  .fh-flow {
+    animation: none !important;
+    opacity: 1;
+    transform: translateX(16px);
+  }
+}

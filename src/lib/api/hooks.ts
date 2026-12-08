@@ -41,6 +41,11 @@ export interface ListingQuery {
   kind?: string;
   min?: string;
   max?: string;
+  /** Sports: time-of-day band, and "1" flags for covered courts, gear on rent, off-peak prices. */
+  time?: string;
+  covered?: string;
+  gear?: string;
+  offpeak?: string;
   pageSize?: number;
 }
 

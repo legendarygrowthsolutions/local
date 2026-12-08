@@ -4,6 +4,12 @@ import { getAreas, getCategories, getCity, resolveCategory } from "@/services/ca
 import { searchListings, type PriceFilter, type SortKey } from "@/services/discover";
 import { Explorer, type ExplorerFilters } from "@/components/listing/explorer";
 import { breadcrumbs, JsonLd } from "@/lib/seo";
+import { itemList } from "@/lib/seo-itemlist";
+import { currentMonthSlug } from "@/services/time-pages";
+import { BrowseByDate } from "./time-view";
+import { sportBlurb, sportPlaces } from "@/lib/sport-words";
+import { isPlayBand, sportTheme } from "@/lib/sports/themes";
+import { getSportPage } from "@/services/sport-page";
 
 export type CategoryParams = Promise<{ city: string; category: string; sub?: string }>;
 export type CategorySearch = Promise<Record<string, string | string[] | undefined>>;
@@ -18,7 +24,7 @@ export async function loadCategory(params: CategoryParams) {
 }
 
 export function categoryTitle(name: string, sub: string | undefined, city: string, isSports: boolean) {
-  if (isSports) return sub ? `${sub} courts in ${city}` : `Sports courts & turfs in ${city}`;
+  if (isSports) return sub ? `${sportPlaces(sub)} in ${city}` : `Sports courts & turfs in ${city}`;
   return `${sub ?? name} in ${city}`;
 }
 
@@ -33,6 +39,13 @@ export async function CategoryView({ params, searchParams }: { params: CategoryP
     area: one(sp.area),
     sort: one(sp.sort),
   };
+  const isSports = category.slug === "sports";
+  // Sports-only filters; ignored (and dropped from the URL state) everywhere else.
+  if (isSports) {
+    const time = one(sp.time);
+    if (isPlayBand(time)) filters.time = time;
+    for (const k of ["covered", "gear", "offpeak"] as const) if (one(sp[k]) === "1") filters[k] = "1";
+  }
   const [initial, areas, cats] = await Promise.all([
     searchListings({
       city: city.slug,
@@ -43,12 +56,18 @@ export async function CategoryView({ params, searchParams }: { params: CategoryP
       sort: filters.sort as SortKey,
       min: filters.min ? Number(filters.min) : undefined,
       max: filters.max ? Number(filters.max) : undefined,
+      time: filters.time as never,
+      covered: filters.covered === "1",
+      gear: filters.gear === "1",
+      offpeak: filters.offpeak === "1",
       kind: undefined,
     }),
     getAreas(city.id),
     getCategories(),
   ]);
-  const isSports = category.slug === "sports";
+  // Live numbers for the time-of-day shortcuts and, for sports with their own look, the header.
+  const sportPage = isSports ? await getSportPage(city, sub?.slug) : null;
+  const theme = sportTheme(sub?.slug);
   const title = categoryTitle(category.name, sub?.name, city.name, isSports);
   const crumbs = [
     { name: city.name, path: `/${city.slug}` },
@@ -59,6 +78,7 @@ export async function CategoryView({ params, searchParams }: { params: CategoryP
   return (
     <main className="mx-auto flex max-w-[1280px] flex-col gap-4 pb-8 pt-4 md:px-8 md:pt-8">
       <JsonLd data={breadcrumbs(crumbs)} />
+      {initial.items.length > 0 && <JsonLd data={itemList(initial.items, { name: title, path: crumbs[crumbs.length - 1].path })} />}
       <Suspense>
         <Explorer
           key={`${category.slug}/${sub?.slug ?? ""}`}
@@ -72,10 +92,12 @@ export async function CategoryView({ params, searchParams }: { params: CategoryP
           initialFilters={filters}
           showDates={!isSports}
           title={title}
-          blurb={isSports ? "Pick a court, pick a slot, play." : category.blurb}
+          blurb={isSports ? sportBlurb(sub?.name) : category.blurb}
           crumbs={crumbs}
+          sport={sportPage ? { slug: theme?.slug ?? null, intro: theme && sportPage.stats.venues ? theme.intro(sportPage.stats) : null, bands: sportPage.bands, stats: sportPage.stats, gearVenues: sportPage.gearVenues } : undefined}
         />
       </Suspense>
+      <BrowseByDate city={city.slug} monthHref={isSports ? null : `/${city.slug}/${category.slug}/${currentMonthSlug()}`} className="pt-4" />
     </main>
   );
 }

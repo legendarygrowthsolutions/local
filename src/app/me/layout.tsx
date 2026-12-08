@@ -12,7 +12,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
   if (!user) redirect("/login?next=/me");
   if (!user.name) redirect("/onboarding?next=/me");
   const hostOf = (await memberships(user.id))[0];
-  const host = hostOf?.host.status === "approved" ? { href: "/host", label: "Host console" } : hostOf ? { href: "/host/apply", label: "Your host application" } : { href: "/host/apply", label: "Host on local." };
+  const host = hostOf?.host.status === "approved" ? { href: "/host", label: "Host console" } : hostOf ? { href: "/host/apply", label: "Your host application" } : { href: "/for-hosts", label: "Host on local." };
   return (
     <AppChrome cityId={user.cityId}>
       <AccountShell user={{ name: user.name, phone: user.phone, avatar: user.avatar }} host={host}>

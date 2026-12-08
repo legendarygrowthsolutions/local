@@ -1,0 +1,52 @@
+/* Login mosaic tiles (components/auth/mosaic.tsx): small looping SVG scenes */
+.mosaic svg * { transform-box: fill-box; transform-origin: center; }
+.mz-pulse { animation: mz-pulse 2.6s ease-in-out infinite; }
+.mz-ripple { animation: mz-ripple 2.6s ease-out infinite; }
+.mz-drift { animation: mz-drift 9s ease-in-out infinite alternate; }
+.mz-eq { transform-origin: bottom !important; animation: mz-eq 1s ease-in-out infinite alternate; }
+.mz-note { animation: mz-note 3.2s ease-out infinite; }
+.mz-spin { animation: mz-spin 14s linear infinite; }
+.mz-x { animation: mz-x 1.5s linear infinite alternate; }
+.mz-y { animation: mz-y 1.5s infinite alternate; }
+.mz-shadow { animation: mz-shadow 1.5s infinite alternate; }
+.mz-sheen { animation: mz-sheen 1.8s linear infinite; }
+.mz-wheel { animation: mz-dash 0.9s linear infinite; }
+.mz-lane { animation: mz-dash 0.6s linear infinite; }
+.mz-run { animation: mz-run 5s linear infinite; }
+.mz-stride { animation: mz-stride 0.32s ease-in-out infinite alternate; }
+.mz-sway { animation: mz-sway 5s ease-in-out infinite alternate; }
+.mz-paint { stroke-dasharray: 100; animation: mz-paint 4s ease-in-out infinite; }
+.mz-twinkle { animation: mz-twinkle 2.4s ease-in-out infinite; }
+
+@keyframes mz-pulse { 50% { transform: scale(1.08); } }
+@keyframes mz-ripple { from { transform: scale(1); opacity: 0.7; } to { transform: scale(2.1); opacity: 0; } }
+@keyframes mz-drift { to { transform: translate(-10px, 8px) scale(1.04); } }
+@keyframes mz-eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+@keyframes mz-note {
+  0% { transform: translate(0, 6px) rotate(-8deg); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(-8px, -26px) rotate(10deg); opacity: 0; }
+}
+@keyframes mz-spin { to { transform: rotate(360deg); } }
+@keyframes mz-x { to { transform: translateX(80px); } }
+@keyframes mz-y {
+  0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.33, 0.66, 0.66, 1); }
+  50% { transform: translateY(-30px) rotate(180deg); animation-timing-function: cubic-bezier(0.33, 0, 0.66, 0.33); }
+  100% { transform: translateY(0) rotate(360deg); }
+}
+@keyframes mz-shadow { 50% { transform: scale(0.45); opacity: 0.5; } }
+@keyframes mz-sheen { from { transform: translateX(18px); } to { transform: translateX(66px); } }
+@keyframes mz-dash { to { stroke-dashoffset: -16; } }
+@keyframes mz-run { from { transform: translateX(-20px); } to { transform: translateX(340px); } }
+@keyframes mz-stride { to { transform: translateY(-1.5px); } }
+@keyframes mz-sway { from { transform: rotate(14deg); } to { transform: rotate(22deg); } }
+@keyframes mz-paint {
+  0% { stroke-dashoffset: 100; }
+  45%, 70% { stroke-dashoffset: 0; opacity: 1; }
+  90%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes mz-twinkle { 0%, 100% { transform: scale(0.4) rotate(0deg); opacity: 0.3; } 50% { transform: scale(1) rotate(45deg); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mosaic, .mosaic * { animation: none !important; }
+}

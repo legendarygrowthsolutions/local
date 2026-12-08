@@ -53,7 +53,7 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      {!isStandalone(ctx.host) && <PublicLinkCard url={abs(`/h/${ctx.host.slug}`)} brandName={ctx.host.brandName} canEdit={ctx.isOwner} />}
+      {!isStandalone(ctx.host) && <PublicLinkCard url={abs(`/b/${ctx.host.slug}`)} brandName={ctx.host.brandName} canEdit={ctx.isOwner} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label="Bookings (7 days)" value={<CountUp value={d.week.bookings} />} trend={d.week.bookingsTrend} trendSuffix=" vs last week" />

@@ -9,7 +9,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 // Wireframes 21–22 order and labels.
-const NAV: { href: string; label: string; badge?: "hosts" | "listings"; exact?: boolean }[] = [
+const NAV: { href: string; label: string; badge?: "hosts" | "listings" | "reviews"; exact?: boolean }[] = [
   { href: "/admin", label: "Overview", exact: true },
   { href: "/admin/hosts", label: "Host applications", badge: "hosts" },
   { href: "/admin/listings", label: "Listing moderation", badge: "listings" },
@@ -21,15 +21,23 @@ const NAV: { href: string; label: string; badge?: "hosts" | "listings"; exact?: 
   { href: "/admin/payouts", label: "Payouts & fees" },
   { href: "/admin/coupons", label: "Coupons" },
   { href: "/admin/homepage", label: "Homepage & banners" },
+  { href: "/admin/guides", label: "City guides" },
+  { href: "/admin/events", label: "Event sync" },
+  { href: "/admin/places", label: "Places" },
+  { href: "/admin/claims", label: "Business claims" },
+  { href: "/admin/imports", label: "Imports" },
+  { href: "/admin/reviews", label: "Reviews & ratings", badge: "reviews" },
 ];
 
-function AdminNav({ badges, pathname, onNav }: { badges: { hosts: number; listings: number }; pathname: string; onNav?: () => void }) {
+type Badges = { hosts: number; listings: number; reviews?: number };
+
+function AdminNav({ badges, pathname, onNav }: { badges: Badges; pathname: string; onNav?: () => void }) {
   const active = (n: (typeof NAV)[number]) => (n.exact ? pathname === n.href : pathname.startsWith(n.href));
   return (
     <nav aria-label="Superadmin" className="flex flex-col gap-0.5">
       {NAV.map((n) => {
         const on = active(n);
-        const count = n.badge ? badges[n.badge] : 0;
+        const count = n.badge ? badges[n.badge] ?? 0 : 0;
         return (
           <Link
             key={n.href}
@@ -53,7 +61,7 @@ function AdminNav({ badges, pathname, onNav }: { badges: { hosts: number; listin
   );
 }
 
-export function AdminShell({ badges, userName, children }: { badges: { hosts: number; listings: number }; userName: string; children: React.ReactNode }) {
+export function AdminShell({ badges, userName, children }: { badges: Badges; userName: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   return (

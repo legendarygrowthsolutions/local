@@ -39,7 +39,7 @@ export const HostSchema = z.object({
   id: z.string(),
   userId: z.string().nullable(),
   type: z.enum(["organiser", "venue", "instructor", "community"]),
-  /** Public handle: the host's page is /h/<slug>. Unique. */
+  /** Public handle: the host's page is /b/<slug>. Unique. */
   slug: z.string(),
   brandName: z.string(),
   cityId: z.string(),
@@ -52,6 +52,10 @@ export const HostSchema = z.object({
   contactPhone: z.string(),
   email: z.string().nullable(),
   website: z.string().nullable(),
+  /** Opt-in number shown on the public page for calls/WhatsApp. Not the private contactPhone. */
+  publicPhone: z.string().nullable().optional(),
+  /** Social profiles shown on the public page: each a handle or a URL. */
+  links: z.object({ youtube: z.string().optional(), facebook: z.string().optional(), x: z.string().optional() }).nullable().optional(),
   gstin: z.string().nullable(),
   expectedPerMonth: z.string(),
   wantsPaid: z.boolean(),
@@ -71,6 +75,14 @@ export const HostSchema = z.object({
   /** 'marketplace' hosts list publicly after admin approval; 'standalone' hosts run private events only. */
   mode: z.enum(["marketplace", "standalone"]),
   settings: z.unknown().nullable().optional(),
+  /**
+   * `false` = an unclaimed brand created from imported place data: no members, can't list anything,
+   * left out of `repo.hosts.list()`. Always set when read from the database; optional on input
+   * (a host built without it, like every apply-flow host, is claimed).
+   */
+  claimed: z.boolean().optional(),  /** Blended rating from this entity's own rating summaries (see contracts/review). Read-only: set by repo.ratings. */
+  rating: z.number().nullable().optional(),
+  ratingCount: z.number().optional(),
 });
 export type Host = z.infer<typeof HostSchema>;
 export type HostDocument = Host["documents"][number];

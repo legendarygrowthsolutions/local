@@ -1,5 +1,5 @@
 import type {
-  Area, Block, Booking, Category, City, Host, HostMember, JourneyTemplate, Listing, Resource, Session, SlotRule, TicketType, User, Venue,
+  Area, Block, Booking, Category, City, Host, HostMember, JourneyTemplate, Listing, RatingSummary, Resource, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import { addDays, daysBetween, todayIST } from "@/lib/time";
@@ -36,6 +36,8 @@ export interface ImportedData {
   venues: Venue[];
   resources: Resource[];
   slotRules: SlotRule[];
+  /** What the source sites say about imported venues (KheloMore ratings). */
+  ratingSummaries: RatingSummary[];
 }
 
 /** Cities whose generated demo listings, venues and hosts are replaced by imported, real ones. */
@@ -145,6 +147,7 @@ export function keepImportedSessionsUpcoming(im: ImportedData, now = new Date())
 /** Imported listings keep their real, absolute dates (never re-anchored). */
 export function loadImportedData(): ImportedData {
   const im = structuredClone(nagpur) as unknown as ImportedData;
+  im.ratingSummaries ??= [];
   // Imported hosts are numbered after the generated demo hosts so the two sets never collide.
   im.hosts = withSlugs(im.hosts, new Set(loadSeedData().hosts.map((h) => h.slug)));
   return im;

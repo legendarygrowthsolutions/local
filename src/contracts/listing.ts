@@ -65,6 +65,9 @@ export const ListingSchema = z.object({
   visibility: z.enum(["public", "private"]),
   shareToken: z.string().nullable(),
   inviteOnly: z.boolean(),
+  /** Blended rating from this entity's own rating summaries (see contracts/review). Read-only: set by repo.ratings. */
+  rating: z.number().nullable().optional(),
+  ratingCount: z.number().optional(),
 });
 export type Listing = z.infer<typeof ListingSchema>;
 
@@ -130,6 +133,8 @@ export const VenueSchema = z.object({
   thingsToKnow: z.array(z.string()),
   featuredRank: z.number().nullable(),
   status: z.enum(["draft", "review", "live", "rejected"]),
-  reviewNote: z.string().nullable().optional(),
+  reviewNote: z.string().nullable().optional(),  /** Blended rating from this entity's own rating summaries (see contracts/review). Read-only: set by repo.ratings. */
+  rating: z.number().nullable().optional(),
+  ratingCount: z.number().optional(),
 });
 export type Venue = z.infer<typeof VenueSchema>;

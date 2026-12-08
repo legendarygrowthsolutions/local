@@ -375,5 +375,23 @@
   "icon": "Lock",
   "sort": 99,
   "hidden": true
+ },
+ {
+  "id": "cat_sports_go-karting",
+  "slug": "go-karting",
+  "name": "Go-karting",
+  "singular": "Go-karting",
+  "parentId": "cat_sports",
+  "icon": "Flag",
+  "sort": 9
+ },
+ {
+  "id": "cat_sports_paintball",
+  "slug": "paintball",
+  "name": "Paintball",
+  "singular": "Paintball",
+  "parentId": "cat_sports",
+  "icon": "Crosshair",
+  "sort": 10
  }
 ]

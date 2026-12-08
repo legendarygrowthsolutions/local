@@ -133,7 +133,7 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
         {row.status === "live" && (
           <div className="flex flex-wrap items-center gap-3 rounded-xl bg-field/60 p-3">
             <Star className={cn("size-5", row.featured ? "fill-brand text-brand" : "text-muted")} />
-            <p className="flex-1 text-sm">{row.featured ? "Shown in the featured carousel on the city home page." : "Feature it in the city home page carousel (up to 8 events per city)."}</p>
+            <p className="flex-1 text-sm">{row.featured ? "Tagged Featured, shown in the home page carousel and at the top of Explore." : "Tag it Featured: it leads the city home page and Explore (up to 8 events per city)."}</p>
             <Button size="sm" variant={row.featured ? "secondary" : "soft"} loading={feature.isPending} onClick={() => feature.mutate(!row.featured)}>
               {row.featured ? "Unfeature" : "Feature"}
             </Button>

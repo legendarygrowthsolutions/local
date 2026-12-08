@@ -8,6 +8,14 @@ import * as m0005 from "./migrations/0005_operations";
 import * as m0006 from "./migrations/0006_private_events";
 import * as m0007 from "./migrations/0007_host_mode";
 import * as m0008 from "./migrations/0008_private_event_reference";
+import * as m0009 from "./migrations/0009_guides";
+import * as m0010 from "./migrations/0010_places";
+import * as m0011 from "./migrations/0011_google_place_cache";
+import * as m0012 from "./migrations/0012_place_claims";
+import * as m0013 from "./migrations/0013_content_updated_at";
+import * as m0014 from "./migrations/0014_reviews";
+import * as m0015 from "./migrations/0015_import_runs";
+import * as m0016 from "./migrations/0016_host_contact";
 
 /** Static list (no filesystem scan) so it works the same from scripts, tests and the bundled server. */
 export const migrations: Record<string, Migration> = {
@@ -19,6 +27,14 @@ export const migrations: Record<string, Migration> = {
   "0006_private_events": m0006,
   "0007_host_mode": m0007,
   "0008_private_event_reference": m0008,
+  "0009_guides": m0009,
+  "0010_places": m0010,
+  "0011_google_place_cache": m0011,
+  "0012_place_claims": m0012,
+  "0013_content_updated_at": m0013,
+  "0014_reviews": m0014,
+  "0015_import_runs": m0015,
+  "0016_host_contact": m0016,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

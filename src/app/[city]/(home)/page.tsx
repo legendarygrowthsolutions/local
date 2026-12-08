@@ -66,7 +66,7 @@ export default async function CityHome({ params }: { params: Promise<{ city: str
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand-soft">New on local.</p>
           <h2 className="font-display text-3xl font-bold md:text-4xl">We&apos;re just getting started in {city.name}</h2>
           <p className="max-w-lg text-feature-muted">Events, workshops and courts are being added. Run something people love? Be one of the first hosts here.</p>
-          <Link href="/host/apply" className="mt-2 inline-flex h-12 items-center rounded-xl bg-white px-5 font-semibold text-ink">
+          <Link href="/for-hosts" className="mt-2 inline-flex h-12 items-center rounded-xl bg-white px-5 font-semibold text-ink">
             Host on local.
           </Link>
         </section>
