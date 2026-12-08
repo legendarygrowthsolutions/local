@@ -132,8 +132,9 @@ export async function decideHost(hostId: string, decision: "approved" | "changes
   if (decision === "approved") patch.kycStatus = kycFrom(h);
   // A standalone host approved for a public upgrade becomes a marketplace host; its type keeps its business meaning.
   if (isStandalone(h) && decision === "approved") patch.mode = "marketplace";
-  // A standalone host declined for a public upgrade keeps private-event access (status approved, mode standalone).
-  if (isStandalone(h) && decision === "rejected") patch.status = "approved";
+  // A standalone host declined or sent back for a public upgrade keeps private-event access (status approved,
+  // mode standalone). The note stays on the host, and "Go public" shows it so the organiser can fix and resubmit.
+  if (isStandalone(h) && decision !== "approved") patch.status = "approved";
   return repo.hosts.update(hostId, patch);
 }
 
@@ -346,8 +347,9 @@ export async function decideRevision(id: string, decision: "approve" | "reject",
   }
   const host = await repo.hosts.byId(rev.hostId);
   const listing = await repo.listings.byId(id);
-  const isPrivate = listing?.visibility === "private";
-  if (!host || !(isPrivate ? canOperate(host) : canListPublic(host))) throw conflict("The host isn't approved");
+  // An edit that turns a private listing public needs a host that may list publicly.
+  const staysPrivate = listing?.visibility === "private" && (rev.input as { visibility?: string }).visibility !== "public";
+  if (!host || !(staysPrivate ? canOperate(host) : canListPublic(host))) throw conflict("The host isn't approved");
   const members = await repo.members.listByHost(rev.hostId);
   const actor = members.find((m) => m.userId === rev.submittedBy && m.status === "active") ?? members.find((m) => m.role === "owner" && m.status === "active" && m.userId);
   const user = actor?.userId ? await repo.users.byId(actor.userId) : null;

@@ -33,6 +33,11 @@ export default async function HostApply({ searchParams }: { searchParams: Promis
           </h1>
           <p className="mt-3 text-lg text-muted">Ask us to review {organiser.brandName} for a public listing on local. Your private events keep working while we review.</p>
         </div>
+        {organiser.reviewNote && (
+          <div className="rounded-2xl bg-warn-tint p-4 text-sm text-warn">
+            <b>Note from the local. team:</b> {organiser.reviewNote}
+          </div>
+        )}
         <form action={requestUpgradeAction}>
           <Button type="submit" size="lg" block>
             Request public listing

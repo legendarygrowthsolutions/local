@@ -441,8 +441,9 @@ export async function saveListing(ctx: HostContext, input: ListingInput, submit:
   assertCanSave(ctx, input);
   if (id && !inScope(ctx, id)) throw notFound("Listing not found");
   const live = id ? ((await repo.listings.byId(id)) ?? (await repo.venues.byId(id))) : null;
-  const livePrivate = !!live && "visibility" in live && live.visibility === "private";
-  if (id && live && live.hostId === ctx.host.id && live.status === "live" && !livePrivate) {
+  // Private listings skip moderation, but turning one public is a material edit that a superadmin reviews.
+  const staysPrivate = !!live && "visibility" in live && live.visibility === "private" && (input as { visibility?: string }).visibility !== "public";
+  if (id && live && live.hostId === ctx.host.id && live.status === "live" && !staysPrivate) {
     input = { ...input, media: await storeImages(ctx.user.id, input.media) } as ListingInput;
     const current = (await listingInputFor(id, ctx.host.id)).input;
     if (materialFingerprint(current) !== materialFingerprint(input)) {

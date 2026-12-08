@@ -6,10 +6,11 @@ import { addDays, todayIST, toISO } from "@/lib/time";
 import { attendee, bookingRow } from "@/test/fixtures";
 import { makeUser, setupTestDb } from "@/test/db";
 import { ServiceError } from "./errors";
-import { decideHost, decideListing } from "./admin";
+import { decideHost, decideListing, decideRevision } from "./admin";
 import { applyAsHost, checkIn, hostDashboard, resolveHostContext, saveListing } from "./host";
 import { cancelByHost } from "./host-ops";
 import { canOperate, regenerateShareToken, requestPublicUpgrade, startOrganiser } from "./organiser";
+import { isBookableByLink } from "./visibility";
 
 setupTestDb();
 
@@ -124,6 +125,22 @@ describe("public upgrade", () => {
     const rejected = await decideHost(host.id, "rejected", "Not yet");
     expect(rejected).toMatchObject({ type: "organiser", mode: "standalone", status: "approved" });
   });
+
+  it("admin 'changes requested' keeps the organiser running private events, with the note", async () => {
+    const { user, host, ctx: first } = await organiserCtx();
+    const saved = await saveListing(first, privateInput("Supper club") as never, true);
+    await requestPublicUpgrade(host.id);
+    const sentBack = await decideHost(host.id, "changes", "Add a profile photo and bio");
+    expect(sentBack).toMatchObject({ mode: "standalone", status: "approved", reviewNote: "Add a profile photo and bio" });
+    expect(canOperate(sentBack!)).toBe(true);
+    // Share links keep working and the console still saves private events.
+    const listing = (await repo.listings.byId(saved.id))!;
+    expect(isBookableByLink(listing, sentBack!, listing.shareToken)).toBe(true);
+    const ctx = (await resolveHostContext(user, host.id))!;
+    expect((await saveListing(ctx, privateInput("Supper club, round two") as never, true)).status).toBe("live");
+    // Resubmitting clears the note.
+    expect(await requestPublicUpgrade(host.id)).toMatchObject({ status: "pending", reviewNote: null });
+  });
 });
 
 describe("share token", () => {
@@ -203,5 +220,41 @@ describe("pending organiser console operations", () => {
     await repo.listings.update(saved.id, { visibility: "public" });
     await requestPublicUpgrade(host.id);
     expect(await err(decideListing(saved.id, "approve"))).toMatchObject({ status: 409 });
+  });
+});
+
+describe("private to public", () => {
+  async function upgradedOrganiser() {
+    const { user, host, ctx: first } = await organiserCtx();
+    const saved = await saveListing(first, privateInput("Open mic") as never, true);
+    await requestPublicUpgrade(host.id);
+    await decideHost(host.id, "approved");
+    const ctx = (await resolveHostContext(user, host.id))!;
+    return { ctx, saved };
+  }
+  const publicInput = (title: string) => ({ ...privateInput(title), visibility: "public" as const, categoryId: "cat_meetups", templateId: "tpl_rsvp", areaId: "a_nagpur_dharampeth" });
+
+  it("turning a live private listing public waits for review; the private version stays bookable", async () => {
+    const { ctx, saved } = await upgradedOrganiser();
+    const before = (await repo.listings.byId(saved.id))!;
+    const res = await saveListing(ctx, publicInput("Open mic") as never, true, saved.id);
+    expect(res).toMatchObject({ id: saved.id, status: "live", pendingReview: true });
+    const after = (await repo.listings.byId(saved.id))!;
+    expect(after).toMatchObject({ status: "live", visibility: "private", shareToken: before.shareToken });
+    expect(await repo.revisions.pendingFor(saved.id)).not.toBeNull();
+  });
+
+  it("approving the revision makes the listing public", async () => {
+    const { ctx, saved } = await upgradedOrganiser();
+    await saveListing(ctx, publicInput("Open mic") as never, true, saved.id);
+    await decideRevision(saved.id, "approve");
+    expect(await repo.listings.byId(saved.id)).toMatchObject({ status: "live", visibility: "public", shareToken: null, categoryId: "cat_meetups" });
+  });
+
+  it("a private-only edit of the same listing still applies straight away", async () => {
+    const { ctx, saved } = await upgradedOrganiser();
+    const res = await saveListing(ctx, privateInput("Open mic, renamed") as never, true, saved.id);
+    expect(res.pendingReview).toBe(false);
+    expect((await repo.listings.byId(saved.id))!.title).toBe("Open mic, renamed");
   });
 });
