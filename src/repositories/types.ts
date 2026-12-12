@@ -1,8 +1,13 @@
+import type { DiscountRule } from "@/lib/discounts/engine";
 import type { ListingInput, PayoutAccount } from "@/contracts";
 import type {
   Area, Block, Booking, Category, City, EntityRating, Guide, GuideItem, Host, HostMember, JourneyTemplate, Listing, Place, PlaceClaim, RatingSummary, Resource, Review,
   ReviewTargetKind, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
+import type {
+  Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, LedgerEntry, LedgerType, OpsEvent, Redemption, WalletBalance, WalletCard,
+} from "@/contracts";
+import type { PlaySession } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import type { TakenRange } from "@/lib/slots/engine";
 
@@ -138,6 +143,190 @@ export interface BrandSummary {
   claimed: boolean;
 }
 
+/** One staff request, keyed by the device's idempotency key (table `ops_requests`). `result` is whatever JSON the action returned. */
+export interface OpsRequestRecord {
+  listingId: string;
+  key: string;
+  kind: string;
+  result: unknown;
+  operatorId: string;
+  createdAt: string;
+}
+
+/** Filters for an event's wallet ledger. Every field is optional; newest first. */
+export interface LedgerFilter {
+  /** IST date (YYYY-MM-DD). */
+  day?: string;
+  boothId?: string;
+  operatorId?: string;
+  cardId?: string;
+  bookingId?: string;
+  purse?: string;
+  types?: LedgerType[];
+  limit?: number;
+  offset?: number;
+}
+
+/** Filters for an event's redemptions. Every field is optional; newest first. */
+export interface RedemptionFilter {
+  day?: string;
+  boothId?: string;
+  operatorId?: string;
+  cardId?: string;
+  bookingId?: string;
+  entitlementId?: string;
+  kind?: Redemption["kind"];
+  limit?: number;
+  offset?: number;
+}
+
+/** Open games (0021_play_sessions; shapes in contracts/play). Times are UTC ISO strings, money is rupees. */
+export interface PlayRepository {
+  insert(s: PlaySession): Promise<PlaySession>;
+  byId(id: string): Promise<PlaySession | null>;
+  /** Open games in a city for a sport that haven't ended, soonest first. */
+  listUpcoming(cityId: string, sport: string, nowIso: string): Promise<PlaySession[]>;
+  /** Open games at one venue (any sport) that haven't ended, soonest first. */
+  listUpcomingByVenue(venueId: string, nowIso: string): Promise<PlaySession[]>;
+  /** How many open games that haven't ended each sport has in a city. */
+  countUpcomingByCity(cityId: string, nowIso: string): Promise<Map<string, number>>;
+  /** Open games this user is hosting that haven't ended (abuse guard). */
+  countUpcomingByHost(userId: string, nowIso: string): Promise<number>;
+  /** Who joined these games, in joining order. The host has no row. */
+  players(sessionIds: string[]): Promise<{ sessionId: string; userId: string; joinedAt: string }[]>;
+  /** Name, photo and number for these users. The number is for people in the same game only. */
+  people(userIds: string[]): Promise<{ id: string; name: string | null; avatar: string | null; phone: string }[]>;
+  /** Take a spot atomically: "full" when none is left or the game is no longer open, "already" on a repeat. */
+  join(sessionId: string, userId: string, at: string): Promise<"joined" | "already" | "full">;
+  /** Give a spot back; false when the user wasn't in the game. */
+  leave(sessionId: string, userId: string): Promise<boolean>;
+  cancel(id: string): Promise<void>;
+}
+
+/**
+ * Festival data (0017_festival; shapes in contracts/festival). Money is rupees here like everywhere
+ * else. UNITS: a balance or ledger amount is rupees for the `cash` purse and whole credits for item
+ * purses (`itemPurse(...)`); the repository converts, callers never see paise.
+ *
+ * The four counters (`balances.credit` / `debit`, `entitlements.consume` / `release`) are each ONE
+ * conditional SQL statement, so they stay correct under concurrent requests on every database without
+ * row locks. Call them inside `repo.transaction` together with the ledger / redemption rows they belong to.
+ */
+export interface FestivalRepository {
+  entitlements: {
+    byId(id: string): Promise<Entitlement | null>;
+    /** Oldest first. */
+    byBooking(bookingId: string): Promise<Entitlement[]>;
+    byBookings(bookingIds: string[]): Promise<Entitlement[]>;
+    /** Everything this account holds for the event, across its bookings. */
+    byUserListing(userId: string, listingId: string): Promise<Entitlement[]>;
+    byListing(listingId: string, filter?: { sessionId?: string | null; kind?: Entitlement["kind"]; itemKey?: string }): Promise<Entitlement[]>;
+    /** Insert unless a row with this id exists; false when it did. Never throws on a duplicate (safe inside a transaction). */
+    insertIfMissing(e: Entitlement): Promise<boolean>;
+    /** Use `qty` units if that many are left (`used + qty <= qty`); false, changing nothing, otherwise. `qty` must be a positive integer. */
+    consume(id: string, qty: number): Promise<boolean>;
+    /** Give `qty` used units back (undo / refund); false, changing nothing, if fewer than that are in use. */
+    release(id: string, qty: number): Promise<boolean>;
+    /** Cancellation: delete the booking's untouched rows and cap partly-used ones at what was used. */
+    revoke(bookingId: string): Promise<{ removed: number; capped: number }>;
+  };
+  redemptions: {
+    insert(r: Redemption): Promise<Redemption>;
+    listByListing(listingId: string, filter?: RedemptionFilter): Promise<Redemption[]>;
+    listByEntitlements(entitlementIds: string[]): Promise<Redemption[]>;
+    /** Rows written by one staff request. */
+    byRequest(listingId: string, requestId: string): Promise<Redemption[]>;
+  };
+  booths: {
+    /** By `sort`. Inactive booths are included unless `activeOnly`. */
+    listByListing(listingId: string, opts?: { activeOnly?: boolean }): Promise<Booth[]>;
+    byId(id: string): Promise<Booth | null>;
+    insert(b: Booth): Promise<Booth>;
+    update(id: string, patch: Partial<Omit<Booth, "id" | "listingId">>): Promise<Booth | null>;
+    /** Deletes the booth and its menu. Ledger rows keep the id (history survives). */
+    remove(id: string): Promise<void>;
+  };
+  boothItems: {
+    /** Every booth's menu for the event, by booth then `sort`. Inactive items are included unless `activeOnly`. */
+    listByListing(listingId: string, opts?: { activeOnly?: boolean }): Promise<BoothItem[]>;
+    listByBooth(boothId: string, opts?: { activeOnly?: boolean }): Promise<BoothItem[]>;
+    byId(id: string): Promise<BoothItem | null>;
+    byIds(ids: string[]): Promise<BoothItem[]>;
+    insert(i: BoothItem): Promise<BoothItem>;
+    update(id: string, patch: Partial<Omit<BoothItem, "id" | "boothId" | "listingId">>): Promise<BoothItem | null>;
+    remove(id: string): Promise<void>;
+  };
+  staff: {
+    /** Everyone ever added to the event (removed too), oldest first. */
+    byListing(listingId: string): Promise<EventStaff[]>;
+    byId(id: string): Promise<EventStaff | null>;
+    /** Rows for this phone across events (any status). */
+    byPhone(phone: string): Promise<EventStaff[]>;
+    /** Rows bound to this account across events (any status). */
+    byUser(userId: string): Promise<EventStaff[]>;
+    /** The one row for this phone at this event (unique), any status. */
+    byListingPhone(listingId: string, phone: string): Promise<EventStaff | null>;
+    insert(s: EventStaff): Promise<EventStaff>;
+    update(id: string, patch: Partial<Omit<EventStaff, "id" | "listingId">>): Promise<EventStaff | null>;
+  };
+  cards: {
+    /** `uid` is normalised (`normaliseCardUid`) before the lookup. */
+    byUid(listingId: string, uid: string): Promise<WalletCard | null>;
+    byId(id: string): Promise<WalletCard | null>;
+    byIds(ids: string[]): Promise<WalletCard[]>;
+    byBooking(bookingId: string): Promise<WalletCard[]>;
+    byBookings(bookingIds: string[]): Promise<WalletCard[]>;
+    /** Cards linked to this account, for one event when `listingId` is given. */
+    byUser(userId: string, listingId?: string): Promise<WalletCard[]>;
+    /** Oldest first. */
+    listByListing(listingId: string): Promise<WalletCard[]>;
+    /** Throws on a duplicate (listing, uid): catch it outside the transaction. */
+    insert(c: WalletCard): Promise<WalletCard>;
+    update(id: string, patch: Partial<Omit<WalletCard, "id" | "listingId">>): Promise<WalletCard | null>;
+  };
+  balances: {
+    /** 0 when the card has never held that purse. */
+    get(cardId: string, purse: string): Promise<number>;
+    listByCard(cardId: string): Promise<WalletBalance[]>;
+    listByCards(cardIds: string[]): Promise<WalletBalance[]>;
+    /** Every balance on every card of the event. */
+    listByListing(listingId: string): Promise<WalletBalance[]>;
+    /** Add to a purse (creating it at 0 first); returns the new balance. `amount` must be > 0 (a whole number for item purses). */
+    credit(cardId: string, purse: string, amount: number): Promise<number>;
+    /** Take from a purse if it holds at least `amount`; returns the new balance, or null (nothing changed) if it doesn't. A balance can never go below 0. */
+    debit(cardId: string, purse: string, amount: number): Promise<number | null>;
+  };
+  ledger: {
+    /** Returns the stored entry (`createdAt` may be nudged forward so a card's rows keep their order). */
+    insert(e: LedgerEntry): Promise<LedgerEntry>;
+    byId(id: string): Promise<LedgerEntry | null>;
+    /** Rows written by one staff request, oldest first. */
+    byRequest(listingId: string, requestId: string): Promise<LedgerEntry[]>;
+    /** Rows pointing at this entry through `refId` (refunds of a charge), oldest first. */
+    byRef(refId: string): Promise<LedgerEntry[]>;
+    /** The card's latest rows, newest first (default 20). */
+    listByCard(cardId: string, limit?: number): Promise<LedgerEntry[]>;
+    /** Newest first; no limit unless given. */
+    listByListing(listingId: string, filter?: LedgerFilter): Promise<LedgerEntry[]>;
+  };
+  opsRequests: {
+    get(listingId: string, key: string): Promise<OpsRequestRecord | null>;
+    /**
+     * Take the key for this request: true if it was free, false if a request already holds it.
+     * Never throws on a duplicate. Racing duplicates can't both get true: the primary key decides,
+     * and the loser's transaction either sees the winner's row or is retried by `repo.transaction`.
+     */
+    claim(r: { listingId: string; key: string; kind: string; operatorId: string; createdAt: string }): Promise<boolean>;
+    /** Store what the request returned (JSON-serialisable). */
+    saveResult(listingId: string, key: string, result: unknown): Promise<void>;
+  };
+  opsEvents: {
+    insert(e: OpsEvent): Promise<OpsEvent>;
+    /** Newest first. */
+    listByListing(listingId: string, filter?: { kind?: string; cardId?: string; bookingId?: string; operatorId?: string; limit?: number; offset?: number }): Promise<OpsEvent[]>;
+  };
+}
+
 export interface PaymentRecord {
   id: string;
   bookingId: string;
@@ -230,6 +419,18 @@ export interface Repository {
     update(id: string, patch: Partial<Listing>): Promise<Listing | null>;
     replaceSessions(listingId: string, sessions: Session[]): Promise<void>;
     replaceTicketTypes(listingId: string, tickets: TicketType[]): Promise<void>;
+    /** Store the festival setup (null switches it off). Does not bump the ops version. */
+    setFestival(listingId: string, config: FestivalConfig | null): Promise<Listing | null>;
+    /** The staff-catalogue version (0 for a listing that never had one). */
+    opsVersion(listingId: string): Promise<number>;
+    /** `ops_version = ops_version + 1` in one statement; returns the new version. */
+    bumpOpsVersion(listingId: string): Promise<number>;
+    ticketTypeById(id: string): Promise<TicketType | null>;
+    /** Add one ticket type without touching the others. `sort` defaults to after the listing's last one. */
+    insertTicketType(t: TicketType, sort?: number): Promise<TicketType>;
+    /** Patch one ticket type in place (its id, and so its sales history, is kept). `sort` reorders it. */
+    updateTicketType(id: string, patch: Partial<Omit<TicketType, "id" | "listingId">> & { sort?: number }): Promise<TicketType | null>;
+    removeTicketType(id: string): Promise<void>;
   };
   venues: {
     listLive(cityId: string): Promise<Venue[]>;
@@ -326,6 +527,10 @@ export interface Repository {
     /** Total refunded per booking (rupees), for bookings that had any refund. */
     refundTotals(bookingIds: string[]): Promise<Map<string, number>>;
     update(id: string, patch: Partial<Pick<PaymentRecord, "status" | "ref" | "method">>): Promise<void>;
+  };
+  listingOffers: {
+    /** Every platform the event sync found this listing on (prices in rupees; null = free). */
+    byListing(listingId: string): Promise<{ source: string; url: string; priceFrom: number | null; soldOut: boolean; checkedAt: string }[]>;
   };
   views: {
     record(targetId: string, day: string): Promise<void>;
@@ -460,9 +665,40 @@ export interface Repository {
     /** Delete entries fetched before `before` (ISO); returns how many. */
     pruneBefore(before: string): Promise<number>;
   };
+  /** Multi-day events: entitlements, booths, staff, tap cards and their ledger (see FestivalRepository). */
+  festival: FestivalRepository;
+  discounts: DiscountsRepository;
+  /** Open games players post at sports venues (see PlayRepository). */
+  play: PlayRepository;
   media: {
     insert(m: { id: string; ownerId: string; contentType: string; data: Buffer; createdAt: string; private?: boolean }): Promise<void>;
     get(id: string): Promise<{ contentType: string; data: Buffer; private: boolean; ownerId: string } | null>;
     exists(id: string): Promise<boolean>;
+  };
+}
+
+/** A person (by phone) carrying a member tag with an organiser; `hostId` null = given by the platform. */
+export interface MemberTag { hostId: string | null; phone: string; tag: string; name: string | null; createdAt: string }
+
+/** Discount rules and member tags (0022_discounts; rules in lib/discounts/engine). */
+export interface DiscountsRepository {
+  rules: {
+    byId(id: string): Promise<DiscountRule | null>;
+    /** Every rule of one organiser (null = the platform's), oldest first. */
+    listByHost(hostId: string | null): Promise<DiscountRule[]>;
+    /** Active rules that could apply to a sale by this organiser: theirs and the platform's. */
+    forSale(hostId: string): Promise<DiscountRule[]>;
+    insert(rule: DiscountRule, by: string | null): Promise<DiscountRule>;
+    update(rule: DiscountRule, now: string): Promise<DiscountRule>;
+    remove(id: string): Promise<void>;
+  };
+  tags: {
+    listByHost(hostId: string | null): Promise<MemberTag[]>;
+    /** The tag keys one phone carries with this organiser and with the platform. */
+    forPhone(phone: string, hostId: string | null): Promise<{ host: string[]; platform: string[] }>;
+    /** False when the person already had the tag. */
+    add(tag: MemberTag, by: string | null): Promise<boolean>;
+    remove(hostId: string | null, phone: string, tag: string): Promise<void>;
+    countByTag(hostId: string | null): Promise<Map<string, number>>;
   };
 }

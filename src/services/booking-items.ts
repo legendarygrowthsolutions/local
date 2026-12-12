@@ -119,7 +119,8 @@ export async function buildTicketLines(
   const items: BookingItem[] = [];
   for (const line of lines) {
     const t = inv.tickets.find((x) => x.id === line.ticketTypeId);
-    if (!t) throw badRequest("Unknown ticket type");
+    // Entry / add-on / pass rows belong to event tools; with those switched off they aren't for sale here.
+    if (!t || t.kind !== "standard") throw badRequest("Unknown ticket type");
     if (!t.isPass && t.sessionId && t.sessionId !== session?.id) throw badRequest(`${t.name} isn't valid for that date`);
     if (!opts.ignoreOrderLimits && line.qty > t.perOrderMax) throw badRequest(`Max ${t.perOrderMax} × ${t.name} per order`);
     if (t.remaining < line.qty) throw conflict(`Only ${t.remaining} × ${t.name} left`, "sold_out");

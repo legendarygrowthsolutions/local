@@ -1,0 +1,256 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Copy, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import type { FestivalSetup, SalesChannel } from "@/contracts";
+import { formatDate } from "@/lib/time";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/states";
+import { CHANNELS, NumInput, Note, Switch, blankCell, newItemKey, selectCls, type Draft, type DraftCell, type DraftItem } from "./shared";
+
+type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => Draft) => void };
+
+/**
+ * The price grid: one row per item (Entry first, then add-ons), one column per day. On a phone each
+ * item is a card with a row per day. Every cell has its own online price, counter price and stock.
+ */
+export function DaysPrices({ setup, draft, setDraft }: Props) {
+  const [newName, setNewName] = useState("");
+  const days = setup.sessions;
+  const soldOf = (itemKey: string, sessionId: string) => setup.items.find((i) => i.itemKey === itemKey)?.sold[sessionId] ?? 0;
+  const totalSold = (itemKey: string) => Object.values(setup.items.find((i) => i.itemKey === itemKey)?.sold ?? {}).reduce((a, b) => a + b, 0);
+
+  const patchItem = (itemKey: string, patch: Partial<DraftItem>) => setDraft((d) => ({ ...d, items: d.items.map((i) => (i.itemKey === itemKey ? { ...i, ...patch } : i)) }));
+  const patchCell = (itemKey: string, sessionId: string, patch: Partial<DraftCell>) =>
+    setDraft((d) => ({ ...d, items: d.items.map((i) => (i.itemKey === itemKey ? { ...i, cells: { ...i.cells, [sessionId]: { ...(i.cells[sessionId] ?? blankCell()), ...patch } } } : i)) }));
+
+  const toggleDay = (item: DraftItem, sessionId: string, on: boolean) => {
+    const sold = soldOf(item.itemKey, sessionId);
+    if (!on && sold > 0) {
+      // A day with sales can't be taken off; stopping sales means no stock beyond what is sold.
+      patchCell(item.itemKey, sessionId, { qty: sold });
+      toast(`${sold} already sold, so this day stays on the list. Stock is now ${sold}: no more can be bought.`);
+      return;
+    }
+    patchCell(item.itemKey, sessionId, { on });
+  };
+
+  const copyFirst = (item: DraftItem) => {
+    const first = days.map((d) => item.cells[d.id]).find((c) => c?.on);
+    if (!first || first.price === null) return toast.error("Set the first day's price, then copy it across");
+    setDraft((d) => ({
+      ...d,
+      items: d.items.map((i) =>
+        i.itemKey !== item.itemKey
+          ? i
+          : { ...i, cells: Object.fromEntries(days.map((day) => { const c = i.cells[day.id] ?? blankCell(); return [day.id, c.on ? { ...c, price: first.price, counterPrice: first.counterPrice } : { ...first }]; })) },
+      ),
+    }));
+    toast.success(`${item.name || "Item"}: every day now costs the same as ${days[0].label}`);
+  };
+
+  const remove = (item: DraftItem) => setDraft((d) => ({ ...d, items: d.items.filter((i) => i.itemKey !== item.itemKey) }));
+
+  const add = (kind: "entry" | "addon", name: string) => {
+    const clean = name.trim();
+    if (!clean) return toast.error("Give the add-on a name first, like “Movie Night”");
+    setDraft((d) => {
+      const itemKey = kind === "entry" && !d.items.some((i) => i.itemKey === "entry") ? "entry" : newItemKey(clean, d.items.map((i) => i.itemKey));
+      const item: DraftItem = { itemKey, name: clean, description: "", kind, channel: "both", cells: Object.fromEntries(days.map((day) => [day.id, blankCell(true)])) };
+      // Entry rows stay above add-ons.
+      const entries = d.items.filter((i) => i.kind === "entry");
+      const addons = d.items.filter((i) => i.kind === "addon");
+      return { ...d, items: kind === "entry" ? [...entries, item, ...addons] : [...entries, ...addons, item] };
+    });
+    setNewName("");
+  };
+
+  if (days.length === 0)
+    return (
+      <EmptyState
+        title="Add the event's days first"
+        body="Event tools work from the dates on the listing. Add each day of the event in the listing editor, then come back to set prices."
+        action={
+          <Button asChild size="sm">
+            <Link href={`/host/listings/${setup.listing.id}/edit`}>Open the listing editor</Link>
+          </Button>
+        }
+      />
+    );
+
+  const hasEntry = draft.items.some((i) => i.kind === "entry");
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Note>
+        Set a price for each day. <b>Online</b> is what people pay when they book ahead; <b>Counter</b> is what staff charge at the venue (leave it blank to charge the same). Leave <b>Stock</b> blank for no limit.
+      </Note>
+
+      {!hasEntry && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface p-4">
+          <div>
+            <p className="font-semibold">Start with the entry ticket</p>
+            <p className="text-sm text-muted">Entry lets someone in for one day. Add-ons are extras on top of it.</p>
+          </div>
+          <Button size="sm" onClick={() => add("entry", "Entry")}>
+            <Plus className="size-4" /> Add entry ticket
+          </Button>
+        </div>
+      )}
+
+      {/* Desktop: the grid */}
+      {draft.items.length > 0 && (
+        <div className="hidden overflow-x-auto rounded-[20px] border border-line bg-surface md:block">
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-xs text-muted">
+                <th className="sticky left-0 z-10 w-[250px] min-w-[250px] bg-surface px-5 py-3 font-semibold">Item</th>
+                {days.map((d) => (
+                  <th key={d.id} className="min-w-[176px] px-3 py-3 font-semibold">
+                    <span className="block text-sm text-ink">{d.label}</span>
+                    {formatDate(d.day)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {draft.items.map((item) => (
+                <tr key={item.itemKey} className="border-b border-line align-top last:border-0">
+                  <td className="sticky left-0 z-10 bg-surface px-5 py-4">
+                    <ItemHead item={item} sold={totalSold(item.itemKey)} firstDay={days[0].label} multiDay={days.length > 1} onPatch={(p) => patchItem(item.itemKey, p)} onCopy={() => copyFirst(item)} onRemove={() => remove(item)} />
+                  </td>
+                  {days.map((d) => (
+                    <td key={d.id} className="px-3 py-4">
+                      <Cell cell={item.cells[d.id] ?? blankCell()} sold={soldOf(item.itemKey, d.id)} what={`${item.name} ${d.label}`} onPatch={(p) => patchCell(item.itemKey, d.id, p)} onToggle={(on) => toggleDay(item, d.id, on)} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Phone: one card per item, one row per day */}
+      <div className="flex flex-col gap-4 md:hidden">
+        {draft.items.map((item) => (
+          <section key={item.itemKey} className="rounded-[20px] border border-line bg-surface">
+            <div className="border-b border-line p-4">
+              <ItemHead item={item} sold={totalSold(item.itemKey)} firstDay={days[0].label} multiDay={days.length > 1} onPatch={(p) => patchItem(item.itemKey, p)} onCopy={() => copyFirst(item)} onRemove={() => remove(item)} />
+            </div>
+            <ul className="divide-y divide-line">
+              {days.map((d) => (
+                <li key={d.id} className="p-4">
+                  <Cell
+                    cell={item.cells[d.id] ?? blankCell()}
+                    sold={soldOf(item.itemKey, d.id)}
+                    what={`${item.name} ${d.label}`}
+                    title={<><span className="font-semibold">{d.label}</span> <span className="text-sm text-muted">{formatDate(d.day)}</span></>}
+                    onPatch={(p) => patchCell(item.itemKey, d.id, p)}
+                    onToggle={(on) => toggleDay(item, d.id, on)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          add("addon", newName);
+        }}
+        className="flex flex-col gap-2 rounded-[20px] border border-line bg-surface p-4 sm:flex-row sm:items-end"
+      >
+        <label className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="text-sm font-semibold">Add an add-on</span>
+          <span className="text-xs text-muted">An extra people buy on top of entry: a movie night, a DJ set, a ride.</span>
+          <input value={newName} onChange={(e) => setNewName(e.target.value.slice(0, 60))} placeholder="Name, e.g. Movie Night" className="h-11 rounded-xl border border-line-strong px-3.5 outline-none focus:border-brand" aria-label="Add-on name" />
+        </label>
+        <Button type="submit" variant="secondary">
+          <Plus className="size-4" /> Add add-on
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function ItemHead({ item, sold, firstDay, multiDay, onPatch, onCopy, onRemove }: { item: DraftItem; sold: number; firstDay: string; multiDay: boolean; onPatch: (p: Partial<DraftItem>) => void; onCopy: () => void; onRemove: () => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide", item.kind === "entry" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{item.kind === "entry" ? "Entry" : "Add-on"}</span>
+        {sold > 0 && <span className="text-xs text-muted">{sold} sold</span>}
+      </div>
+      <input value={item.name} onChange={(e) => onPatch({ name: e.target.value.slice(0, 60) })} aria-label="Name" placeholder="Name" className="h-10 w-full rounded-lg border border-line-strong px-2.5 font-semibold outline-none focus:border-brand" />
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-muted">Sold where</span>
+        <select value={item.channel} onChange={(e) => onPatch({ channel: e.target.value as SalesChannel })} className={selectCls}>
+          {CHANNELS.map(([v, l]) => (
+            <option key={v} value={v}>{l}</option>
+          ))}
+        </select>
+      </label>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
+        {multiDay && (
+          <button type="button" onClick={onCopy} className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline">
+            <Copy className="size-3.5" /> Copy {firstDay} price to all days
+          </button>
+        )}
+        {sold > 0 ? (
+          <span className="text-xs text-muted">Can&apos;t be removed: it has sales</span>
+        ) : (
+          <button type="button" onClick={onRemove} className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-danger hover:underline">
+            <Trash2 className="size-3.5" /> Remove
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Cell({ cell, sold, what, title, onPatch, onToggle }: { cell: DraftCell; sold: number; what: string; title?: React.ReactNode; onPatch: (p: Partial<DraftCell>) => void; onToggle: (on: boolean) => void }) {
+  const stopped = cell.on && cell.qty !== null && cell.qty <= sold;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0">{title ?? <span className={cn("text-xs font-semibold", cell.on ? "text-free" : "text-subtle")}>{cell.on ? "On sale" : "Not offered"}</span>}</span>
+        <Switch on={cell.on} set={onToggle} label={`${what}: offered this day`} />
+      </div>
+      {cell.on ? (
+        <>
+          <div className="grid grid-cols-3 gap-2 md:grid-cols-1 md:gap-1.5">
+            <Labelled label="Online">
+              <NumInput value={cell.price} onChange={(price) => onPatch({ price })} label={`${what} online price`} prefix="₹" placeholder="Price" className={cell.price === null ? "border-warn" : undefined} />
+            </Labelled>
+            <Labelled label="Counter">
+              <NumInput value={cell.counterPrice} onChange={(counterPrice) => onPatch({ counterPrice })} label={`${what} counter price`} prefix="₹" placeholder="Same" />
+            </Labelled>
+            <Labelled label="Stock">
+              <NumInput value={cell.qty} onChange={(qty) => onPatch({ qty: qty === null ? null : Math.min(9998, qty) })} label={`${what} stock`} placeholder="No limit" />
+            </Labelled>
+          </div>
+          <p className={cn("text-xs", stopped ? "font-semibold text-warn" : "text-muted")}>
+            {sold} sold{cell.qty !== null && ` of ${cell.qty}`}
+            {stopped && " · sales stopped"}
+          </p>
+        </>
+      ) : (
+        title && <p className="text-xs text-subtle">Not offered this day</p>
+      )}
+    </div>
+  );
+}
+
+function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1 md:flex-row md:items-center md:gap-2">
+      <span className="text-[11px] font-semibold text-muted md:w-14 md:shrink-0">{label}</span>
+      {children}
+    </label>
+  );
+}

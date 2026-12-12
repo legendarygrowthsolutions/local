@@ -10,13 +10,23 @@ CREATE TABLE "booking_events" ("id" varchar(255) primary key, "booking_id" varch
 
 CREATE TABLE "booking_items" ("id" varchar(255) primary key, "booking_id" varchar(255) not null, "line" integer not null, "ticket_type_id" varchar(255), "session_id" varchar(255), "resource_id" varchar(255), "starts_at" varchar(255), "ends_at" varchar(255), "label" varchar(255) not null, "qty" integer not null, "unit_price" integer not null, constraint "booking_items_booking_id_fk" foreign key ("booking_id") references "bookings" ("id") on delete cascade);
 
-CREATE TABLE "bookings" ("id" varchar(255) primary key, "code" varchar(255) not null unique, "user_id" varchar(255) not null, "kind" varchar(255) not null, "listing_id" varchar(255), "venue_id" varchar(255), "city_id" varchar(255) not null, "title" varchar(255) not null, "venue_name" varchar(255) not null, "status" varchar(255) not null, "subtotal" integer not null, "discount" integer not null, "convenience_fee" integer not null, "gst_on_fee" integer not null, "total" integer not null, "coupon_code" varchar(255), "attendee" text, "starts_at" varchar(255) not null, "ends_at" varchar(255) not null, "hold_expires_at" varchar(255), "created_at" varchar(255) not null, "payment_ref" varchar(255), "seeded" integer default 0 not null, "checked_in_at" varchar(255), "source" varchar(255) default 'online' not null, "payment_method" varchar(255), "amount_due" integer default 0 not null, "notes" text, "rescheduled_count" integer default 0 not null, "rescheduled_from" varchar(255), "created_by" varchar(255), "group_id" varchar(255));
+CREATE TABLE "bookings" ("id" varchar(255) primary key, "code" varchar(255) not null unique, "user_id" varchar(255) not null, "kind" varchar(255) not null, "listing_id" varchar(255), "venue_id" varchar(255), "city_id" varchar(255) not null, "title" varchar(255) not null, "venue_name" varchar(255) not null, "status" varchar(255) not null, "subtotal" integer not null, "discount" integer not null, "convenience_fee" integer not null, "gst_on_fee" integer not null, "total" integer not null, "coupon_code" varchar(255), "attendee" text, "starts_at" varchar(255) not null, "ends_at" varchar(255) not null, "hold_expires_at" varchar(255), "created_at" varchar(255) not null, "payment_ref" varchar(255), "seeded" integer default 0 not null, "checked_in_at" varchar(255), "source" varchar(255) default 'online' not null, "payment_method" varchar(255), "amount_due" integer default 0 not null, "notes" text, "rescheduled_count" integer default 0 not null, "rescheduled_from" varchar(255), "created_by" varchar(255), "group_id" varchar(255), "discount_rule" text);
+
+CREATE TABLE "booth_items" ("id" varchar(255) primary key, "booth_id" varchar(255) not null, "listing_id" varchar(255) not null, "name" varchar(255) not null, "price" integer not null, "active" integer default 1 not null, "sort" integer default 0 not null);
+
+CREATE TABLE "booths" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "name" varchar(255) not null, "type" varchar(255) not null, "item_key" varchar(255), "allow_custom_amount" integer default 0 not null, "active" integer default 1 not null, "sort" integer default 0 not null, "gst_rate" integer default 0 not null, "gst_inclusive" integer default 1 not null, "vendor" text);
 
 CREATE TABLE "categories" ("id" varchar(255) primary key, "slug" varchar(255) not null, "name" varchar(255) not null, "singular" varchar(255) not null, "parent_id" varchar(255), "icon" varchar(255) not null, "sort" integer default 0 not null, "blurb" text, "hidden" integer default 0 not null);
 
 CREATE TABLE "cities" ("id" varchar(255) primary key, "slug" varchar(255) not null unique, "name" varchar(255) not null, "state" varchar(255) not null, "lat" double precision not null, "lng" double precision not null, "active" integer default 1 not null, "tagline" text not null);
 
 CREATE TABLE "coupons" ("id" varchar(255) primary key, "code" varchar(255) not null unique, "type" varchar(255) not null, "value" double precision not null, "max_discount" double precision not null, "description" varchar(255) not null, "per_user_limit" integer, "first_booking_only" integer default 0 not null, "min_subtotal" integer default 0 not null, "valid_until" varchar(255), "active" integer default 1 not null, "valid_from" varchar(255), "total_limit" integer, "city_id" varchar(255), "created_at" varchar(255), "updated_at" varchar(255));
+
+CREATE TABLE "discount_rules" ("id" varchar(255) primary key, "host_id" varchar(255), "listing_id" varchar(255), "name" varchar(255) not null, "active" integer default 1 not null, "target" varchar(20) not null, "booth_ids" text, "kind" varchar(10) not null, "value" integer not null, "max_discount" integer, "audience" varchar(20) not null, "tag" varchar(60), "created_by" varchar(255), "created_at" varchar(255) not null, "updated_at" varchar(255) not null);
+
+CREATE TABLE "entitlements" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "booking_id" varchar(255) not null, "user_id" varchar(255) not null, "kind" varchar(255) not null, "item_key" varchar(255) not null, "label" varchar(255) not null, "session_id" varchar(255), "qty" integer not null, "used" integer default 0 not null, "source" varchar(255) not null, "created_at" varchar(255) not null);
+
+CREATE TABLE "event_staff" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "phone" varchar(255) not null, "user_id" varchar(255), "name" varchar(255), "booth_ids" text, "permissions" text not null, "status" varchar(255) not null, "created_at" varchar(255) not null);
 
 CREATE TABLE "google_place_cache" ("google_place_id" varchar(255) primary key, "fields" varchar(255) not null, "payload" text not null, "fetched_at" varchar(255) not null);
 
@@ -30,11 +40,13 @@ CREATE TABLE "host_members" ("id" varchar(255) primary key, "host_id" varchar(25
 
 CREATE TABLE "host_payout_accounts" ("host_id" varchar(255) primary key, "method" varchar(255) not null, "holder_name" varchar(255) not null, "account_number" varchar(255), "ifsc" varchar(255), "bank_name" varchar(255), "upi_id" varchar(255), "updated_at" varchar(255) not null, "updated_by" varchar(255), constraint "host_payout_accounts_host_fk" foreign key ("host_id") references "hosts" ("id") on delete cascade);
 
-CREATE TABLE "hosts" ("id" varchar(255) primary key, "user_id" varchar(255), "type" varchar(255) not null, "brand_name" varchar(255) not null, "city_id" varchar(255) not null, "bio" text not null, "instagram" varchar(255), "kyc_status" varchar(255) not null, "status" varchar(255) not null, "since" varchar(255) not null, "contact_name" varchar(255) not null, "contact_phone" varchar(255) not null, "email" varchar(255), "website" varchar(255), "gstin" varchar(255), "expected_per_month" varchar(255) not null, "wants_paid" integer default 0 not null, "review_note" text, "submitted_at" varchar(255) not null, "slug" varchar(255), "settings" text, "mode" varchar(255) default 'marketplace' not null, "claimed" integer default 1 not null, "updated_at" varchar(255), "rating" double precision, "rating_count" integer default 0 not null, "public_phone" varchar(255), "links" text);
+CREATE TABLE "hosts" ("id" varchar(255) primary key, "user_id" varchar(255), "type" varchar(255) not null, "brand_name" varchar(255) not null, "city_id" varchar(255) not null, "bio" text not null, "instagram" varchar(255), "kyc_status" varchar(255) not null, "status" varchar(255) not null, "since" varchar(255) not null, "contact_name" varchar(255) not null, "contact_phone" varchar(255) not null, "email" varchar(255), "website" varchar(255), "gstin" varchar(255), "expected_per_month" varchar(255) not null, "wants_paid" integer default 0 not null, "review_note" text, "submitted_at" varchar(255) not null, "slug" varchar(255), "settings" text, "claimed" integer default 1 not null, "updated_at" varchar(255), "rating" double precision, "rating_count" integer default 0 not null, "public_phone" varchar(255), "links" text, "mode" varchar(255) default 'marketplace' not null);
 
 CREATE TABLE "import_runs" ("id" varchar(255) primary key, "source" varchar(255) not null, "city_id" varchar(255) not null, "status" varchar(255) not null, "started_by" varchar(255), "started_at" varchar(255) not null, "finished_at" varchar(255), "progress" text, "error" text, "snapshot" text, "summary" text, constraint "import_runs_city_id_fk" foreign key ("city_id") references "cities" ("id"));
 
 CREATE TABLE "journey_templates" ("id" varchar(255) primary key, "name" varchar(255) not null, "description" text not null, "allowed_categories" text not null, "booking_mode" varchar(255) not null, "schedule" varchar(255) not null, "pricing" varchar(255) not null, "ticket_scope" varchar(255), "steps" text not null, "rules" text not null, "fees" text not null, "cancellation" text not null, "cta_label" varchar(255) not null, "sort" integer default 0 not null, "active" integer default 1 not null, "reschedule" text);
+
+CREATE TABLE "listing_offers" ("listing_id" varchar(255) not null, "source" varchar(40) not null, "url" varchar(1000) not null, "price_from" integer, "sold_out" integer default 0 not null, "checked_at" varchar(255) not null, constraint "listing_offers_pk" primary key ("listing_id", "source"));
 
 CREATE TABLE "listing_revisions" ("id" varchar(255) primary key, "target_id" varchar(255) not null, "kind" varchar(255) not null, "host_id" varchar(255) not null, "submitted_by" varchar(255) not null, "input" text not null, "status" varchar(255) not null, "note" text, "created_at" varchar(255) not null, "decided_at" varchar(255));
 
@@ -42,11 +54,17 @@ CREATE TABLE "listing_sessions" ("id" varchar(255) primary key, "listing_id" var
 
 CREATE TABLE "listing_views" ("target_id" varchar(255) not null, "day" varchar(255) not null, "count" integer default 0 not null, constraint "listing_views_pk" primary key ("target_id", "day"));
 
-CREATE TABLE "listings" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "city_id" varchar(255) not null, "area_id" varchar(255), "category_id" varchar(255) not null, "subcategory_id" varchar(255), "template_id" varchar(255) not null, "slug" varchar(255) not null, "title" varchar(255) not null, "summary" text not null, "description" text not null, "media" text not null, "venue_name" varchar(255), "address" text, "lat" double precision, "lng" double precision, "age_limit" varchar(255) not null, "languages" text not null, "tags" text not null, "things_to_know" text not null, "external_url" text, "status" varchar(255) not null, "featured_rank" integer, "form_fields" text not null, "created_at" varchar(255) not null, "review_note" text, "visibility" varchar(255) default 'public' not null, "share_token" varchar(255) unique, "invite_only" integer default 0 not null, "updated_at" varchar(255), "rating" double precision, "rating_count" integer default 0 not null, constraint "listings_host_id_fk" foreign key ("host_id") references "hosts" ("id"), constraint "listings_city_slug_uq" unique ("city_id", "slug"));
+CREATE TABLE "listings" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "city_id" varchar(255) not null, "area_id" varchar(255), "category_id" varchar(255) not null, "subcategory_id" varchar(255), "template_id" varchar(255) not null, "slug" varchar(255) not null, "title" varchar(255) not null, "summary" text not null, "description" text not null, "media" text not null, "venue_name" varchar(255), "address" text, "lat" double precision, "lng" double precision, "age_limit" varchar(255) not null, "languages" text not null, "tags" text not null, "things_to_know" text not null, "external_url" text, "status" varchar(255) not null, "featured_rank" integer, "form_fields" text not null, "created_at" varchar(255) not null, "review_note" text, "visibility" varchar(255) default 'public' not null, "share_token" varchar(255) unique, "invite_only" integer default 0 not null, "updated_at" varchar(255), "rating" double precision, "rating_count" integer default 0 not null, "festival" text, "ops_version" integer default 0 not null, constraint "listings_host_id_fk" foreign key ("host_id") references "hosts" ("id"), constraint "listings_city_slug_uq" unique ("city_id", "slug"));
 
 CREATE TABLE "media" ("id" varchar(255) primary key, "owner_id" varchar(255) not null, "content_type" varchar(255) not null, "private" integer default 0 not null, "bytes" integer not null, "data" text not null, "created_at" varchar(255) not null);
 
+CREATE TABLE "member_tags" ("host_id" varchar(100) not null, "phone" varchar(20) not null, "tag" varchar(60) not null, "name" varchar(255), "created_by" varchar(255), "created_at" varchar(255) not null, constraint "member_tags_pk" primary key ("host_id", "phone", "tag"));
+
 CREATE TABLE "notifications" ("id" varchar(255) primary key, "booking_id" varchar(255) not null, "kind" varchar(255) not null, "dedupe_key" varchar(255) not null, "recipient" varchar(255) not null, "audience" varchar(255) not null, "channel" varchar(255) not null, "status" varchar(255) not null, "provider" varchar(255) not null, "provider_ref" varchar(255), "error" text, "body" text, "created_at" varchar(255) not null, constraint "notifications_booking_fk" foreign key ("booking_id") references "bookings" ("id") on delete cascade);
+
+CREATE TABLE "ops_events" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "kind" varchar(255) not null, "booth_id" varchar(255), "operator_id" varchar(255) not null, "card_id" varchar(255), "booking_id" varchar(255), "data" text, "created_at" varchar(255) not null);
+
+CREATE TABLE "ops_requests" ("listing_id" varchar(255) not null, "key" varchar(255) not null, "kind" varchar(255) not null, "result" text, "operator_id" varchar(255) not null, "created_at" varchar(255) not null, constraint "ops_requests_pk" primary key ("listing_id", "key"));
 
 CREATE TABLE "otp_codes" ("phone" varchar(255) primary key, "code_hash" varchar(255) not null, "expires_at" varchar(255) not null, "attempts" integer default 0 not null, "sent_at" varchar(255) not null);
 
@@ -58,9 +76,15 @@ CREATE TABLE "place_claims" ("id" varchar(255) primary key, "host_id" varchar(25
 
 CREATE TABLE "places" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "city_id" varchar(255) not null, "area_id" varchar(255), "slug" varchar(255) not null, "name" varchar(255) not null, "type" varchar(255) not null, "address" text, "postcode" varchar(255), "lat" double precision not null, "lng" double precision not null, "phone" varchar(255), "website" text, "email" varchar(255), "instagram" varchar(255), "opening_hours" text, "price_range" integer, "cuisines" text not null, "tags" text not null, "media" text not null, "description" text, "venue_id" varchar(255), "status" varchar(255) default 'unverified' not null, "source" varchar(255) not null, "fsq_place_id" varchar(255), "fsq_categories" text, "fsq_refreshed_at" varchar(255), "google_place_id" varchar(255), "google_business_status" varchar(255), "google_checked_at" varchar(255), "created_at" varchar(255) not null, "updated_at" varchar(255) not null, "rating" double precision, "rating_count" integer default 0 not null, constraint "places_host_id_fk" foreign key ("host_id") references "hosts" ("id"), constraint "places_city_id_fk" foreign key ("city_id") references "cities" ("id"), constraint "places_city_slug_uq" unique ("city_id", "slug"));
 
+CREATE TABLE "play_session_players" ("session_id" varchar(255) not null, "user_id" varchar(255) not null, "joined_at" varchar(255) not null, constraint "play_session_players_pk" primary key ("session_id", "user_id"));
+
+CREATE TABLE "play_sessions" ("id" varchar(255) primary key, "city_id" varchar(255) not null, "sport" varchar(255) not null, "venue_id" varchar(255) not null, "host_user_id" varchar(255) not null, "starts_at" varchar(255) not null, "ends_at" varchar(255) not null, "spots" integer not null, "joined" integer default 0 not null, "total_cost" integer, "note" text, "status" varchar(255) default 'open' not null, "created_at" varchar(255) not null);
+
 CREATE TABLE "rate_limits" ("key" varchar(255) primary key, "count" integer not null, "reset_at" varchar(255) not null);
 
 CREATE TABLE "rating_summaries" ("target_kind" varchar(255) not null, "target_id" varchar(255) not null, "source" varchar(255) not null, "rating" double precision, "rating_count" integer default 0 not null, "source_url" text, "fetched_at" varchar(255) not null, constraint "rating_summaries_pk" primary key ("target_kind", "target_id", "source"));
+
+CREATE TABLE "redemptions" ("id" varchar(255) primary key, "entitlement_id" varchar(255) not null, "booking_id" varchar(255) not null, "listing_id" varchar(255) not null, "kind" varchar(255) not null, "qty" integer not null, "booth_id" varchar(255), "operator_id" varchar(255) not null, "card_id" varchar(255), "day" varchar(255) not null, "request_id" varchar(255) not null, "created_at" varchar(255) not null);
 
 CREATE TABLE "resources" ("id" varchar(255) primary key, "venue_id" varchar(255) not null, "name" varchar(255) not null, "sport" varchar(255) not null, "indoor" integer default 0 not null, "surface" varchar(255) not null, "slot_length_mins" integer not null, "capacity" integer not null, "sort" integer default 0 not null, constraint "resources_venue_id_fk" foreign key ("venue_id") references "venues" ("id") on delete cascade);
 
@@ -68,7 +92,7 @@ CREATE TABLE "reviews" ("id" varchar(255) primary key, "target_kind" varchar(255
 
 CREATE TABLE "slot_rules" ("id" varchar(255) primary key, "resource_id" varchar(255) not null, "open_mins" integer not null, "close_mins" integer not null, "min_mins" integer not null, "max_mins" integer not null, "buffer_mins" integer not null, "advance_days" integer not null, "price_base" integer not null, "price_peak" integer not null, "peak" text not null, constraint "slot_rules_resource_id_fk" foreign key ("resource_id") references "resources" ("id") on delete cascade);
 
-CREATE TABLE "ticket_types" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "session_id" varchar(255), "name" varchar(255) not null, "description" text not null, "price" integer not null, "qty" integer not null, "sold" integer default 0 not null, "per_order_max" integer not null, "is_pass" integer default 0 not null, "sort" integer default 0 not null, constraint "ticket_types_listing_id_fk" foreign key ("listing_id") references "listings" ("id") on delete cascade);
+CREATE TABLE "ticket_types" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "session_id" varchar(255), "name" varchar(255) not null, "description" text not null, "price" integer not null, "qty" integer not null, "sold" integer default 0 not null, "per_order_max" integer not null, "is_pass" integer default 0 not null, "sort" integer default 0 not null, "kind" varchar(255) default 'standard' not null, "item_key" varchar(255), "counter_price" integer, "channel" varchar(255) default 'both' not null, "includes" text, constraint "ticket_types_listing_id_fk" foreign key ("listing_id") references "listings" ("id") on delete cascade);
 
 CREATE TABLE "user_following" ("user_id" varchar(255) not null, "host_id" varchar(255) not null, "created_at" varchar(255) not null, constraint "user_following_user_id_fk" foreign key ("user_id") references "users" ("id") on delete cascade, constraint "user_following_pk" primary key ("user_id", "host_id"));
 
@@ -77,6 +101,12 @@ CREATE TABLE "user_saved" ("user_id" varchar(255) not null, "item_id" varchar(25
 CREATE TABLE "users" ("id" varchar(255) primary key, "phone" varchar(255) not null unique, "name" varchar(255), "gender" varchar(255), "dob" varchar(255), "city_id" varchar(255), "interests" text not null, "role" varchar(255) default 'user' not null, "avatar" text, "notifications" text, "created_at" varchar(255) not null);
 
 CREATE TABLE "venues" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "city_id" varchar(255) not null, "area_id" varchar(255) not null, "template_id" varchar(255) not null, "slug" varchar(255) not null, "name" varchar(255) not null, "summary" text not null, "description" text not null, "media" text not null, "address" text not null, "lat" double precision not null, "lng" double precision not null, "amenities" text not null, "hours_label" varchar(255) not null, "sports" text not null, "things_to_know" text not null, "featured_rank" integer, "status" varchar(255) not null, "review_note" text, "updated_at" varchar(255), "rating" double precision, "rating_count" integer default 0 not null, constraint "venues_host_id_fk" foreign key ("host_id") references "hosts" ("id"), constraint "venues_city_slug_uq" unique ("city_id", "slug"));
+
+CREATE TABLE "wallet_balances" ("card_id" varchar(255) not null, "purse" varchar(255) not null, "balance" integer default 0 not null, constraint "wallet_balances_pk" primary key ("card_id", "purse"));
+
+CREATE TABLE "wallet_cards" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "uid" varchar(255) not null, "user_id" varchar(255), "booking_id" varchar(255), "holder_name" varchar(255), "holder_phone" varchar(255), "status" varchar(255) not null, "issued_by" varchar(255) not null, "issued_booth_id" varchar(255), "issued_at" varchar(255) not null, "replaced_by_id" varchar(255));
+
+CREATE TABLE "wallet_ledger" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "card_id" varchar(255) not null, "purse" varchar(255) not null, "type" varchar(255) not null, "amount" integer not null, "balance_after" integer not null, "collected" integer default 0 not null, "method" varchar(255), "booth_id" varchar(255), "operator_id" varchar(255) not null, "note" text, "items" text, "ref_id" varchar(255), "booking_id" varchar(255), "day" varchar(255) not null, "request_id" varchar(255) not null, "created_at" varchar(255) not null, "tax" text, "discount" text);
 
 CREATE INDEX "areas_city_idx" on "areas" ("city_id");
 
@@ -108,6 +138,26 @@ CREATE INDEX "bookings_user_idx" on "bookings" ("user_id", "created_at");
 
 CREATE INDEX "bookings_venue_idx" on "bookings" ("venue_id");
 
+CREATE INDEX "booth_items_booth_idx" on "booth_items" ("booth_id", "sort");
+
+CREATE INDEX "booth_items_listing_idx" on "booth_items" ("listing_id");
+
+CREATE INDEX "booths_listing_idx" on "booths" ("listing_id", "sort");
+
+CREATE INDEX "discount_rules_host_idx" on "discount_rules" ("host_id", "listing_id");
+
+CREATE INDEX "entitlements_booking_idx" on "entitlements" ("booking_id");
+
+CREATE INDEX "entitlements_listing_idx" on "entitlements" ("listing_id", "session_id");
+
+CREATE INDEX "entitlements_user_listing_idx" on "entitlements" ("user_id", "listing_id");
+
+CREATE UNIQUE INDEX "event_staff_listing_phone_uq" on "event_staff" ("listing_id", "phone");
+
+CREATE INDEX "event_staff_phone_idx" on "event_staff" ("phone");
+
+CREATE INDEX "event_staff_user_idx" on "event_staff" ("user_id");
+
 CREATE INDEX "google_place_cache_fetched_idx" on "google_place_cache" ("fetched_at");
 
 CREATE INDEX "guide_items_guide_idx" on "guide_items" ("guide_id", "position");
@@ -138,9 +188,17 @@ CREATE INDEX "listings_city_status_idx" on "listings" ("city_id", "status");
 
 CREATE INDEX "listings_host_idx" on "listings" ("host_id");
 
+CREATE INDEX "member_tags_phone_idx" on "member_tags" ("phone");
+
 CREATE INDEX "notifications_booking_idx" on "notifications" ("booking_id", "created_at");
 
 CREATE UNIQUE INDEX "notifications_dedupe_uq" on "notifications" ("booking_id", "dedupe_key", "recipient");
+
+CREATE INDEX "ops_events_booking_idx" on "ops_events" ("booking_id");
+
+CREATE INDEX "ops_events_card_idx" on "ops_events" ("card_id");
+
+CREATE INDEX "ops_events_listing_idx" on "ops_events" ("listing_id", "created_at");
 
 CREATE INDEX "payments_booking_idx" on "payments" ("booking_id");
 
@@ -162,6 +220,22 @@ CREATE INDEX "places_host_idx" on "places" ("host_id");
 
 CREATE INDEX "places_venue_idx" on "places" ("venue_id");
 
+CREATE INDEX "play_session_players_user_idx" on "play_session_players" ("user_id");
+
+CREATE INDEX "play_sessions_group_idx" on "play_sessions" ("city_id", "sport", "status", "ends_at");
+
+CREATE INDEX "play_sessions_host_idx" on "play_sessions" ("host_user_id");
+
+CREATE INDEX "redemptions_booking_idx" on "redemptions" ("booking_id");
+
+CREATE INDEX "redemptions_card_idx" on "redemptions" ("card_id");
+
+CREATE INDEX "redemptions_entitlement_idx" on "redemptions" ("entitlement_id");
+
+CREATE INDEX "redemptions_listing_day_idx" on "redemptions" ("listing_id", "day");
+
+CREATE INDEX "redemptions_request_idx" on "redemptions" ("request_id");
+
 CREATE INDEX "resources_venue_idx" on "resources" ("venue_id");
 
 CREATE UNIQUE INDEX "reviews_source_ref_uq" on "reviews" ("source", "source_ref");
@@ -177,3 +251,25 @@ CREATE INDEX "ticket_types_listing_idx" on "ticket_types" ("listing_id");
 CREATE INDEX "venues_city_status_idx" on "venues" ("city_id", "status");
 
 CREATE INDEX "venues_host_idx" on "venues" ("host_id");
+
+CREATE INDEX "wallet_cards_booking_idx" on "wallet_cards" ("booking_id");
+
+CREATE UNIQUE INDEX "wallet_cards_listing_uid_uq" on "wallet_cards" ("listing_id", "uid");
+
+CREATE INDEX "wallet_cards_user_idx" on "wallet_cards" ("user_id", "listing_id");
+
+CREATE INDEX "wallet_ledger_booking_idx" on "wallet_ledger" ("booking_id");
+
+CREATE INDEX "wallet_ledger_booth_idx" on "wallet_ledger" ("booth_id");
+
+CREATE INDEX "wallet_ledger_card_idx" on "wallet_ledger" ("card_id", "created_at");
+
+CREATE INDEX "wallet_ledger_listing_at_idx" on "wallet_ledger" ("listing_id", "created_at");
+
+CREATE INDEX "wallet_ledger_listing_day_idx" on "wallet_ledger" ("listing_id", "day");
+
+CREATE INDEX "wallet_ledger_operator_idx" on "wallet_ledger" ("operator_id");
+
+CREATE INDEX "wallet_ledger_ref_idx" on "wallet_ledger" ("ref_id");
+
+CREATE INDEX "wallet_ledger_request_idx" on "wallet_ledger" ("request_id");

@@ -3,6 +3,7 @@ import type { Booking, PayoutAccount, PayoutAccountInput, PayoutInput, User } fr
 import { repo } from "@/repositories";
 import type { PayoutRecord } from "@/repositories/types";
 import { newId } from "@/lib/crypto";
+import { hostFundedDiscount } from "@/lib/pricing";
 import { addDays, formatDate, istParts } from "@/lib/time";
 import { badRequest, conflict, notFound } from "./errors";
 import { assertOwner, type HostContext } from "./host";
@@ -59,7 +60,8 @@ async function statements(hostIds: string[] | null, fromYmd: string, now: Date) 
     const from = cycleStart(istParts(new Date(b.createdAt)).ymd);
     const key = `${hostId}:${from}`;
     const s = out.get(key) ?? { hostId, from, to: cycleEnd(from), bookings: 0, gross: 0, refunds: 0, net: 0, bookingIds: [] };
-    const ticket = b.price.subtotal;
+    // The organiser is paid the ticket value, less any discount their own rule gave. Coupons and platform rules are the platform's cost.
+    const ticket = r2(b.price.subtotal - hostFundedDiscount(b.price));
     const paidForTickets = b.price.subtotal - b.price.discount;
     const back = refunded.get(b.id) ?? 0;
     const share = back <= 0 ? 0 : paidForTickets > 0 ? Math.min(1, back / paidForTickets) : 1;
@@ -218,7 +220,7 @@ export async function adminPayouts(now = new Date()) {
       dueOn: payoutDue(thisCycle),
       net: r2(current.reduce((s, x) => s + x.net, 0)),
       fees: r2(cycleBookings.reduce((s, b) => s + b.price.convenienceFee + b.price.gstOnFee, 0)),
-      couponCost: r2(cycleBookings.reduce((s, b) => s + b.price.discount, 0)),
+      couponCost: r2(cycleBookings.reduce((s, b) => s + b.price.discount - hostFundedDiscount(b.price), 0)),
     },
     dueTotal: r2(due.reduce((s, d) => s + d.net, 0)),
     due,
@@ -315,12 +317,12 @@ export async function payoutsCsv(hostId?: string) {
 export async function cycleBookingsCsv(hostId: string, cycleFrom: string, now = new Date()) {
   if (cycleStart(cycleFrom) !== cycleFrom) throw badRequest("A payout cycle starts on a Monday");
   const s = (await statements([hostId], cycleFrom, now)).get(`${hostId}:${cycleFrom}`);
-  const rows: unknown[][] = [["Booking code", "Booked at", "Title", "Status", "Ticket value", "Coupon", "Discount (platform)", "Refunded to guest"]];
+  const rows: unknown[][] = [["Booking code", "Booked at", "Title", "Status", "Ticket value", "Coupon or discount rule", "Discount (platform)", "Refunded to guest", "Discount (your rule)"]];
   if (s) {
     const refunds = await repo.payments.refundTotals(s.bookingIds);
     for (const id of s.bookingIds) {
       const b = (await repo.bookings.byId(id))!;
-      rows.push([b.code, b.createdAt, b.title, b.status, b.price.subtotal.toFixed(2), b.couponCode ?? "", b.price.discount.toFixed(2), (refunds.get(id) ?? 0).toFixed(2)]);
+      rows.push([b.code, b.createdAt, b.title, b.status, b.price.subtotal.toFixed(2), b.couponCode ?? b.price.discountRule?.name ?? "", (b.price.discount - hostFundedDiscount(b.price)).toFixed(2), (refunds.get(id) ?? 0).toFixed(2), hostFundedDiscount(b.price).toFixed(2)]);
     }
   }
   return toCsv(rows);

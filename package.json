@@ -18,6 +18,7 @@
     "db:reset": "tsx scripts/db.ts reset",
     "db:ensure": "tsx scripts/db.ts ensure",
     "db:schema": "tsx scripts/db.ts schema",
+    "festival:demo": "tsx scripts/festival-demo.ts",
     "places:import": "tsx --conditions=react-server scripts/places/import_fsq.ts",
     "places:match-google": "tsx --conditions=react-server scripts/places/match_google.ts",
     "events:sync": "tsx --conditions=react-server scripts/events/sync.ts",

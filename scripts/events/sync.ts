@@ -38,6 +38,7 @@ async function main() {
   if (r.added.length) console.log(`\nNew (${r.added.length}):\n${r.added.map((a) => `  ${a.start.slice(0, 16).replace("T", " ")}  ${a.source.padEnd(11)} ${a.title}  [${a.category}]`).join("\n")}`);
   if (r.updated.length) console.log(`\nUpdated (${r.updated.length}):\n${r.updated.map((u) => `  ${u.title}: ${u.changes.join(", ")}`).join("\n")}`);
   if (r.removed.length) console.log(`\nRemoved (${r.removed.length}):\n${r.removed.map((x) => `  ${x.title} (${x.why})`).join("\n")}`);
+  if (r.multi.length) console.log(`\nOn several platforms (${r.multi.length}):\n${r.multi.map((m) => `  ${m.title}: ${m.platforms.join(", ")}`).join("\n")}`);
   for (const n of r.notes) console.log(`\n${n}`);
   console.log(`\n${r.dry ? "DRY RUN, nothing written. " : ""}${r.added.length} new, ${r.updated.length} updated, ${r.removed.length} removed, ${r.inRange} in range from sources. ${r.ms} ms.`);
 }

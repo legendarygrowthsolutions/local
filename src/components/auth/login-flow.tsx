@@ -70,7 +70,7 @@ export function LoginFlow() {
       { phone, code: c },
       {
         onSuccess: (r) => {
-          router.replace(r.isNew ? `/onboarding?next=${encodeURIComponent(next)}` : next);
+          router.replace(r.isNew && !next.startsWith("/ops") ? `/onboarding?next=${encodeURIComponent(next)}` : next);
           router.refresh();
         },
         onError: () => setCode(""),

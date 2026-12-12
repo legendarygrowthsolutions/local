@@ -15,6 +15,7 @@ import { formatDate, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useCountdown } from "./hold-timer";
 import { PriceBreakdown } from "./price-breakdown";
+import { daysLabel, dayTitle, groupByDay, type DaySession } from "./festival-format";
 
 type Attendee = NonNullable<Draft["attendee"]>;
 
@@ -39,6 +40,7 @@ export function Review({
   policy,
   onState,
   details,
+  festivalDays,
 }: {
   request: HoldRequest;
   card: ListingCard;
@@ -48,6 +50,8 @@ export function Review({
   onState: (b: Booking | null, busy: boolean) => void;
   /** When set, name/phone/email and optional host questions are edited here. */
   details?: { attendee: Attendee; onChange: (a: Attendee) => void; fields: FormField[]; showErrors: boolean };
+  /** Set for a multi-day event (its days): the order is shown grouped by day with a date range. */
+  festivalDays?: DaySession[];
 }) {
   const hold = useHold();
   const router = useRouter();
@@ -97,12 +101,20 @@ export function Review({
     );
   }
 
-  const qtyLine = booking.items.map((it) => `${it.qty > 1 ? `${it.qty} × ` : ""}${it.label}`).join(", ");
+  // Multi-day events: lines by day, and the days covered (every day of the event when there's a pass).
+  const groups = festivalDays ? groupByDay(booking.items.filter((i) => i.ticketTypeId), festivalDays) : null;
+  const dayGroups = groups?.filter((g) => g.ymd) ?? [];
+  const hasPass = !!groups?.some((g) => g.sessionId === null);
+  const festivalWhen = groups ? daysLabel(hasPass ? festivalDays!.map((x) => fromISO(x.startsAt).ymd) : dayGroups.map((g) => g.ymd!)) : null;
+  const qtyLine = groups
+    ? [hasPass ? "Season pass" : null, dayGroups.length ? `${dayGroups.length} ${dayGroups.length === 1 ? "day" : "days"}` : null].filter(Boolean).join(" + ")
+    : booking.items.map((it) => `${it.qty > 1 ? `${it.qty} × ` : ""}${it.label}`).join(", ");
   const errs = details?.showErrors ? reviewDetailsErrors(details.fields, details.attendee) : {};
   const set = (p: Partial<Attendee>) => details?.onChange({ ...details.attendee, ...p });
   const field = "h-[46px] w-full rounded-xl border-[1.5px] bg-surface px-3 text-[15px] outline-none transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
-  const itemsLabel =
-    booking.items.length === 1 && booking.items[0].qty > 1
+  const itemsLabel = groups
+    ? "Tickets and add-ons"
+    : booking.items.length === 1 && booking.items[0].qty > 1
       ? `${booking.kind === "venue" ? "Slot" : "Tickets"} (${booking.items[0].qty} × ${formatINR(booking.items[0].unitPrice)})`
       : booking.kind === "venue"
         ? "Court booking"
@@ -126,7 +138,7 @@ export function Review({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h2 className="text-[15px] font-bold leading-snug">{booking.title}</h2>
           <p className="truncate text-[13px] text-muted">
-            {formatDate(fromISO(booking.startsAt).ymd)} · {booking.venueName}
+            {festivalWhen || formatDate(fromISO(booking.startsAt).ymd)} · {booking.venueName}
           </p>
           <p className="truncate text-[13px] font-semibold">{qtyLine}</p>
         </div>
@@ -134,6 +146,30 @@ export function Review({
           Edit
         </button>
       </section>
+
+      {groups && (
+        <section className="flex flex-col gap-3 rounded-[18px] border border-line bg-surface p-3.5" aria-labelledby="rv-order">
+          <h2 id="rv-order" className="font-display text-[17px] font-extrabold">
+            Your order
+          </h2>
+          {groups.map((g) => (
+            <div key={g.sessionId ?? "all"} className="flex flex-col gap-1 text-sm">
+              <p className="text-[11px] font-bold uppercase tracking-[0.05em] text-muted">{dayTitle(g)}</p>
+              <ul className="flex flex-col gap-1">
+                {g.lines.map((l, i) => (
+                  <li key={i} className="flex justify-between gap-3">
+                    <span className="min-w-0">
+                      {l.name} × {l.qty}
+                    </span>
+                    <span className="flex-none tabular-nums">{formatINR(l.amount, { free: "Free" })}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="text-[13px] text-muted">One QR code covers everything here. Show it at the gate on each day.</p>
+        </section>
+      )}
 
       {details ? (
         <section className="flex flex-col gap-2.5 rounded-[18px] border border-line bg-surface p-3.5">
@@ -200,6 +236,15 @@ export function Review({
       )}
 
       <section className="flex flex-col gap-2">
+        {booking.price.discountRule && (
+          <div className="flex items-center gap-3 rounded-xl border border-free/30 bg-free-tint px-3.5 py-3">
+            <Tag className="size-5 text-free" aria-hidden />
+            <p className="flex-1 text-sm">
+              <b>{booking.price.discountRule.name}</b> applied automatically · you save {formatINR(booking.price.discount)}
+              <span className="block text-xs text-muted">A coupon can replace it only if it takes more off.</span>
+            </p>
+          </div>
+        )}
         {booking.couponCode ? (
           <div className="flex items-center gap-3 rounded-xl border border-free/30 bg-free-tint px-3.5 py-3">
             <Tag className="size-5 text-free" aria-hidden />

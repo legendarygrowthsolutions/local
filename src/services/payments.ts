@@ -9,7 +9,9 @@ import { fromPaise, toPaise } from "@/db/mappers";
 import { badRequest, conflict, notFound, ServiceError } from "./errors";
 import { rateLimit } from "./rate-limit";
 import { assertCouponUsable } from "./coupons";
+import { assertDiscountStillValid } from "./discounts";
 import { queueNotification } from "./notifications";
+import { ensureEntitlements } from "./festival";
 
 const HOLDING: Booking["status"][] = ["held", "pending_payment"];
 
@@ -22,6 +24,7 @@ async function ownHold(userId: string, id: string, now: Date) {
     const coupon = await repo.coupons.byCode(b.couponCode);
     if (coupon) await assertCouponUsable(userId, coupon, b.price.subtotal, { bookingId: b.id, now, cityId: b.cityId });
   }
+  await assertDiscountStillValid(userId, b);
   return b;
 }
 
@@ -91,7 +94,12 @@ export async function settle(rec: PaymentRecord, paymentId: string, now = new Da
     }
     return { outcome: "refunded" as const, booking: b, refund: true };
   });
-  if (result.outcome === "success" && "fresh" in result) queueNotification(rec.bookingId, "confirmed", { actor: "guest" });
+  if (result.outcome === "success" && "fresh" in result) {
+    // A multi-day event booking gets its entitlements now (a no-op for every other booking). They are
+    // also created lazily by readers, so a failure here must not undo a payment that went through.
+    await ensureEntitlements(rec.bookingId).catch((e) => console.error("ensureEntitlements failed", rec.bookingId, e));
+    queueNotification(rec.bookingId, "confirmed", { actor: "guest" });
+  }
   if (result.refund) {
     // Paid after the hold expired (or was cancelled): the seats may be gone, so return the money in full.
     const rf = await razorpay.refund(p.id, p.amount, { bookingId: rec.bookingId, reason: "hold_expired" });
@@ -133,11 +141,16 @@ export async function refundBooking(b: Booking, amount: number, reason: string, 
 /**
  * Cancel a settled booking and refund `amount`. The booking is claimed first (so two cancels can't
  * both refund), the gateway is called outside any transaction, and a failed refund restores it.
+ *
+ * `refuse` is asked once more inside the claim (same transaction as the status change) and stops the
+ * cancel with its message: multi-day events use it so a booking admitted a moment ago isn't refunded.
  */
-export async function cancelWithRefund(id: string, expect: Booking["status"][], amount: number, reason: string, now = new Date()) {
+export async function cancelWithRefund(id: string, expect: Booking["status"][], amount: number, reason: string, now = new Date(), refuse?: (b: Booking) => Promise<string | null>) {
   const claimed = await repo.transaction(async () => {
     const b = await repo.bookings.byId(id);
     if (!b || !expect.includes(b.status)) return null;
+    const why = refuse ? await refuse(b) : null;
+    if (why) throw conflict(why, "cancel_not_allowed");
     await repo.bookings.update(id, { status: "cancelled" });
     return b;
   });

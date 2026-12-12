@@ -1,4 +1,4 @@
-import type { Booking, Listing, Session, TicketType } from "@/contracts";
+import { STANDARD_TICKET, type Booking, type Listing, type Session, type TicketType } from "@/contracts";
 import { newId } from "@/lib/crypto";
 import { addDays, toISO, todayIST } from "@/lib/time";
 import { repo } from "@/repositories";
@@ -74,6 +74,7 @@ export async function makeListing(opts: {
     sold: 0,
     perOrderMax: 6,
     isPass: false,
+    ...STANDARD_TICKET,
     ...t,
   }));
   await repo.listings.replaceTicketTypes(l.id, tickets);

@@ -1,0 +1,198 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { BarChart3, ClipboardList, CreditCard, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
+import { OPS_PERMISSION_LABELS, type BoothType } from "@/contracts/festival";
+import { Button } from "@/components/ui/button";
+import { describeOpsError, isOpsError } from "@/lib/ops/api";
+import { OpsProvider, useOps, type OpsLoad } from "@/lib/ops/context";
+import { TAB_LABEL, TAB_PERMISSION, tabsFor, type OpsTab } from "@/lib/ops/tabs";
+import { CardReaderProvider } from "@/lib/ops/use-card-reader";
+import { cn } from "@/lib/utils";
+import { OpsNavProvider, type OpsNav, type OpsView } from "./nav";
+import { ChargeScreen } from "./screens/charge";
+import { IssueScreen } from "./screens/issue";
+import { LookupScreen } from "./screens/lookup";
+import { MenuScreen } from "./screens/menu";
+import { ScanScreen } from "./screens/scan";
+import { SellScreen } from "./screens/sell";
+import { ShiftScreen } from "./screens/shift";
+import { TopupScreen } from "./screens/topup";
+import { UseCreditScreen } from "./screens/use-credit";
+import { clock } from "./ui";
+
+const TAB_ICON: Record<OpsTab, LucideIcon> = { scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, lookup: Search, shift: ClipboardList };
+const BOOTH_WORD: Record<BoothType, string> = { gate: "Gate", desk: "Help desk", topup: "Top-up", fnb: "Food & drinks", activity: "Activity" };
+
+export function OpsPortal({ listingId }: { listingId: string }) {
+  return (
+    <OpsProvider listingId={listingId} fallback={(load) => <LoadScreen load={load} />}>
+      <Shell />
+    </OpsProvider>
+  );
+}
+
+function LoadScreen({ load }: { load: OpsLoad }) {
+  if (load.status === "loading")
+    return (
+      <div className="grid min-h-dvh place-items-center text-muted" role="status">
+        <span className="flex items-center gap-3 text-lg font-semibold"><LoaderCircle className="size-6 animate-spin" /> Opening the event…</span>
+      </div>
+    );
+  const forbidden = isOpsError(load.error) && load.error.status === 403;
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center" role="alert">
+      <p className="font-display text-2xl font-bold">{forbidden ? "You're not on this event's team" : "Couldn't open the event"}</p>
+      <p className="text-base text-muted">{forbidden ? "Ask the event manager to add your mobile number as staff, then sign in with that number." : describeOpsError(load.error)}</p>
+      {!forbidden && <Button size="lg" onClick={load.retry}>Try again</Button>}
+      <Button size="lg" variant="secondary" asChild><Link href="/ops?pick=1">My events</Link></Button>
+    </div>
+  );
+}
+
+function Shell() {
+  const { state, booth, setBooth, can, online, canPay, updatedAt, listingId, locked } = useOps();
+  const tabs = useMemo(() => tabsFor(booth?.type ?? null, state.me.permissions, state.wallet.enabled), [booth?.type, state.me.permissions, state.wallet.enabled]);
+  // `n` remounts the screen on every navigation, so it always starts clean with what it was opened with.
+  const [at, setAt] = useState<{ view: OpsView | null; n: number; boothId: string | null }>({ view: null, n: 0, boothId: null });
+  // A view chosen at another booth doesn't carry over when the booth is switched.
+  const boothId = booth?.id ?? null;
+  const view = useMemo<OpsView>(() => (at.view && at.boothId === boothId ? at.view : { tab: tabs[0] }), [at, boothId, tabs]);
+
+  const WAIT = "Wait: the last action isn't finished. Press Retry if it asks.";
+  const go = useCallback(
+    (v: OpsView) => {
+      // Leaving a screen whose action is pending or unsure would drop its frozen request (and its key).
+      if (locked) return void toast.warning(WAIT);
+      setAt((a) => ({ view: v, n: a.n + 1, boothId }));
+    },
+    [boothId, locked],
+  );
+  useEffect(() => {
+    if (!locked) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [locked]);
+  const holdLink = (e: React.MouseEvent) => {
+    if (!locked) return;
+    e.preventDefault();
+    toast.warning(WAIT);
+  };
+  const nav = useMemo<OpsNav>(() => ({ view, tabs, go, home: () => go({ tab: tabs[0] }) }), [view, tabs, go]);
+
+  const need = (tab: Exclude<OpsTab, "shift">) => `You can't do that here: it needs the "${OPS_PERMISSION_LABELS[TAB_PERMISSION[tab]]}" permission.`;
+  const today = state.sessions.find((s) => s.id === state.todaySessionId);
+  const onlyShift = tabs.length === 1;
+
+  return (
+    <CardReaderProvider
+      fallback={{
+        card: (uid) => (locked ? toast.warning(WAIT) : can("lookup") ? go({ tab: "lookup", uid }) : toast.error(need("lookup"))),
+        ticket: (code) => (locked ? toast.warning(WAIT) : can("scan") ? go({ tab: "scan", code }) : toast.error(need("scan"))),
+      }}
+      onUnreadable={() => toast.error("Couldn't read that. Try again.")}
+    >
+      <OpsNavProvider value={nav}>
+        <div className="flex min-h-dvh flex-col bg-[#fafaf7]">
+          <header className="sticky top-0 z-40 border-b border-line bg-surface">
+            <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 pt-2 sm:px-5">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-lg font-bold leading-tight">{state.listing.title}</p>
+                  <p className="truncate text-sm text-muted">
+                    <b className={today ? "text-brand-ink" : "text-warn"}>{today ? today.label : "Not an event day"}</b> · {state.me.name ?? "Staff"}{state.me.isManager ? " (manager)" : ""}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-col items-end text-xs">
+                  <span className={cn("flex items-center gap-1 rounded-full px-2 py-1 font-bold", canPay ? "bg-free-tint text-free" : "bg-danger text-white")} role="status">
+                    {canPay ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />} {canPay ? "Online" : online ? "No server" : "Offline"}
+                  </span>
+                  <span className="mt-0.5 text-muted">Prices updated {clock(updatedAt)}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {state.booths.length > 1 ? (
+                  <label className="min-w-0 flex-1">
+                    <span className="sr-only">Booth</span>
+                    <select
+                      value={booth?.id ?? ""}
+                      disabled={locked}
+                      onChange={(e) => {
+                        setBooth(e.target.value);
+                        // Don't keep focus: a card read while a select is focused would type-ahead to another booth.
+                        e.target.blur();
+                      }}
+                      className="h-12 w-full rounded-xl border border-line-strong bg-field px-3 text-base font-bold outline-none focus:border-brand">
+                      {state.booths.map((b) => <option key={b.id} value={b.id}>{b.name} ({BOOTH_WORD[b.type]})</option>)}
+                    </select>
+                  </label>
+                ) : (
+                  <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-xl bg-field px-3 text-base font-bold">{booth ? `${booth.name} (${BOOTH_WORD[booth.type]})` : "No booth"}</p>
+                )}
+                {can("stats") && (
+                  <Link href={`/ops/${listingId}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-bold"><BarChart3 className="size-4" /> Stats</Link>
+                )}
+                <Link href="/ops?pick=1" onClick={holdLink} aria-disabled={locked || undefined} className="hidden h-12 shrink-0 items-center rounded-xl px-2 text-sm font-semibold text-muted sm:flex">Events</Link>
+              </div>
+              {/* This row scrolls sideways, which clips anything drawn outside a tab, so the focus ring is drawn inside it. */}
+              <nav aria-label="Screens" className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+                {tabs.map((t) => {
+                  const Icon = TAB_ICON[t];
+                  const on = view.tab === t;
+                  return (
+                    <button key={t} type="button" aria-current={on ? "page" : undefined} aria-disabled={locked || undefined} onClick={() => go({ tab: t })} className={cn("flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-base font-bold", locked && !on && "opacity-40", on ? "bg-brand text-white focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand),inset_0_0_0_4px_var(--color-surface)]" : "bg-field text-ink-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)]")}>
+                      <Icon className="size-5" /> {TAB_LABEL[t]}
+                    </button>
+                  );
+                })}
+                {!tabs.includes(view.tab) && (
+                  <span aria-current="page" className="flex h-12 shrink-0 items-center gap-2 rounded-xl bg-brand px-4 text-base font-bold text-white">{TAB_LABEL[view.tab]}</span>
+                )}
+              </nav>
+            </div>
+            {!canPay && (
+              <p role="alert" className="flex items-center justify-center gap-2 bg-danger px-4 py-2 text-center text-sm font-bold text-white">
+                <WifiOff className="size-4 shrink-0" /> {online ? "Can't reach the server." : "This device is offline."} Taking money is paused. Prices last checked {clock(updatedAt)}.
+              </p>
+            )}
+          </header>
+
+          <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-5">
+            {onlyShift && view.tab === "shift" && (
+              <p className="mb-4 rounded-2xl bg-warn-tint px-4 py-3 text-base font-semibold text-warn">
+                {booth ? `Nothing you're allowed to do at ${booth.name} (${BOOTH_WORD[booth.type]}).` : "No booth is set up for you yet."} Your permissions: {state.me.permissions.length ? state.me.permissions.map((p) => OPS_PERMISSION_LABELS[p]).join(", ") : "none"}. Ask the event manager if that looks wrong.
+              </p>
+            )}
+            <Screen key={at.n} view={view} />
+          </main>
+        </div>
+      </OpsNavProvider>
+    </CardReaderProvider>
+  );
+}
+
+function Screen({ view }: { view: OpsView }) {
+  switch (view.tab) {
+    case "scan":
+      return <ScanScreen code={view.code} />;
+    case "issue":
+      return <IssueScreen guest={view.guest} uid={view.uid} />;
+    case "sell":
+      return <SellScreen guest={view.guest} />;
+    case "topup":
+      return <TopupScreen uid={view.uid} />;
+    case "charge":
+      return <ChargeScreen />;
+    case "use":
+      return <UseCreditScreen />;
+    case "menu":
+      return <MenuScreen />;
+    case "lookup":
+      return <LookupScreen uid={view.uid} />;
+    case "shift":
+      return <ShiftScreen />;
+  }
+}

@@ -6,7 +6,7 @@ export function PriceBreakdown({ price, coupon, itemsLabel = "Subtotal" }: { pri
   return (
     <dl className="flex flex-col gap-2 text-sm text-ink-2">
       <Row label={itemsLabel} value={formatINR(price.subtotal)} />
-      {price.discount > 0 && <Row label={`Coupon ${coupon ?? ""}`} value={`− ${formatINR(price.discount)}`} className="text-free" />}
+      {price.discount > 0 && <Row label={price.discountRule ? price.discountRule.name : `Coupon ${coupon ?? ""}`} value={`− ${formatINR(price.discount)}`} className="text-free" />}
       {price.convenienceFee > 0 && <Row label="Convenience fee" value={formatINR(price.convenienceFee)} />}
       {price.gstOnFee > 0 && <Row label="GST on fee (18%)" value={formatINR(price.gstOnFee)} />}
       <div className="h-px bg-line" />

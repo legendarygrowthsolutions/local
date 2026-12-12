@@ -15,6 +15,8 @@ import { abs, breadcrumbs, JsonLd, venueJsonLd } from "@/lib/seo";
 import { formatINR } from "@/lib/pricing";
 import { sportPlaces } from "@/lib/sport-words";
 import { perPlayer } from "@/lib/sports/themes";
+import { VenuePlayBox } from "@/components/play/venue-play-box";
+import { getVenueOpenGames } from "@/services/play";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -39,6 +41,7 @@ export default async function VenuePage({ params }: { params: Params }) {
   const d = await load(params);
   await trackView(d.venue.id);
   const { venue, card } = d;
+  const openGames = await getVenueOpenGames(d.city, venue);
   const open = card.whenLabel.startsWith("Open now");
   // Single-sport venues show the per-player split by the price; multi-sport ones show it per sport below.
   const only = d.sportSummaries.length === 1 ? d.sportSummaries[0] : null;
@@ -60,6 +63,8 @@ export default async function VenuePage({ params }: { params: Params }) {
             </header>
 
             <VenueSports detail={d} />
+
+            <VenuePlayBox city={d.city.slug} venueId={venue.id} venueName={venue.name} sports={d.sportSummaries} games={openGames} />
 
             <ul className="flex flex-wrap gap-2" aria-label="Amenities">
               {venue.amenities.map((a) => (

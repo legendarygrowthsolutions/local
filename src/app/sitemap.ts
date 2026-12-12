@@ -16,7 +16,7 @@ let building: Promise<MetadataRoute.Sitemap> | null = null;
 
 async function build(): Promise<MetadataRoute.Sitemap> {
   const groups = await Promise.all([allIndexablePaths(), timePageIndexablePaths(), guideIndexablePaths(), placesIndexablePaths()]);
-  const all: SitemapPath[] = [...groups.flat(), { path: "/for-hosts", priority: 0.8 }];
+  const all: SitemapPath[] = [...groups.flat(), { path: "/for-hosts", priority: 0.8 }, { path: "/for-hosts/features", priority: 0.7 }];
   // Google ignores priority/changefreq; lastmod is what it uses, so it's only set where we know it.
   const seen = new Set<string>();
   const out: MetadataRoute.Sitemap = [];

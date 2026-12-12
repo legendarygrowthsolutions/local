@@ -49,8 +49,12 @@ export function listingCard(l: Listing, inv: ListingInventory, ctx: CardContext,
     whenLabel = `${formatDate(a)} – ${formatDate(b).split(", ")[1]}`;
   }
 
-  const sellable = inv.tickets.filter((t) => t.remaining > 0);
-  const priced = (sellable.length ? sellable : inv.tickets).map((t) => t.price);
+  // A multi-day event starts from its cheapest day ENTRY sold online: an add-on can cost less than
+  // getting in, and can't be bought without it. Every other listing is priced as before.
+  const entry = l.festival?.enabled ? inv.tickets.filter((t) => t.kind === "entry" && t.channel !== "counter") : [];
+  const pool = entry.length ? entry : inv.tickets;
+  const sellable = pool.filter((t) => t.remaining > 0);
+  const priced = (sellable.length ? sellable : pool).map((t) => t.price);
   const minPrice = priced.length ? Math.min(...priced) : 0;
   const maxPrice = priced.length ? Math.max(...priced) : 0;
   const free = tpl.pricing === "free" || maxPrice === 0;

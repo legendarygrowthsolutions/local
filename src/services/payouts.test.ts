@@ -63,6 +63,20 @@ describe("payout statements", () => {
     expect(p.next).toMatchObject({ amount: 1200 });
   });
 
+  it("a discount from the organiser's own rule comes out of their payout; a platform rule doesn't", async () => {
+    const { listing, ctx } = await freshHost();
+    const wk = lastWeek();
+    const applied = { ruleId: "dr_x", name: "Members", kind: "pct" as const, value: 20, audience: "tag" as const, tag: "prime member", amount: 200 };
+    const own = (fundedBy: "host" | "platform") => ({ subtotal: 1000, discount: 200, discountRule: { ...applied, fundedBy }, convenienceFee: 20, gstOnFee: 3.6, total: 823.6 });
+    await sale(listing.id, wk, 1000, 200, { price: own("host") }); // organiser's rule: they earn 800
+    await sale(listing.id, wk, 1000, 200, { price: own("platform") }); // platform's rule: they earn 1000
+    // Half of what the buyer paid for tickets comes back: half of the organiser's 800 goes with it.
+    const half = await sale(listing.id, addDays(wk, 1), 1000, 200, { price: own("host"), status: "refunded" });
+    await repo.payments.insert({ id: `rf_${half.id}`, bookingId: half.id, provider: "test", method: "refund", status: "refund", amount: 400, ref: "rf2", createdAt: new Date().toISOString() });
+    const c = (await hostPayouts(ctx)).cycles.find((x) => x.from === wk)!;
+    expect(c).toMatchObject({ bookings: 3, gross: 2600, refunds: 400, net: 2200 });
+  });
+
   it("is owner only", async () => {
     const { host } = await freshHost();
     const manager = await makeUser();

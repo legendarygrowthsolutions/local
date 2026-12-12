@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import type { BookingView } from "@/services/bookings";
+import type { BookingView, FestivalBookingDay, FestivalUse } from "@/services/bookings";
 import { useBooking, useCancelBooking } from "@/lib/api/hooks";
 import { BackBar } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,10 @@ import { TicketActions, TicketCard } from "@/features/booking/ticket";
 import { PriceBreakdown } from "@/features/booking/price-breakdown";
 import { PAY_AT_VENUE_TERMS } from "@/features/booking/pay-at-venue";
 import { RescheduleSheet } from "./reschedule-sheet";
+import { dayTitle, linesText } from "@/features/booking/festival-format";
 import { formatINR } from "@/lib/pricing";
-import { formatWhen } from "@/lib/time";
+import { formatWhen, todayIST } from "@/lib/time";
+import { cn } from "@/lib/utils";
 
 export function BookingDetail({ initial }: { initial: BookingView }) {
   const { data = initial } = useBooking(initial.id, initial);
@@ -40,6 +42,7 @@ export function BookingDetail({ initial }: { initial: BookingView }) {
           )}
         </div>
         <div className="flex flex-col gap-5 lg:sticky lg:top-24">
+          {b.festival && <FestivalDays days={b.festival.days} live={b.status === "confirmed" || b.status === "checked_in"} />}
           <section className="rounded-[24px] border border-line bg-surface p-5">
             <h2 className="mb-4 font-display text-lg font-bold">Payment</h2>
             <PriceBreakdown price={b.price} coupon={b.couponCode} />
@@ -118,5 +121,70 @@ export function BookingDetail({ initial }: { initial: BookingView }) {
       </Sheet>
       <RescheduleSheet booking={b} open={moving} onOpenChange={setMoving} />
     </>
+  );
+}
+
+/** What became of one thing the booking includes, in the guest's words. */
+function statusOf(u: FestivalUse, over: boolean): { text: string; tone: "done" | "card" | "open" | "missed" } {
+  if (u.kind === "entry") {
+    if (u.used >= u.qty) return { text: u.qty > 1 ? `All ${u.qty} entered` : "Entered", tone: "done" };
+    if (u.used > 0) return { text: `${u.used} of ${u.qty} entered`, tone: "done" };
+    return over ? { text: "Not used", tone: "missed" } : { text: "Not used yet", tone: "open" };
+  }
+  const parts = [u.used > 0 ? `${u.used} used` : null, u.onCard > 0 ? `${u.onCard} on your card` : null, u.left > 0 && (u.used > 0 || u.onCard > 0) ? `${u.left} unused` : null].filter(Boolean);
+  if (parts.length) return { text: parts.join(" · "), tone: u.left === 0 && u.onCard === 0 ? "done" : u.onCard > 0 ? "card" : "open" };
+  return over ? { text: "Not used", tone: "missed" } : { text: "Not used yet", tone: "open" };
+}
+
+const TONE = { done: "bg-field text-muted", card: "bg-tint text-brand-ink", open: "bg-free-tint text-free", missed: "bg-field text-subtle" } as const;
+
+/**
+ * Multi-day events: the booking day by day. For a live booking each line shows where it stands
+ * (entered or not, add-ons used / moved onto a tap card / unused), read from its entitlements;
+ * otherwise just what was bought for each day.
+ */
+function FestivalDays({ days, live }: { days: FestivalBookingDay[]; live: boolean }) {
+  const today = todayIST();
+  return (
+    <section className="rounded-[24px] border border-line bg-surface p-5" aria-labelledby="bk-days">
+      <h2 id="bk-days" className="font-display text-lg font-bold">
+        Your days
+      </h2>
+      <p className="mt-1 text-sm text-muted">One QR code for all of it. Show it at the gate each day and at the help desk for add-ons.</p>
+      <ul className="mt-4 flex flex-col divide-y divide-line">
+        {days.map((d) => {
+          const uses = live && d.uses?.length ? d.uses : null;
+          const isToday = d.ymd === today && !d.over;
+          return (
+            <li key={d.sessionId ?? "all"} className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className={cn("font-bold", d.over && "text-muted")}>{d.sessionId ? dayTitle(d) : uses ? "Use on any day" : dayTitle(d)}</span>
+                {isToday && <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-bold text-white">TODAY</span>}
+                {d.over && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] font-bold text-muted">OVER</span>}
+              </p>
+              {!d.sessionId && d.lines.length > 0 && <p className="text-sm text-ink-2">{linesText(d.lines)}</p>}
+              {uses ? (
+                <ul className="flex flex-col gap-1.5">
+                  {uses.map((u, i) => {
+                    const st = statusOf(u, d.over);
+                    return (
+                      <li key={i} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0">
+                          {u.label} × {u.qty}
+                          {u.fromPass && <span className="text-muted"> · with pass</span>}
+                        </span>
+                        <span className={cn("flex-none rounded-full px-2.5 py-1 text-xs font-bold", TONE[st.tone])}>{st.text}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                d.sessionId && d.lines.length > 0 && <p className="text-sm text-ink-2">{linesText(d.lines)}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

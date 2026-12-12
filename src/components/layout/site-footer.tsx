@@ -24,6 +24,9 @@ export function SiteFooter({ cities, categories }: { cities: City[]; categories:
           <Link href="/for-hosts" className={link}>
             Host with us
           </Link>
+          <Link href="/for-hosts/features" className={link}>
+            Features for hosts
+          </Link>
           <Link href="/legal#help" className={link}>
             Help
           </Link>

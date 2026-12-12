@@ -1,0 +1,161 @@
+import "server-only";
+import type { FestivalAuditRow, LedgerEntry, OpsEvent, OpsHandoverRow, Redemption } from "@/contracts";
+import { repo } from "@/repositories";
+import { badRequest } from "../errors";
+import { opsDay } from "./config";
+import { opsBooth, type OpsContext } from "./ops-context";
+import { r2 } from "./state";
+import { opsNames } from "./wallet";
+
+/**
+ * End-of-shift money (what each operator should hand over) and the recent-activity list.
+ * Both are read straight from the immutable rows: the card ledger's `collected`, and the `sale` ops
+ * events counter sales write (sale money is never in the ledger, so nothing is counted twice).
+ */
+
+const MONEY = ["cash", "upi", "card"] as const;
+type Money = (typeof MONEY)[number];
+const isMoney = (m: unknown): m is Money => (MONEY as readonly string[]).includes(m as string);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+
+/**
+ * Money taken on one IST date, per operator and booth.
+ * - `cash` / `upi` / `card`: everything collected by that method: top-ups and card fees (ledger
+ *   `collected`) PLUS counter sales paid that way.
+ * - `counterSales`: the counter-sale part of those three, for reference.
+ * - `complimentary`: value given away (complimentary top-ups, and complimentary sales at their list price). Not money to hand over.
+ * - `count`: how many of those transactions there were.
+ * An operator without the `stats` permission sees only their own rows. `day` defaults to today.
+ */
+export async function handover(ctx: OpsContext, day: string | null | undefined, now = new Date()): Promise<OpsHandoverRow[]> {
+  if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw badRequest("Use a date like 2026-12-23");
+  const date = day || opsDay(now);
+  const listingId = ctx.listing.id;
+  const own = ctx.permissions.includes("stats") ? undefined : ctx.user.id;
+  const [ledger, sales] = await Promise.all([
+    repo.festival.ledger.listByListing(listingId, { day: date, operatorId: own }),
+    repo.festival.opsEvents.listByListing(listingId, { kind: "sale", operatorId: own }),
+  ]);
+  const rows = new Map<string, OpsHandoverRow>();
+  const row = (operatorId: string, boothId: string | null) => {
+    const key = `${operatorId}|${boothId ?? ""}`;
+    if (!rows.has(key)) rows.set(key, { operatorId, operatorName: null, boothId, boothName: null, cash: 0, upi: 0, card: 0, complimentary: 0, counterSales: 0, count: 0 });
+    return rows.get(key)!;
+  };
+  for (const l of ledger) {
+    if (l.collected > 0 && isMoney(l.method)) {
+      const r = row(l.operatorId, l.boothId);
+      r[l.method] = r2(r[l.method] + l.collected);
+      r.count++;
+    } else if (l.type === "comp_topup") {
+      const r = row(l.operatorId, l.boothId);
+      r.complimentary = r2(r.complimentary + l.amount);
+      r.count++;
+    }
+  }
+  for (const s of sales) {
+    if ((str(s.data?.day) ?? opsDay(new Date(s.createdAt))) !== date) continue;
+    const r = row(s.operatorId, s.boothId);
+    const total = num(s.data?.total);
+    if (isMoney(s.data?.method)) {
+      r[s.data.method] = r2(r[s.data.method] + total);
+      r.counterSales = r2(r.counterSales + total);
+    } else r.complimentary = r2(r.complimentary + num(s.data?.value));
+    r.count++;
+  }
+  const names = await opsNames(ctx, [...rows.values()].map((r) => r.operatorId));
+  return [...rows.values()]
+    .map((r) => ({ ...r, operatorName: names.operator(r.operatorId), boothName: names.booth(r.boothId) }))
+    .sort((a, b) => (a.operatorName ?? "").localeCompare(b.operatorName ?? "") || a.operatorId.localeCompare(b.operatorId) || (a.boothName ?? "").localeCompare(b.boothName ?? ""));
+}
+
+const LEDGER_WORDS: Record<LedgerEntry["type"], string> = {
+  card_fee: "Card fee", topup: "Top-up", comp_topup: "Complimentary top-up", charge: "Charge", credit_load: "Credit loaded", credit_use: "Credit used",
+  refund: "Refund", transfer_in: "Moved from old card", transfer_out: "Moved to new card", adjust: "Adjustment",
+};
+const EVENT_WORDS: Record<string, string> = { card_issued: "Card issued", card_blocked: "Card blocked", card_unblocked: "Card unblocked", card_replaced: "Card replaced", sale: "Counter sale" };
+const itemList = (items: { name: string; qty: number }[] | null | undefined) => (items?.length ? items.map((i) => `${i.qty} × ${i.name}`).join(", ") : "");
+
+/**
+ * The most recent actions, newest first: for one booth (the operator must be able to work it), or
+ * with no booth everything the calling operator did. Card-ledger rows, admissions and direct uses,
+ * and non-money events. (`load_card` redemptions are left out: their `credit_load` ledger row is the same action.)
+ */
+export async function recentActivity(ctx: OpsContext, opts: { boothId?: string | null; limit?: number } = {}): Promise<FestivalAuditRow[]> {
+  const listingId = ctx.listing.id;
+  const limit = Math.min(100, Math.max(1, Math.floor(opts.limit || 30)));
+  const booth = opts.boothId ? await opsBooth(ctx, opts.boothId) : null;
+  const who = booth ? { boothId: booth.id } : { operatorId: ctx.user.id };
+  const [ledger, redemptions, events] = await Promise.all([
+    repo.festival.ledger.listByListing(listingId, { ...who, limit }),
+    repo.festival.redemptions.listByListing(listingId, { ...who, limit: limit * 2 }),
+    // Ops events can't be filtered by booth in the query: take a generous page and filter here.
+    repo.festival.opsEvents.listByListing(listingId, booth ? { limit: 500 } : { operatorId: ctx.user.id, limit }),
+  ]);
+  const mine: (
+    | { at: string; id: string; ledger: LedgerEntry }
+    | { at: string; id: string; redemption: Redemption }
+    | { at: string; id: string; event: OpsEvent }
+  )[] = [
+    ...ledger.map((l) => ({ at: l.createdAt, id: l.id, ledger: l })),
+    ...redemptions.filter((r) => r.kind !== "load_card").map((r) => ({ at: r.createdAt, id: r.id, redemption: r })),
+    ...events.filter((e) => !booth || e.boothId === booth.id).map((e) => ({ at: e.createdAt, id: e.id, event: e })),
+  ];
+  mine.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? -1 : 1));
+  const top = mine.slice(0, limit);
+
+  const operatorIds: string[] = [];
+  const cardIds = new Set<string>();
+  const bookingIds = new Set<string>();
+  const entitlementIds = new Set<string>();
+  for (const x of top) {
+    const r = "ledger" in x ? x.ledger : "redemption" in x ? x.redemption : x.event;
+    operatorIds.push(r.operatorId);
+    if (r.cardId) cardIds.add(r.cardId);
+    if (r.bookingId) bookingIds.add(r.bookingId);
+    if ("redemption" in x) entitlementIds.add(x.redemption.entitlementId);
+  }
+  const [names, cards] = await Promise.all([opsNames(ctx, operatorIds), repo.festival.cards.byIds([...cardIds])]);
+  const codes = new Map<string, string>();
+  for (const id of bookingIds) {
+    const b = await repo.bookings.byId(id);
+    if (b) codes.set(id, b.code);
+  }
+  const labels = new Map<string, string>();
+  for (const id of entitlementIds) {
+    const e = await repo.festival.entitlements.byId(id);
+    if (e) labels.set(id, e.label);
+  }
+  const uid = (cardId: string | null) => (cardId ? cards.find((c) => c.id === cardId)?.uid ?? null : null);
+
+  return top.map((x): FestivalAuditRow => {
+    if ("ledger" in x) {
+      const l = x.ledger;
+      const money = l.purse === "cash";
+      const what = itemList(l.items);
+      const units = money ? "" : ` ${Math.abs(l.amount)}`;
+      return {
+        id: l.id, at: l.createdAt, kind: l.type, summary: `${LEDGER_WORDS[l.type]}${units}${what ? ` · ${what}` : ""}`,
+        amount: l.type === "card_fee" ? l.collected : money ? l.amount : null, method: l.method,
+        boothName: names.booth(l.boothId), operatorName: names.operator(l.operatorId), cardUid: uid(l.cardId), bookingCode: l.bookingId ? codes.get(l.bookingId) ?? null : null, note: l.note,
+      };
+    }
+    if ("redemption" in x) {
+      const r = x.redemption;
+      const label = labels.get(r.entitlementId) ?? "";
+      return {
+        id: r.id, at: r.createdAt, kind: r.kind, summary: `${r.kind === "admit" ? "Admitted" : "Used"} ${r.qty}${label ? ` · ${label}` : ""}`,
+        amount: null, method: null, boothName: names.booth(r.boothId), operatorName: names.operator(r.operatorId), cardUid: uid(r.cardId), bookingCode: codes.get(r.bookingId) ?? null, note: null,
+      };
+    }
+    const e = x.event;
+    const sale = e.kind === "sale";
+    const what = sale ? itemList(e.data?.items as { name: string; qty: number }[] | undefined) : "";
+    return {
+      id: e.id, at: e.createdAt, kind: e.kind, summary: `${EVENT_WORDS[e.kind] ?? e.kind}${what ? ` · ${what}` : ""}`,
+      amount: sale ? num(e.data?.total) : null, method: sale ? str(e.data?.method) : null,
+      boothName: names.booth(e.boothId), operatorName: names.operator(e.operatorId), cardUid: uid(e.cardId) ?? str(e.data?.uid), bookingCode: e.bookingId ? codes.get(e.bookingId) ?? null : str(e.data?.code), note: str(e.data?.note),
+    };
+  });
+}

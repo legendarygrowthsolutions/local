@@ -1,3 +1,4 @@
+import { platformOffers } from "@/lib/events/offers";
 import "server-only";
 import { isBookableByLink, isPublic } from "./visibility";
 import { canOperate, isStandalone } from "./organiser";
@@ -373,7 +374,14 @@ async function buildListingDetail(city: City, id: string, now: Date): Promise<Li
     .filter((c) => c.id !== listing.id)
     .slice(0, 6);
 
+  // Tickets sold elsewhere: one offer per platform the sync found the event on, plus the listing's own link.
+  const offers =
+    template!.bookingMode === "none"
+      ? platformOffers(listing.externalUrl ? await repo.listingOffers.byListing(listing.id) : [], { url: listing.externalUrl ?? null, priceFrom: card.priceFrom, soldOut: card.urgency === "Sold out" })
+      : [];
+
   return {
+    offers,
     listing,
     card,
     host: host!,

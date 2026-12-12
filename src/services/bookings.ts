@@ -1,7 +1,7 @@
 import "server-only";
-import { isPayAtVenue, NO_SHOW_LIMIT, type Booking, type HoldRequest, type Listing, type PayRequest, type RescheduleRequest } from "@/contracts";
+import { isPayAtVenue, NO_SHOW_LIMIT, type Booking, type Entitlement, type HoldRequest, type Listing, type PayRequest, type RescheduleRequest, type Session, type TicketType } from "@/contracts";
 import { repo } from "@/repositories";
-import { computePrice } from "@/lib/pricing";
+import { computePrice, couponAmount, formatINR } from "@/lib/pricing";
 import { bookableDates } from "@/lib/slots/engine";
 import { dateStripParts, formatDay, fromISO } from "@/lib/time";
 import { buildCourtLine, buildTicketLines, courtItem, courtSlots } from "./booking-items";
@@ -15,12 +15,43 @@ import { config } from "@/lib/config";
 import { badRequest, conflict, notFound, ServiceError } from "./errors";
 import { rateLimit } from "./rate-limit";
 import { assertCouponUsable } from "./coupons";
+import { assertDiscountStillValid, bookingHostId, ticketDiscount } from "./discounts";
 import { isBookableByLink, isPublic } from "./visibility";
 import { cancelWithRefund, confirmCheckout } from "./payments";
+import { buildFestivalLines, ensureEntitlements, isFestival, revokeEntitlements } from "./festival";
+import { daysLabel, groupByDay, type FestivalDayGroup } from "@/features/booking/festival-format";
 
 const ACTIVE_HOLD: Booking["status"][] = ["held", "pending_payment"];
 /** Unpaid holds lock inventory, so cap how many one account can keep at once. */
 const MAX_LIVE_HOLDS = 4;
+
+/** Multi-day events sell fixed days: nothing about them can be moved to "another date". */
+export const FESTIVAL_FIXED_DAYS = "Tickets for this event are for fixed days";
+export const FESTIVAL_USED = "Part of this booking has already been used, so it can't be cancelled";
+
+/**
+ * A booking has just been confirmed: give a festival booking its entitlements now, so the gate sees
+ * them on the first scan. Never throws: the rows are also created lazily by every reader, so a
+ * failure here must not fail the payment that was just taken. Does nothing for other bookings.
+ */
+export async function grantEntitlements(bookingId: string) {
+  try {
+    await ensureEntitlements(bookingId);
+  } catch (e) {
+    console.error("ensureEntitlements failed", bookingId, e);
+  }
+}
+
+/** Whether any part of a festival booking has been admitted, used or moved onto a tap card. */
+export async function festivalBookingUsed(bookingId: string) {
+  return (await repo.festival.entitlements.byBooking(bookingId)).some((e) => e.used > 0);
+}
+
+async function festivalListingOf(b: Pick<Booking, "listingId">) {
+  if (!b.listingId) return null;
+  const l = await repo.listings.byId(b.listingId);
+  return l && isFestival(l) ? l : null;
+}
 
 /**
  * Hold seats or a court slot. Availability is re-checked and the hold inserted in one transaction,
@@ -32,6 +63,7 @@ export async function holdBooking(userId: string, req: HoldRequest, now = new Da
     try {
       const b = await repo.transaction(() => holdOnce(userId, req, now));
       // Free places are confirmed on the spot; paid ones are confirmed by the payment.
+      if (b.status === "confirmed") await grantEntitlements(b.id);
       if (b.status === "confirmed" || b.status === "requested") queueNotification(b.id, "confirmed", { actor: "guest" });
       return b;
     } catch (e) {
@@ -61,6 +93,7 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
     if (!rule0 || !bookableDates(rule0, now).includes(req.slots.date)) throw badRequest("That date can't be booked yet");
     const line = await buildCourtLine(venue, req.slots, now);
     if (coupon) await assertCouponUsable(userId, coupon, line.subtotal, { now, cityId: venue.cityId });
+    const price = computePrice(line.subtotal, tpl.fees, coupon, await ticketDiscount(userId, { hostId: venue.hostId, targetId: venue.id, subtotal: line.subtotal }));
     return repo.bookings.insert({
       ...base,
       kind: "venue",
@@ -71,8 +104,8 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
       venueName: venue.name,
       status: "held",
       items: [line.item],
-      price: computePrice(line.subtotal, tpl.fees, coupon),
-      couponCode: coupon?.code ?? null,
+      price,
+      couponCode: price.discountRule ? null : coupon?.code ?? null,
       attendee: req.attendee ?? null,
       startsAt: line.startsAt,
       endsAt: line.endsAt,
@@ -87,7 +120,11 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
     if (!host || !isBookableByLink(listing, host, req.shareToken)) throw notFound("Listing not found");
   } else if (!(await isPublic(listing))) throw notFound("Listing not found");
   const tpl = (await repo.templates.byId(listing.templateId))!;
-  const { items, subtotal, session, startsAt, endsAt } = await buildTicketLines(listing, tpl, req, now);
+  // A multi-day event prices per-day entry, add-ons and passes together; there is no single date (`req.sessionId` is ignored).
+  const festival = isFestival(listing);
+  const { items, subtotal, session, startsAt, endsAt } = festival
+    ? await buildFestivalLines(listing, tpl, { tickets: req.tickets ?? [] }, now, { channel: "online", userId })
+    : await buildTicketLines(listing, tpl, req, now);
 
   const required = tpl.bookingMode === "rsvp" || tpl.bookingMode === "registration";
   if (required && !req.attendee?.name) throw badRequest("Add your details to continue");
@@ -96,10 +133,12 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
   }
 
   if (coupon) await assertCouponUsable(userId, coupon, subtotal, { now, cityId: listing.cityId });
-  const price = computePrice(subtotal, tpl.fees, coupon);
+  // A rule discount for this buyer (member tag, first booking, or everyone) is applied without a code.
+  const price = computePrice(subtotal, tpl.fees, coupon, await ticketDiscount(userId, { hostId: listing.hostId, targetId: listing.id, subtotal }));
   const free = price.total === 0;
-  // Free places are confirmed straight away, so one booking per person per date.
-  if (free) {
+  // Free places are confirmed straight away, so one booking per person per date. A festival order
+  // has no single date (and people come back for add-ons), so the check doesn't apply to it.
+  if (free && !festival) {
     const mine = await repo.bookings.listByUser(userId);
     const dup = mine.some(
       (b) => b.listingId === listing.id && ["requested", "confirmed", "checked_in"].includes(b.status) && b.items.some((i) => i.sessionId === (session?.id ?? null)),
@@ -117,7 +156,7 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
     status: free ? (tpl.rules.hostApprovalPerBooking ? "requested" : "confirmed") : "held",
     items,
     price,
-    couponCode: coupon?.code ?? null,
+    couponCode: price.discountRule ? null : coupon?.code ?? null,
     attendee: req.attendee ?? null,
     startsAt,
     endsAt,
@@ -148,6 +187,7 @@ export async function payBooking(userId: string, id: string, req: PayRequest, no
       const coupon = await repo.coupons.byCode(b.couponCode);
       if (coupon) await assertCouponUsable(userId, coupon, b.price.subtotal, { bookingId: b.id, now, cityId: b.cityId });
     }
+    if (req.outcome === "success") await assertDiscountStillValid(userId, b);
     const ref = `pay_test_${randomCode(12, "abcdefghijkmnpqrstuvwxyz23456789")}`;
     await repo.payments.insert({
       id: ref,
@@ -166,7 +206,10 @@ export async function payBooking(userId: string, id: string, req: PayRequest, no
     const updated = await repo.bookings.update(id, { status: "confirmed", holdExpiresAt: null, paymentRef: ref, paymentMethod: "online" });
     return { outcome: "success" as const, booking: updated! };
   });
-  if (r.outcome === "success") queueNotification(id, "confirmed", { actor: "guest" });
+  if (r.outcome === "success") {
+    await grantEntitlements(id);
+    queueNotification(id, "confirmed", { actor: "guest" });
+  }
   return r;
 }
 
@@ -227,6 +270,7 @@ export async function payAtVenue(userId: string, id: string, now = new Date()) {
     await repo.bookingEvents.insert({ id: newId("be"), bookingId: id, kind: "pay_at_venue", actorUserId: userId, actorRole: "guest", data: { amount: q.amount, couponDropped: q.couponDropped }, createdAt: now.toISOString() });
     return updated;
   });
+  await grantEntitlements(id);
   queueNotification(id, "confirmed", { actor: "guest" });
   return { outcome: "success" as const, booking };
 }
@@ -240,9 +284,14 @@ export interface CancelQuote {
 
 export async function cancelQuote(b: Booking, now = new Date()): Promise<CancelQuote> {
   if (b.status !== "confirmed" && b.status !== "requested") return { allowed: false, refundAmount: 0, refundPct: 0, reason: "This booking can't be cancelled" };
-  const start = new Date(b.startsAt).getTime();
-  if (start <= now.getTime()) return { allowed: false, refundAmount: 0, refundPct: 0, reason: "This booking has already started" };
-  const tplId = b.listingId ? (await repo.listings.byId(b.listingId))?.templateId : (await repo.venues.byId(b.venueId!))?.templateId;
+  const listing = b.listingId ? await repo.listings.byId(b.listingId) : null;
+  const festival = !!listing && isFestival(listing);
+  // A multi-day booking is measured from its EARLIEST day, whatever order its lines are in.
+  const start = festival ? Math.min(new Date(b.startsAt).getTime(), ...b.items.filter((i) => i.startsAt).map((i) => new Date(i.startsAt!).getTime())) : new Date(b.startsAt).getTime();
+  if (start <= now.getTime()) return { allowed: false, refundAmount: 0, refundPct: 0, reason: festival ? "This event has already started" : "This booking has already started" };
+  // Once someone was let in, an add-on was used or a credit went onto a card, the order can't be undone as a whole.
+  if (festival && (await festivalBookingUsed(b.id))) return { allowed: false, refundAmount: 0, refundPct: 0, reason: FESTIVAL_USED };
+  const tplId = b.listingId ? listing?.templateId : (await repo.venues.byId(b.venueId!))?.templateId;
   const tpl = tplId ? await repo.templates.byId(tplId) : null;
   const policy = tpl?.cancellation ?? { policy: "none", hoursBefore: 0, refundPct: 0 };
   const hoursLeft = (start - now.getTime()) / 3_600_000;
@@ -270,8 +319,12 @@ export async function cancelBooking(userId: string, id: string, now = new Date()
   const b = await ownBooking(userId, id);
   const q = await cancelQuote(b, now);
   if (!q.allowed) throw conflict(q.reason, "cancel_not_allowed");
-  let booking = await cancelWithRefund(id, [b.status], q.refundAmount, "guest_cancelled", now);
+  const festival = !!(await festivalListingOf(b));
+  // Checked again inside the claim: someone may have been let in since the quote.
+  let booking = await cancelWithRefund(id, [b.status], q.refundAmount, "guest_cancelled", now, festival ? async () => ((await festivalBookingUsed(id)) ? FESTIVAL_USED : null) : undefined);
   if ((b.amountDue ?? 0) > 0) booking = (await repo.bookings.update(id, { amountDue: 0 })) ?? booking;
+  // After the status change, so a reader can't put the rows back (see revokeEntitlements).
+  if (festival) await revokeEntitlements(id);
   await repo.bookingEvents.insert({ id: newId("be"), bookingId: id, kind: "cancelled", actorUserId: userId, actorRole: "guest", data: { refundAmount: q.refundAmount }, createdAt: now.toISOString() });
   queueNotification(id, "cancelled", { actor: "guest", refundAmount: q.refundAmount });
   return { booking, refundAmount: q.refundAmount };
@@ -300,6 +353,7 @@ export async function rescheduleQuote(b: Booking, now = new Date()): Promise<Res
   const host = target ? await repo.hosts.byId(target.hostId) : null;
   const tpl = target ? await repo.templates.byId(target.templateId) : null;
   if (!target || !host || !tpl) return none("This booking can't be moved");
+  if (b.listingId && isFestival(target as Listing)) return none(FESTIVAL_FIXED_DAYS);
   const policy = effectiveReschedule(host, tpl);
   const pol = { hoursBefore: policy.hoursBefore, maxTimes: policy.maxTimes };
   if (!policy.allowed) return none("Rescheduling isn't available for this booking", pol);
@@ -345,6 +399,8 @@ export async function rescheduleBooking(
     if ("sessionId" in req) {
       if (b.kind !== "venue" && b.listingId) {
         const listing = (await repo.listings.byId(b.listingId))!;
+        // Guests are stopped by the quote; this also stops the host console (which skips it).
+        if (isFestival(listing)) throw conflict(FESTIVAL_FIXED_DAYS, "reschedule_not_allowed");
         const tpl = (await repo.templates.byId(listing.templateId))!;
         const ticketLines = b.items.filter((i) => i.ticketTypeId);
         if (ticketLines.some((i) => i.sessionId === req.sessionId)) throw badRequest("That's the date you already have");
@@ -460,17 +516,114 @@ export interface BookingView extends Booking {
   kindLabel: string;
   /** Row heading: the listing title, or "Pickleball · Court 1" for courts */
   heading: string;
+  /** Only on bookings for a multi-day event (`listing.festival.enabled`): the lines by day and what has been used. */
+  festival?: FestivalBookingView;
 }
 
-async function toView(b: Booking, now: Date): Promise<BookingView> {
+/** What one entitlement of a booking has come to: let in / used, moved onto a tap card, or still unused. */
+export interface FestivalUse {
+  kind: Entitlement["kind"];
+  itemKey: string;
+  label: string;
+  /** From a season pass rather than a day ticket. */
+  fromPass: boolean;
+  qty: number;
+  /** Admitted at the gate (entry) or used straight from the QR (add-ons). */
+  used: number;
+  /** Add-on credits moved onto a tap card (spent from there). */
+  onCard: number;
+  left: number;
+}
+
+export interface FestivalBookingDay extends FestivalDayGroup {
+  /** Has this day's session finished. */
+  over: boolean;
+  /** What the booking gives its holder on this day; null when not loaded (lists) or not confirmed. */
+  uses: FestivalUse[] | null;
+}
+
+export interface FestivalBookingView {
+  /** "23–26 Dec", "23, 26 Dec" or "Wed, 23 Dec": the days this booking admits on. */
+  dateLabel: string;
+  dayCount: number;
+  /** IST dates of the first and last day covered. */
+  firstYmd: string;
+  lastYmd: string;
+  /** Includes a pass that admits on every day. */
+  pass: boolean;
+  /** One group per day (date order); a last group with `sessionId: null` carries the pass line and any-day credits. */
+  days: FestivalBookingDay[];
+}
+
+/**
+ * The multi-day view of a festival booking: its lines grouped by day and, with `status`, what has
+ * been used so far (read from entitlements, which are created on demand for confirmed bookings).
+ */
+async function festivalView(b: Booking, listing: Listing, now: Date, status: boolean): Promise<FestivalBookingView> {
+  const [sessions, tickets] = await Promise.all([repo.listings.sessions([listing.id]), repo.listings.ticketTypes([listing.id])]);
+  const byStart = [...sessions].sort((a, c) => a.startsAt.localeCompare(c.startsAt));
+  const kindOf = (id: string | null) => tickets.find((t: TicketType) => t.id === id);
+  const pass = b.items.some((i) => {
+    const t = kindOf(i.ticketTypeId);
+    return !!t && t.kind === "pass" && (t.includes?.entryAllDays ?? true);
+  });
+  const groups = groupByDay(b.items.filter((i) => i.ticketTypeId), byStart);
+
+  let ents: Entitlement[] | null = null;
+  const onCard = new Map<string, number>();
+  if (status) {
+    ents = await ensureEntitlements(b.id);
+    if (ents.length) {
+      for (const r of await repo.festival.redemptions.listByEntitlements(ents.map((e) => e.id))) if (r.kind === "load_card") onCard.set(r.entitlementId, (onCard.get(r.entitlementId) ?? 0) + r.qty);
+    }
+  }
+  const useOf = (e: Entitlement): FestivalUse => {
+    const card = Math.min(e.used, onCard.get(e.id) ?? 0);
+    return { kind: e.kind, itemKey: e.itemKey, label: e.label, fromPass: e.source === "pass", qty: e.qty, used: e.used - card, onCard: card, left: Math.max(0, e.qty - e.used) };
+  };
+
+  // Admission first, then the extras in the order they were bought.
+  const usesOf = (sessionId: string | null) => (ents ? ents.filter((e) => e.sessionId === sessionId).sort((x, y) => Number(y.kind === "entry") - Number(x.kind === "entry")).map(useOf) : null);
+
+  // Every day the booking touches: days with a line, plus (for a pass) every day of the event.
+  const dayIds = new Set<string>(groups.filter((g) => g.sessionId).map((g) => g.sessionId!));
+  if (pass) for (const s of byStart) dayIds.add(s.id);
+  for (const e of ents ?? []) if (e.sessionId) dayIds.add(e.sessionId);
+  const t = now.getTime();
+  const day = (s: Pick<Session, "id" | "label" | "startsAt" | "endsAt">): FestivalBookingDay => {
+    const g = groups.find((x) => x.sessionId === s.id);
+    return {
+      ...(g ?? { sessionId: s.id, label: s.label, ymd: fromISO(s.startsAt).ymd, startsAt: s.startsAt, endsAt: s.endsAt, lines: [] }),
+      over: new Date(s.endsAt).getTime() <= t,
+      uses: usesOf(s.id),
+    };
+  };
+  const days: FestivalBookingDay[] = byStart.filter((s) => dayIds.has(s.id)).map(day);
+  // Lines for a day that has since been removed from the event still show, under their own date.
+  for (const g of groups) if (g.sessionId && !days.some((d) => d.sessionId === g.sessionId)) days.push({ ...g, over: !!g.endsAt && new Date(g.endsAt).getTime() <= t, uses: usesOf(g.sessionId) });
+  days.sort((a, c) => (a.startsAt ?? "").localeCompare(c.startsAt ?? ""));
+
+  const whole = groups.find((g) => g.sessionId === null);
+  const anyDay = (ents ?? []).filter((e) => e.sessionId === null);
+  if (whole || anyDay.length) days.push({ ...(whole ?? { sessionId: null, label: "All days", ymd: null, startsAt: null, endsAt: null, lines: [] }), over: false, uses: usesOf(null) });
+
+  const ymds = days.filter((d) => d.ymd).map((d) => d.ymd!);
+  const first = ymds[0] ?? fromISO(b.startsAt).ymd;
+  const last = ymds[ymds.length - 1] ?? fromISO(b.endsAt).ymd;
+  return { dateLabel: daysLabel(ymds.length ? ymds : [first, last]), dayCount: Math.max(1, ymds.length), firstYmd: first, lastYmd: last, pass, days };
+}
+
+async function toView(b: Booking, now: Date, opts: { festivalStatus?: boolean } = {}): Promise<BookingView> {
   const city = await repo.cities.byId(b.cityId);
   let href: string | null = null;
   let kindLabel = b.kind === "venue" ? "Court" : "Event";
   let heading = b.title;
+  let festival: FestivalBookingView | undefined;
   const cats = await repo.categories.list();
   if (b.listingId) {
     const l = await repo.listings.byId(b.listingId);
     if (l) {
+      if (isFestival(l)) festival = await festivalView(b, l, now, !!opts.festivalStatus);
       href = l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : `/${city?.slug}/e/${l.slug}`;
       kindLabel = cats.find((c) => c.id === l.categoryId)?.singular ?? kindLabel;
     }
@@ -493,11 +646,13 @@ async function toView(b: Booking, now: Date): Promise<BookingView> {
     dueAtVenue: isPayAtVenue(b),
     kindLabel,
     heading,
+    // Left out entirely for every other booking, so their views are exactly what they were.
+    ...(festival ? { festival } : {}),
   };
 }
 
 export async function getMyBooking(userId: string, id: string, now = new Date()) {
-  return toView(await ownBooking(userId, id), now);
+  return toView(await ownBooking(userId, id), now, { festivalStatus: true });
 }
 
 export async function listMyBookings(userId: string, now = new Date()) {
@@ -521,7 +676,13 @@ export async function applyCoupon(userId: string, id: string, code: string | nul
   if (coupon) await assertCouponUsable(userId, coupon, b.price.subtotal, { bookingId: b.id, cityId: b.cityId });
   const tplId = b.listingId ? (await repo.listings.byId(b.listingId))?.templateId : (await repo.venues.byId(b.venueId!))?.templateId;
   const tpl = (await repo.templates.byId(tplId!))!;
-  return repo.bookings.update(id, { couponCode: coupon?.code ?? null, price: computePrice(b.price.subtotal, tpl.fees, coupon) });
+  // Removing a coupon brings the automatic discount back; adding one only helps if it takes more off.
+  const hostId = await bookingHostId(b);
+  const auto = hostId ? await ticketDiscount(userId, { hostId, targetId: (b.listingId ?? b.venueId)!, subtotal: b.price.subtotal, bookingId: b.id }) : null;
+  const price = computePrice(b.price.subtotal, tpl.fees, coupon, auto);
+  if (coupon && price.discountRule)
+    throw badRequest(`You already have a bigger discount: ${price.discountRule.name} takes ${formatINR(price.discountRule.amount)} off, ${coupon.code} would take ${formatINR(couponAmount(b.price.subtotal, coupon))}. Only one can be used.`, "coupon_smaller");
+  return repo.bookings.update(id, { couponCode: coupon?.code ?? null, price });
 }
 
 /** Review screen edits (wireframe 12): who the booking is for, while it's still held. */

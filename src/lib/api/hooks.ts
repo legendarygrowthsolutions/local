@@ -228,3 +228,18 @@ export function useRescheduleBooking(id: string) {
     },
   });
 }
+
+/**
+ * Multi-day events: entry the signed-in visitor already holds (a pass, or day entry per day), so the
+ * picker can offer add-ons only. Keyed by the user, so it refetches after the login detour.
+ */
+export function useFestivalHeld(listingId: string, userId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["festival-held", listingId, userId ?? null] as const,
+    queryFn: () => api<{ held: import("@/lib/festival/cart").HeldEntry }>(`/api/listings/${listingId}/festival-held`).then((r) => r.held),
+    enabled: enabled && !!userId,
+    // Never reuse an old answer: it changes the moment they buy or cancel, and decides whether entry is charged.
+    staleTime: 0,
+    gcTime: 0,
+  });
+}

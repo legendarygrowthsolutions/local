@@ -1,0 +1,278 @@
+"use client";
+
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { Camera, CameraOff, CreditCard, ScanLine, ShoppingBag } from "lucide-react";
+import type { OpsCardView, OpsEntitlementView, OpsScanResult } from "@/contracts/festival";
+import { Button } from "@/components/ui/button";
+import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
+import { describeOpsError, isOpsError, opsFetch } from "@/lib/ops/api";
+import { useOps } from "@/lib/ops/context";
+import { classifyRead } from "@/lib/ops/reader";
+import { useCardReader } from "@/lib/ops/use-card-reader";
+import { useOpsAction } from "@/lib/ops/use-ops-action";
+import { cn } from "@/lib/utils";
+import { useOpsNav } from "../nav";
+import { BigStepper, Card, ErrorNote, ManualEntry, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, type Tone } from "../ui";
+
+const CAMERA_HINT: Record<CameraState, string> = {
+  idle: "Use the handheld scanner, or start the camera",
+  starting: "Starting the camera…",
+  scanning: "Point the camera at the ticket QR",
+  unsupported: "This browser can't scan with the camera. Use the scanner or type the code.",
+  denied: "Camera access is blocked. Allow it in the browser settings, or type the code.",
+  error: "Couldn't start the camera. Use the scanner or type the code.",
+};
+
+const VERDICT: Record<OpsScanResult["verdict"], { tone: Tone; title: string }> = {
+  ok: { tone: "ok", title: "OK to enter" },
+  used: { tone: "warn", title: "Already in" },
+  no_entry_today: { tone: "bad", title: "No entry for today" },
+  invalid: { tone: "bad", title: "Not valid" },
+};
+
+const CAMERA_KEY = "ops:camera";
+const noSub = () => () => {};
+const cameraWanted = () => {
+  try {
+    return window.localStorage.getItem(CAMERA_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+export function entitlementLine(e: OpsEntitlementView) {
+  const day = e.dayLabel ?? "any day";
+  return `${e.label} · ${day}`;
+}
+
+/** Gate and help desk: every ticket read lands here. Admit with one press; re-arms itself for the next guest. */
+export function ScanScreen({ code: initialCode }: { code?: string }) {
+  const { path, booth, can, state } = useOps();
+  const nav = useOpsNav();
+  const [result, setResult] = useState<OpsScanResult | null>(null);
+  const [qty, setQty] = useState(1);
+  const [admitted, setAdmitted] = useState<{ qty: number; name: string } | null>(null);
+  const admit = useOpsAction<OpsScanResult>();
+  const { reset: resetAdmit } = admit;
+
+  const scan = useMutation({
+    mutationFn: (code: string) => opsFetch<OpsScanResult>(path("scan"), { body: { code, boothId: booth?.id ?? null } }),
+    onSuccess: (r) => {
+      setAdmitted(null);
+      admit.reset();
+      setResult(r);
+      setQty(Math.max(1, r.booking?.entryToday?.remaining ?? 1));
+      signal(VERDICT[r.verdict].tone);
+    },
+    onError: () => {
+      setResult(null);
+      signal("bad");
+    },
+  });
+  const byCard = useMutation({
+    mutationFn: (uid: string) => opsFetch<OpsCardView>(path("cards", uid)),
+    onSuccess: (c) => (c.booking ? scan.mutate(c.booking.code) : nav.go({ tab: "lookup", uid: c.card.uid })),
+    onError: (e, uid) => {
+      signal("bad");
+      toast.error(isOpsError(e, "card_not_found") ? `Card ${uid} hasn't been issued for this event` : "Couldn't read that card");
+    },
+  });
+  const { mutate: runScan } = scan;
+  const busy = admit.busy;
+
+  const lookup = (code: string) => {
+    if (busy) return void toast.message("Finish admitting this guest first");
+    runScan(code);
+  };
+
+  useCardReader({ ticket: lookup, card: (uid) => (busy ? toast.message("Finish admitting this guest first") : byCard.mutate(uid)), block: true });
+
+  const { videoRef, state: cameraState, start: startCamera, stop: stopCamera } = useQrCamera((value) => {
+    const c = bookingCodeFromQr(value);
+    if (c) lookup(c);
+    else toast.error("That QR code isn't a ticket for this app");
+  });
+  const live = cameraState === "scanning" || cameraState === "starting";
+  const autoStart = useSyncExternalStore(noSub, cameraWanted, () => false);
+
+  // Opened with a code (a ticket was read on another screen), or the camera was on last time on this device.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (initialCode) runScan(initialCode);
+    if (autoStart) void startCamera();
+  }, [initialCode, runScan, autoStart, startCamera]);
+
+  // After a successful admit: show it, then clear for the next guest.
+  useEffect(() => {
+    if (!admitted) return;
+    const t = window.setTimeout(() => {
+      setAdmitted(null);
+      setResult(null);
+      resetAdmit();
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [admitted, resetAdmit]);
+
+  const setCamera = (on: boolean) => {
+    try {
+      window.localStorage.setItem(CAMERA_KEY, on ? "1" : "0");
+    } catch {}
+    if (on) void startCamera();
+    else stopCamera();
+  };
+
+  const guest = result?.booking ?? null;
+  const entry = guest?.entryToday ?? null;
+  const today = state.sessions.find((s) => s.id === state.todaySessionId)?.label ?? "today";
+  const canAdmit = result?.verdict === "ok" && !!entry && entry.remaining > 0;
+
+  const doAdmit = () => {
+    if (!entry || !guest) return;
+    const n = Math.min(qty, entry.remaining);
+    admit.run(
+      path("admit"),
+      { entitlementId: entry.id, qty: n, boothId: booth?.id ?? null },
+      {
+        onSuccess: (r) => {
+          signal("ok");
+          setResult(r);
+          setAdmitted({ qty: n, name: guest.name });
+        },
+        onError: () => signal("bad"),
+      },
+    );
+  };
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2 md:items-start">
+      <div className={cn("flex flex-col gap-3", (result || admitted) && "order-last md:order-none")}>
+        <div className={cn("relative overflow-hidden rounded-[28px] bg-feature", live ? "aspect-[4/3] max-h-[44dvh] w-full" : "h-40")}>
+          <video ref={videoRef} muted playsInline className={cn("absolute inset-0 size-full object-cover", live ? "opacity-100" : "opacity-0")} aria-hidden />
+          {!live && <ScanLine className="absolute left-1/2 top-6 size-12 -translate-x-1/2 text-white/25" aria-hidden />}
+          <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-4 text-center text-white">
+            <p className="text-base [text-shadow:0_1px_4px_rgba(0,0,0,.6)]" aria-live="polite">{scan.isPending || byCard.isPending ? "Checking…" : CAMERA_HINT[cameraState]}</p>
+            <Button variant="onDark" size="lg" className="h-12" onClick={() => setCamera(!live)} disabled={cameraState === "unsupported"}>
+              {live ? <><CameraOff className="size-5" /> Stop camera</> : <><Camera className="size-5" /> Scan with camera</>}
+            </Button>
+          </div>
+        </div>
+        <ManualEntry
+          label="Type booking code"
+          placeholder="Booking code, e.g. LCL7Q2KX"
+          button="Find"
+          onSubmit={(v) => {
+            const read = classifyRead(v);
+            if (read?.kind === "ticket") lookup(read.code);
+            else lookup(v.replace(/^LOCAL:/i, ""));
+          }}
+        />
+        {scan.error && <ErrorNote error={scan.error} permission="scan" />}
+      </div>
+
+      <div className="flex flex-col gap-3" aria-live="polite">
+        {admitted ? (
+          <ResultPanel tone="ok" title={`Admitted ${admitted.qty}`} sub={admitted.name} big={admitted.qty === 1 ? "1 person in" : `${admitted.qty} people in`}>
+            <p className="text-base font-semibold">Ready for the next guest…</p>
+          </ResultPanel>
+        ) : admit.unsure || (admit.state.status === "pending" && admit.state.attempts > 1) ? (
+          <UnsureRetry action={admit} what="the admission" />
+        ) : result ? (
+          <>
+            <ResultPanel tone={VERDICT[result.verdict].tone} title={VERDICT[result.verdict].title} sub={result.message}>
+              {guest && (
+                <div>
+                  <p className="font-display text-3xl font-extrabold leading-tight">{guest.name}</p>
+                  <p className="text-base opacity-95">{guest.phone ? `${guest.phone} · ` : ""}<span className="font-mono">{guest.code}</span></p>
+                  <MemberTags tags={guest.memberTags} onDark className="mt-1.5" />
+                </div>
+              )}
+              {entry && (
+                <p className="text-lg font-bold">
+                  Entry · {entry.dayLabel ?? today}: {entry.remaining} of {entry.qty} still to enter
+                </p>
+              )}
+              {guest && guest.amountDue > 0 && (
+                <p className="rounded-xl bg-white px-3 py-2 text-lg font-extrabold text-danger">
+                  {result.verdict === "ok" ? `${rupees(guest.amountDue)} unpaid on another booking of this guest. This entry is fine.` : `${rupees(guest.amountDue)} still to pay across this guest's bookings. Collect it at the desk.`}
+                </p>
+              )}
+              {admit.error && <p role="alert" className="rounded-xl bg-white px-3 py-2 text-base font-bold text-danger">{describeOpsError(admit.error, "scan")}</p>}
+              {canAdmit && entry && (
+                <>
+                  {entry.remaining > 1 && (
+                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-2 pl-4 text-ink">
+                      <span className="text-lg font-bold">How many now?</span>
+                      <BigStepper value={Math.min(qty, entry.remaining)} min={1} max={entry.remaining} onChange={setQty} label="people to admit" />
+                    </div>
+                  )}
+                  <PanelButton className="h-20 text-2xl font-extrabold" autoFocus loading={admit.pending} onClick={doAdmit}>
+                    Admit {Math.min(qty, entry.remaining)}
+                  </PanelButton>
+                </>
+              )}
+              <Button size="lg" block variant="ghost" className="h-12 text-current hover:bg-white/15" disabled={admit.pending} onClick={() => { setResult(null); admit.reset(); }}>
+                Next guest
+              </Button>
+            </ResultPanel>
+
+            {guest && (
+              <>
+                {(guest.addons.length > 0 || guest.entries.length > 1) && (
+                  <Card>
+                    <SectionTitle>Bought</SectionTitle>
+                    <ul className="flex flex-col divide-y divide-line text-base">
+                      {[...guest.entries, ...guest.addons].map((e) => (
+                        <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+                          <span className={cn("min-w-0", !e.validToday && "text-muted")}>{e.qty} × {entitlementLine(e)}</span>
+                          <span className="shrink-0 text-right text-sm font-semibold">
+                            {e.remaining > 0 ? <span className="text-free">{e.remaining} unused</span> : <span className="text-muted">none left</span>}
+                            {e.used > 0 && <span className="block font-normal text-muted">{e.used} {e.kind === "entry" ? "entered" : "used / on card"}</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                )}
+                {guest.cards.length > 0 && (
+                  <Card>
+                    <SectionTitle>Cards</SectionTitle>
+                    <ul className="flex flex-col gap-2">
+                      {guest.cards.map((c) => (
+                        <li key={c.id}>
+                          <button type="button" disabled={!can("lookup")} onClick={() => nav.go({ tab: "lookup", uid: c.uid })} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-field px-3 py-2 text-left text-base">
+                            <span className="font-mono font-bold">{c.uid}{c.status !== "active" && <span className="ml-2 font-sans text-sm font-bold uppercase text-danger">{c.status}</span>}</span>
+                            <span className="font-bold tabular-nums">{rupees(c.cash)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                )}
+                {(can("issue_card") && state.wallet.enabled) || can("sell") ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {can("issue_card") && state.wallet.enabled && (
+                      <Button size="lg" variant="secondary" className="h-14" onClick={() => nav.go({ tab: "issue", guest })}><CreditCard className="size-5" /> Issue card</Button>
+                    )}
+                    {can("sell") && (
+                      <Button size="lg" variant="secondary" className="h-14" onClick={() => nav.go({ tab: "sell", guest })}><ShoppingBag className="size-5" /> Sell add-on</Button>
+                    )}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </>
+        ) : (
+          <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">
+            <ScanLine className="size-10 text-brand" aria-hidden />
+            <p className="font-display text-2xl font-bold">Ready to scan</p>
+            <p className="text-base text-muted">Scan a ticket QR or tap the guest&apos;s card</p>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

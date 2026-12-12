@@ -14,6 +14,7 @@ import { SITE_NAME } from "@/lib/utils";
 import { absUrl, cardLine, doc, esc, facts, imageUrl, link, prose, section } from "./format";
 import type { MarkdownParams, MarkdownRouteId } from "./routes";
 import { sportBlurb, sportPlaces } from "@/lib/sport-words";
+import { HOST_FEATURE_COUNT, HOST_FEATURE_GROUPS } from "@/lib/host-features";
 
 export interface RenderContext {
   searchParams: URLSearchParams;
@@ -72,8 +73,17 @@ const forHosts: MarkdownRenderer = async () =>
       "- A public host page at /b/<your-name> listing everything you have on sale.",
       "- QR check-in, online payments or pay at the venue, and weekly payouts.",
     ].join("\n")),
-    section("Get started", `- ${link("Apply to host", "/host/apply")}`),
+    section("Get started", [`- ${link("Apply to host", "/host/apply")}`, `- ${link("See every feature", "/for-hosts/features")}`].join("\n")),
     footer("/for-hosts"),
+  );
+
+const forHostsFeatures: MarkdownRenderer = async () =>
+  doc(
+    "# Event ticketing & court booking features for hosts",
+    `All ${HOST_FEATURE_COUNT} features for event organisers and sports venues on ${SITE_NAME} Free to list; free events are free to run.`,
+    ...HOST_FEATURE_GROUPS.map((g) => section(g.title, [esc(g.lede), "", ...g.features.map((f) => `- **${esc(f.title)}:** ${esc(f.body)}`)].join("\n"))),
+    section("Get started", [`- ${link("Apply to host", "/host/apply")}`, `- ${link("How hosting works", "/for-hosts")}`].join("\n")),
+    footer("/for-hosts/features"),
   );
 
 const city: MarkdownRenderer = async ({ city: slug }, { now }) => {
@@ -356,6 +366,7 @@ const placeType: MarkdownRenderer = async ({ city: citySlug, type: typeSlug }, {
 export const MARKDOWN_RENDERERS: Record<MarkdownRouteId, MarkdownRenderer> = {
   root,
   "for-hosts": forHosts,
+  "for-hosts-features": forHostsFeatures,
   brand,
   "brand-city": brandCity,
   event,

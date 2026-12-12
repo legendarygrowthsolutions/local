@@ -1,4 +1,5 @@
 /** View models returned by the API. Phase 2 must keep these shapes. */
+import type { PlatformOffer } from "@/lib/events/offers";
 import type { Area, Category, City, Host } from "./catalog";
 import type { JourneyTemplate } from "./journey";
 import type { Block, Listing, Resource, Session, SlotRule, TicketType, Venue } from "./listing";
@@ -73,6 +74,8 @@ export interface ListingDetail {
   sessions: (Session & { remaining: number })[];
   ticketTypes: (TicketType & { remaining: number })[];
   similar: ListingCard[];
+  /** Listing-only events: every platform that sells it, cheapest first (sold-out ones last). Empty when booking is here or there is no link. */
+  offers: PlatformOffer[];
 }
 
 export interface VenueDetail {

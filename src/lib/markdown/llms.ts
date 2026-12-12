@@ -56,6 +56,7 @@ export async function buildLlmsTxt(now = new Date(), { fresh = false } = {}): Pr
     "## Optional",
     "",
     `- [Host with us](${absUrl("/for-hosts")}): for organisers and venues who want to list on ${SITE_NAME}`,
+    `- [Features for hosts](${absUrl("/for-hosts/features")}): every ticketing, court booking, check-in, festival, payout and reporting feature`,
     `- [Sitemap](${absUrl("/sitemap.xml")})`,
     "",
   );

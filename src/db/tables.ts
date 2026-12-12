@@ -50,11 +50,15 @@ export interface ListingsTable {
   updatedAt?: string | null;
   /** See 0014_reviews: blended rating (null = none) and how many ratings it is from. Set by repo.ratings only. */
   rating?: number | null; ratingCount?: number;
+  /** See 0017_festival: JSON FestivalConfig (null = an ordinary listing), and the staff-catalogue version (only repo.listings.bumpOpsVersion writes it). */
+  festival?: Json | null; opsVersion?: number;
 }
 export interface ListingSessionsTable { id: string; listingId: string; startsAt: string; endsAt: string; capacity: number; sold: number; label: string }
 export interface TicketTypesTable {
   id: string; listingId: string; sessionId: string | null; name: string; description: string; price: number; qty: number; sold: number;
   perOrderMax: number; isPass: Bool; sort: number;
+  /** See 0017_festival. `counterPrice` is paise; `includes` is JSON PassIncludes. */
+  kind: string; itemKey: string | null; counterPrice: number | null; channel: string; includes: Json | null;
 }
 export interface VenuesTable {
   id: string; hostId: string; cityId: string; areaId: string; templateId: string; slug: string; name: string; summary: string;
@@ -94,7 +98,11 @@ export interface BookingsTable {
   paymentRef: string | null; seeded: Bool; checkedInAt: string | null;
   source: string; paymentMethod: string | null; amountDue: number; notes: string | null; rescheduledCount: number; rescheduledFrom: string | null;
   createdBy: string | null; groupId: string | null;
+  /** JSON of the discount rule applied automatically (see TicketDiscount); null = none, or a coupon. */
+  discountRule: Json | null;
 }
+/** Another platform selling the same imported event. `priceFrom` is paise; null = free. */
+export interface ListingOffersTable { listingId: string; source: string; url: string; priceFrom: number | null; soldOut: Bool; checkedAt: string }
 export interface BookingEventsTable { id: string; bookingId: string; kind: string; actorUserId: string | null; actorRole: string; data: Json | null; createdAt: string }
 export interface NotificationsTable {
   id: string; bookingId: string; kind: string; dedupeKey: string; recipient: string; audience: string; channel: string; status: string;
@@ -152,6 +160,50 @@ export interface ImportRunsTable {
   progress: Json | null; error: string | null; snapshot: string | null; summary: Json | null;
 }
 
+
+// ---------- festivals (0017_festival). `balance` / `amount` / `balanceAfter`: paise for purse 'cash', units for item purses. ----------
+export interface EntitlementsTable {
+  id: string; listingId: string; bookingId: string; userId: string; kind: string; itemKey: string; label: string; sessionId: string | null;
+  qty: number; used: number; source: string; createdAt: string;
+}
+export interface RedemptionsTable {
+  id: string; entitlementId: string; bookingId: string; listingId: string; kind: string; qty: number; boothId: string | null; operatorId: string;
+  cardId: string | null; day: string; requestId: string; createdAt: string;
+}
+export interface BoothsTable { id: string; listingId: string; name: string; type: string; itemKey: string | null; allowCustomAmount: Bool; active: Bool; sort: number; gstRate: number; gstInclusive: Bool; vendor: Json | null }
+export interface BoothItemsTable { id: string; boothId: string; listingId: string; name: string; price: number; active: Bool; sort: number }
+export interface EventStaffTable {
+  id: string; listingId: string; phone: string; userId: string | null; name: string | null; boothIds: Json | null; permissions: Json; status: string; createdAt: string;
+}
+export interface WalletCardsTable {
+  id: string; listingId: string; uid: string; userId: string | null; bookingId: string | null; holderName: string | null; holderPhone: string | null;
+  status: string; issuedBy: string; issuedBoothId: string | null; issuedAt: string; replacedById: string | null;
+}
+export interface WalletBalancesTable { cardId: string; purse: string; balance: number }
+export interface WalletLedgerTable {
+  id: string; listingId: string; cardId: string; purse: string; type: string; amount: number; balanceAfter: number; collected: number; method: string | null;
+  boothId: string | null; operatorId: string; note: string | null; items: Json | null; refId: string | null; bookingId: string | null; day: string; requestId: string;
+  createdAt: string; tax: Json | null; discount: Json | null;
+}
+/** `value`: hundredths of a percent (pct) or paise (flat); `maxDiscount`: paise. `hostId` null = platform rule. */
+export interface DiscountRulesTable {
+  id: string; hostId: string | null; listingId: string | null; name: string; active: Bool; target: string; boothIds: Json | null; kind: string; value: number;
+  maxDiscount: number | null; audience: string; tag: string | null; createdBy: string | null; createdAt: string; updatedAt: string;
+}
+/** `hostId` '' = a tag given by the platform. */
+export interface MemberTagsTable { hostId: string; phone: string; tag: string; name: string | null; createdBy: string | null; createdAt: string }
+export interface OpsRequestsTable { listingId: string; key: string; kind: string; result: Json | null; operatorId: string; createdAt: string }
+export interface OpsEventsTable {
+  id: string; listingId: string; kind: string; boothId: string | null; operatorId: string; cardId: string | null; bookingId: string | null; data: Json | null; createdAt: string;
+}
+
+// ---------- open games (0021_play_sessions). `totalCost` is paise; times are UTC ISO strings. ----------
+export interface PlaySessionsTable {
+  id: string; cityId: string; sport: string; venueId: string; hostUserId: string; startsAt: string; endsAt: string;
+  spots: number; joined: number; totalCost: number | null; note: string | null; status: string; createdAt: string;
+}
+export interface PlaySessionPlayersTable { sessionId: string; userId: string; joinedAt: string }
+
 export interface Database {
   cities: CitiesTable;
   areas: AreasTable;
@@ -183,6 +235,9 @@ export interface Database {
   media: MediaTable;
   listingRevisions: ListingRevisionsTable;
   bookingEvents: BookingEventsTable;
+  listingOffers: ListingOffersTable;
+  discountRules: DiscountRulesTable;
+  memberTags: MemberTagsTable;
   notifications: NotificationsTable;
   guides: GuidesTable;
   guideItems: GuideItemsTable;
@@ -192,4 +247,16 @@ export interface Database {
   reviews: ReviewsTable;
   ratingSummaries: RatingSummariesTable;
   importRuns: ImportRunsTable;
+  entitlements: EntitlementsTable;
+  redemptions: RedemptionsTable;
+  booths: BoothsTable;
+  boothItems: BoothItemsTable;
+  eventStaff: EventStaffTable;
+  walletCards: WalletCardsTable;
+  walletBalances: WalletBalancesTable;
+  walletLedger: WalletLedgerTable;
+  opsRequests: OpsRequestsTable;
+  opsEvents: OpsEventsTable;
+  playSessions: PlaySessionsTable;
+  playSessionPlayers: PlaySessionPlayersTable;
 }

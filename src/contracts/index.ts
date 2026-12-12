@@ -10,3 +10,6 @@ export * from "./guide";
 export * from "./place";
 export * from "./claim";
 export * from "./review";
+export * from "./festival";
+export * from "./play";
+export * from "./discounts";

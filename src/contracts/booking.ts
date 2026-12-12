@@ -1,3 +1,4 @@
+import { DISCOUNT_AUDIENCES, DISCOUNT_KINDS } from "@/lib/discounts/engine";
 import { z } from "zod";
 
 export const BookingStatusSchema = z.enum([
@@ -27,9 +28,18 @@ export const BookingItemSchema = z.object({
 });
 export type BookingItem = z.infer<typeof BookingItemSchema>;
 
+/** A discount rule applied automatically to a booking, and who pays for it (the organiser's payout, or the platform). */
+export const TicketDiscountSchema = z.object({
+  ruleId: z.string(), name: z.string(), kind: z.enum(DISCOUNT_KINDS), value: z.number(), audience: z.enum(DISCOUNT_AUDIENCES), tag: z.string().nullable(), amount: z.number(),
+  fundedBy: z.enum(["host", "platform"]),
+});
+export type TicketDiscount = z.infer<typeof TicketDiscountSchema>;
+
 export const PriceBreakdownSchema = z.object({
   subtotal: z.number(),
+  /** Taken off the ticket value: by the coupon (`couponCode`), or by `discountRule` when that is set. Never both. */
   discount: z.number(),
+  discountRule: TicketDiscountSchema.optional(),
   convenienceFee: z.number(),
   gstOnFee: z.number(),
   total: z.number(),
@@ -110,7 +120,7 @@ export const HoldRequestSchema = z.object({
   sessionId: z.string().max(60).nullable().optional(),
   tickets: z
     .array(z.object({ ticketTypeId: z.string().max(60), qty: z.number().int().min(1).max(50) }))
-    .max(20)
+    .max(80) // a multi-day order is one line per day per item
     .optional(),
   slots: z
     .object({

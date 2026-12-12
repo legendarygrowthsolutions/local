@@ -15,7 +15,7 @@
  * Pure: no database or server-only imports, so the CLI, the admin import and unit tests share it.
  */
 import { createHash } from "node:crypto";
-import type { Area, Host, Listing, Resource, Session, SlotRule, TicketType, Venue } from "@/contracts";
+import { STANDARD_TICKET, type Area, type Host, type Listing, type Resource, type Session, type SlotRule, type TicketType, type Venue } from "@/contracts";
 import { slugify } from "@/lib/slug";
 
 // ---------------------------------------------------------------------------
@@ -583,6 +583,7 @@ export function transformEvent(e: KmEvent, city: CityContext, now: Date): KmEven
       sold: t.soldOut ? 200 : 0,
       perOrderMax: 10,
       isPass: false,
+      ...STANDARD_TICKET,
     }));
   return { sourceId: e.id, name: title, host, listing, sessions, tickets };
 }

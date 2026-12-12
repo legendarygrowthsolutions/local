@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FestivalConfigSchema, TicketFestivalFieldsSchema } from "./festival";
 
 export const SessionSchema = z.object({
   id: z.string(),
@@ -22,7 +23,10 @@ export const TicketTypeSchema = z.object({
   qty: z.number(),
   sold: z.number(),
   perOrderMax: z.number(),
+  /** Valid on every session. Always true when `kind` is `pass` (the mappers keep the two in step). */
   isPass: z.boolean(),
+  // Festival fields (contracts/festival): kind, itemKey, counterPrice, channel, includes. All default, so plain tickets are `standard`.
+  ...TicketFestivalFieldsSchema.shape,
 });
 export type TicketType = z.infer<typeof TicketTypeSchema>;
 
@@ -68,6 +72,10 @@ export const ListingSchema = z.object({
   /** Blended rating from this entity's own rating summaries (see contracts/review). Read-only: set by repo.ratings. */
   rating: z.number().nullable().optional(),
   ratingCount: z.number().optional(),
+  /** Multi-day event setup (contracts/festival). Absent / null / `enabled: false` = an ordinary listing. Use `festivalOf()`. */
+  festival: FestivalConfigSchema.nullable().optional(),
+  /** Bumped whenever a price or option staff devices show changes (see "Stale prices" in contracts/festival). Read-only: set by repo.listings.bumpOpsVersion. */
+  opsVersion: z.number().optional(),
 });
 export type Listing = z.infer<typeof ListingSchema>;
 

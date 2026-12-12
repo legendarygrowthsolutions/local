@@ -6,7 +6,8 @@ import type { BookingEvent, NotificationRecord } from "@/repositories/types";
 import { newId, randomCode } from "@/lib/crypto";
 import { addDays, daysBetween, formatWhen, fromISO, istParts, toISO, weekdayOf } from "@/lib/time";
 import { buildCourtLine, buildTicketLines, courtItem, courtLabel, courtSlots, ticketValue } from "./booking-items";
-import { rescheduleBooking } from "./bookings";
+import { FESTIVAL_FIXED_DAYS, FESTIVAL_USED, festivalBookingUsed, grantEntitlements, rescheduleBooking } from "./bookings";
+import { buildFestivalLines, isFestival, revokeEntitlements } from "./festival";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { assertOperate, hostTargets, type HostBookingRow, type HostContext, bookingRow } from "./host";
 import { canEditBookings, canOverridePrice, hostSettings } from "./host-settings";
@@ -40,6 +41,13 @@ function priceOverride(ctx: HostContext, price: number | undefined, computed: nu
   if (price === undefined) return computed;
   if (!canOverridePrice(ctx)) throw forbidden("Only the owner can change prices");
   return r2(price);
+}
+
+/** The multi-day event a booking is for, or null for every other booking. */
+async function festivalOfBooking(b: Pick<Booking, "listingId">) {
+  if (!b.listingId) return null;
+  const l = await repo.listings.byId(b.listingId);
+  return l && isFestival(l) ? l : null;
 }
 
 /** A booking for one of this member's venues or events. */
@@ -128,7 +136,10 @@ export async function createHostBooking(ctx: HostContext, input: HostBookingInpu
       const listing = listings.find((l) => l.id === req.listingId);
       if (!listing) throw notFound("Listing not found");
       const tpl = (await repo.templates.byId(listing.templateId))!;
-      const lines = await buildTicketLines(listing, tpl, req, now, { ignoreOrderLimits: true });
+      // A multi-day event sells per-day entry, add-ons and passes at counter prices; `req.sessionId` is ignored.
+      const lines = isFestival(listing)
+        ? await buildFestivalLines(listing, tpl, { tickets: req.tickets ?? [] }, now, { channel: "counter", userId: user.id, ignoreOrderLimits: true })
+        : await buildTicketLines(listing, tpl, req, now, { ignoreOrderLimits: true });
       const subtotal = input.paymentMethod === "complimentary" ? 0 : priceOverride(ctx, input.price, lines.subtotal);
       // A price override spreads across the lines so per-line totals still add up.
       const factor = lines.subtotal > 0 ? subtotal / lines.subtotal : 0;
@@ -139,6 +150,7 @@ export async function createHostBooking(ctx: HostContext, input: HostBookingInpu
     await event(b.id, "created", ctx, { source: "host", paymentMethod: input.paymentMethod, price: b.price.total }, now);
     return b;
   });
+  await grantEntitlements(booking.id);
   if (input.notify) queueNotification(booking.id, "confirmed", { actor: "host" });
   return booking;
 }
@@ -283,6 +295,7 @@ export async function extendBooking(ctx: HostContext, id: string, input: ExtendB
     const b = await ownBooking(ctx, id);
     if (!EDITABLE.includes(b.status)) throw conflict("Only confirmed bookings can be extended");
     const court = courtItem(b);
+    if (await festivalOfBooking(b)) throw badRequest(FESTIVAL_FIXED_DAYS);
     if (b.kind !== "venue" || !court || !b.venueId) throw badRequest("Only court bookings can be extended");
     const venue = (await repo.venues.byId(b.venueId))!;
     const { ymd: date, mins: curEnd } = fromISO(court.endsAt!);
@@ -417,6 +430,12 @@ export async function markNoShow(ctx: HostContext, id: string, now = new Date())
     const b = await ownBooking(ctx, id);
     if (b.status === "no_show") throw conflict("Already marked as a no-show");
     if (b.status !== "confirmed") throw conflict(b.status === "checked_in" ? "This guest was checked in" : "Only confirmed bookings can be marked as a no-show");
+    if (await festivalOfBooking(b)) {
+      // A multi-day booking starts on its first day but is only missed once its LAST day is over,
+      // and never if the guest was let in or used anything on any day.
+      if (new Date(b.endsAt).getTime() > now.getTime()) throw badRequest("You can mark a no-show once the last day of this booking is over");
+      if (await festivalBookingUsed(b.id)) throw conflict("This guest has already used part of this booking");
+    }
     if (new Date(b.startsAt).getTime() > now.getTime()) throw badRequest("You can mark a no-show once the booking has started");
     const unpaid = b.amountDue ?? 0;
     const updated = (await repo.bookings.update(b.id, { status: "no_show", amountDue: 0 }))!;
@@ -458,14 +477,19 @@ export async function cancelByHost(ctx: HostContext, id: string, input: { refund
   assertCanEdit(ctx);
   const b = await ownBooking(ctx, id);
   if (!CANCELLABLE.includes(b.status)) throw conflict("This booking can't be cancelled");
+  const festival = await festivalOfBooking(b);
+  // Once the guest was let in, used an add-on or moved a credit onto a card, the order can't be undone as a whole.
+  if (festival && (await festivalBookingUsed(b.id))) throw conflict(FESTIVAL_USED, "cancel_not_allowed");
   const setting = hostSettings(ctx.host).cancellation.hostCancelRefundPct;
   if (input.refundPct !== undefined && input.refundPct !== setting && !ctx.isOwner) throw forbidden("Only the owner can choose a different refund");
   const pct = input.refundPct ?? setting;
   // Only money that came through the gateway can be sent back automatically.
   const online = !!b.paymentRef && b.price.total > 0;
   const amount = online ? r2((ticketValue(b) * pct) / 100) : 0;
-  const booking = await cancelWithRefund(id, [b.status], amount, "host_cancelled", now);
+  const booking = await cancelWithRefund(id, [b.status], amount, "host_cancelled", now, festival ? async () => ((await festivalBookingUsed(id)) ? FESTIVAL_USED : null) : undefined);
   await repo.bookings.update(id, { amountDue: 0 });
+  // After the status change, so a reader can't put the rows back (see revokeEntitlements).
+  if (festival) await revokeEntitlements(id);
   await event(id, "cancelled", ctx, { reason: input.reason ?? null, refundAmount: amount, refundPct: online ? pct : null, offline: !online }, now);
   if (input.notify ?? true) queueNotification(id, "cancelled", { actor: "host", refundAmount: amount });
   return { booking: { ...booking, amountDue: 0 }, refundAmount: amount };
@@ -473,7 +497,8 @@ export async function cancelByHost(ctx: HostContext, id: string, input: { refund
 
 export async function rescheduleByHost(ctx: HostContext, id: string, input: z.infer<typeof HostRescheduleSchema>, now = new Date()) {
   assertCanEdit(ctx);
-  await ownBooking(ctx, id);
+  const b = await ownBooking(ctx, id);
+  if (await festivalOfBooking(b)) throw conflict(FESTIVAL_FIXED_DAYS, "reschedule_not_allowed");
   return rescheduleBooking(id, input.to, { userId: null, byHost: { ctxUserId: ctx.user.id } }, now);
 }
 
@@ -547,6 +572,8 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
   const guestNoShowCount = await guestNoShows(b);
   const extendOptions: HostBookingDetail["extendOptions"] = [];
   const court = courtItem(b);
+  const festival = !!(await festivalOfBooking(b));
+  const festivalUsed = festival && (await festivalBookingUsed(b.id));
   if (editable && b.kind === "venue" && court && b.venueId) {
     const resource = (await repo.venues.resources([b.venueId])).find((r) => r.id === court.resourceId);
     const rule = resource ? (await repo.venues.slotRules([resource.id]))[0] : null;
@@ -578,11 +605,11 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
       edit: editable,
       price: canOverridePrice(ctx, s),
       extend: editable && b.kind === "venue",
-      reschedule: ["confirmed", "requested"].includes(b.status) && canEditBookings(ctx) && new Date(b.endsAt).getTime() > now.getTime(),
-      cancel: CANCELLABLE.includes(b.status) && canEditBookings(ctx),
+      reschedule: !festival && ["confirmed", "requested"].includes(b.status) && canEditBookings(ctx) && new Date(b.endsAt).getTime() > now.getTime(),
+      cancel: CANCELLABLE.includes(b.status) && canEditBookings(ctx) && !festivalUsed,
       settle: (b.amountDue ?? 0) > 0 && (payAtVenue || canEditBookings(ctx)),
       markPaid: payAtVenue && (b.amountDue ?? 0) > 0 && ["confirmed", "checked_in"].includes(b.status),
-      noShow: b.status === "confirmed" && new Date(b.startsAt).getTime() <= now.getTime(),
+      noShow: b.status === "confirmed" && (festival ? new Date(b.endsAt).getTime() <= now.getTime() && !festivalUsed : new Date(b.startsAt).getTime() <= now.getTime()),
       undoNoShow: b.status === "no_show",
     },
     payAtVenue,
@@ -604,7 +631,8 @@ export async function hostListingInventory(ctx: HostContext, listingId: string) 
   const inv = (await loadInventory([listing])).get(listing.id)!;
   return {
     sessions: inv.upcoming.map((s) => ({ id: s.id, label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, remaining: s.remaining })),
-    tickets: inv.tickets.map((t) => ({ id: t.id, name: t.name, price: ctx.isOwner ? t.price : null, remaining: t.remaining, sessionId: t.sessionId, isPass: t.isPass })),
+    // A multi-day event is sold at counter prices from the console (see createHostBooking), so quote those.
+    tickets: inv.tickets.map((t) => ({ id: t.id, name: t.name, price: ctx.isOwner ? (isFestival(listing) ? t.counterPrice ?? t.price : t.price) : null, remaining: t.remaining, sessionId: t.sessionId, isPass: t.isPass })),
   };
 }
 

@@ -16,6 +16,12 @@ import * as m0013 from "./migrations/0013_content_updated_at";
 import * as m0014 from "./migrations/0014_reviews";
 import * as m0015 from "./migrations/0015_import_runs";
 import * as m0016 from "./migrations/0016_host_contact";
+import * as m0017 from "./migrations/0017_festival";
+import * as m0018 from "./migrations/0018_booth_gst";
+import * as m0019 from "./migrations/0019_booth_vendor";
+import * as m0020 from "./migrations/0020_listing_offers";
+import * as m0021 from "./migrations/0021_play_sessions";
+import * as m0022 from "./migrations/0022_discounts";
 
 /** Static list (no filesystem scan) so it works the same from scripts, tests and the bundled server. */
 export const migrations: Record<string, Migration> = {
@@ -35,6 +41,12 @@ export const migrations: Record<string, Migration> = {
   "0014_reviews": m0014,
   "0015_import_runs": m0015,
   "0016_host_contact": m0016,
+  "0017_festival": m0017,
+  "0018_booth_gst": m0018,
+  "0019_booth_vendor": m0019,
+  "0020_listing_offers": m0020,
+  "0021_play_sessions": m0021,
+  "0022_discounts": m0022,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { m } from "motion/react";
-import { CircleAlert, ExternalLink, Pencil } from "lucide-react";
+import { CircleAlert, ExternalLink, Pencil, Tent } from "lucide-react";
 import type { HostListingRow } from "@/services/host";
 import { useHostListings } from "@/lib/api/host-hooks";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/states";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/pricing";
+import { cn } from "@/lib/utils";
 import { ListingStatus } from "./bits";
 
 const FILTERS = [
@@ -49,7 +50,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
         />
       ) : (
         <div className="overflow-hidden rounded-[20px] border border-line bg-surface">
-          <div className="hidden grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_88px] gap-4 border-b border-line px-5 py-3 text-xs font-semibold text-muted md:grid">
+          <div className="hidden grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_124px] gap-4 border-b border-line px-5 py-3 text-xs font-semibold text-muted md:grid">
             <span>Listing</span>
             <span>Booking type</span>
             <span>Sold</span>
@@ -59,7 +60,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
           </div>
           <ul className="divide-y divide-line">
             {rows.map((r, i) => (
-              <m.li key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.02 } }} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 md:grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_88px] md:px-5">
+              <m.li key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.02 } }} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 md:grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_124px] md:px-5">
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{r.title}</p>
                   <p className="truncate text-sm text-muted">{r.whenLabel}</p>
@@ -84,6 +85,17 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
                   {r.publicHref && (
                     <Link href={r.publicHref} target="_blank" className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`View ${r.title} on local.`}>
                       <ExternalLink className="size-4" />
+                    </Link>
+                  )}
+                  {r.eventTools && (
+                    <Link
+                      href={r.eventTools.href}
+                      title={r.eventTools.on ? "Event tools (on)" : "Event tools: per-day entry, add-ons, passes, tap cards, booths and staff"}
+                      className={cn("flex h-9 items-center justify-center gap-1.5 rounded-lg max-md:px-2.5 md:w-9", r.eventTools.on ? "bg-tint text-brand-ink hover:bg-[#cbe9eb]" : "max-md:border max-md:border-line-strong hover:bg-field")}
+                      aria-label={`Event tools for ${r.title}${r.eventTools.on ? " (on)" : ""}`}
+                    >
+                      <Tent className="size-4" />
+                      <span className="text-[13px] font-semibold md:hidden">Event tools</span>
                     </Link>
                   )}
                   <Link href={r.editHref} className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${r.title}`}>

@@ -2,9 +2,12 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Listing, Session, TicketType } from "@/contracts";
+import { STANDARD_TICKET, type Listing, type Session, type TicketType } from "@/contracts";
 import type { Db } from "@/db/client";
 import * as M from "@/db/mappers";
+import type * as T from "@/db/tables";
+import { km, sameEvent } from "@/lib/events/match";
+import { PLATFORM_NAMES, offerFromTiers } from "@/lib/events/offers";
 import { hostSlugFrom } from "@/lib/slug";
 import { badRequest, conflict } from "./errors";
 
@@ -61,6 +64,8 @@ export interface SyncReport {
   updated: { title: string; url: string; changes: string[] }[];
   removed: { title: string; url: string; why: "duplicate" | "no longer listed" }[];
   notes: string[];
+  /** Events found on two or more platforms: the listing links to each, with its price there. */
+  multi: { title: string; platforms: string[] }[];
   ms: number;
 }
 
@@ -71,7 +76,7 @@ const CENTER = { lat: 21.1458, lng: 79.0882 };
 const PAID_TPL = "tpl_info_paid";
 const FREE_TPL = "tpl_info";
 const PRIORITY: Record<Src, number> = { bookmyshow: 0, district: 1, ticketwings: 2, sortmyscene: 3 };
-const PLATFORM: Record<Src, string> = { bookmyshow: "BookMyShow", district: "District", ticketwings: "TicketWings", sortmyscene: "SortMyScene" };
+const PLATFORM: Record<Src, string> = PLATFORM_NAMES;
 // next.config.ts images.remotePatterns: other hosts would break next/image.
 const IMG_HOSTS = ["cdn.district.in", "assets-in.bmscdn.com", "app.ticketwings.in", "cdn.sortmyscene.com"];
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
@@ -102,8 +107,6 @@ const SKIP = /water ?park|theme park|amusement|\bday out\b|timezone|jus jumpin|t
 // ---------- helpers ----------
 const hash = (s: string, n = 8) => createHash("sha1").update(s).digest("hex").slice(0, n);
 const slugify = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
-  Math.hypot((a.lat - b.lat) * 111.2, (a.lng - b.lng) * 111.2 * Math.cos((a.lat * Math.PI) / 180));
 const clean = (s: unknown) => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 /** Titles in ALL CAPS become Title Case; everything else is left as published. */
 const tidyTitle = (s: string) => {
@@ -118,15 +121,6 @@ function ist(v: string | number | Date): string {
 }
 const ms = (s: string) => new Date(s).getTime();
 const addMins = (s: string, m: number) => ist(new Date(ms(s) + m * 60000));
-const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !["the", "and", "live", "nagpur", "with", "show"].includes(w)));
-function titleSim(a: string, b: string) {
-  const A = words(a);
-  const B = words(b);
-  if (!A.size || !B.size) return 0;
-  let n = 0;
-  for (const w of A) if (B.has(w)) n++;
-  return n / Math.min(A.size, B.size);
-}
 async function get(url: string, init?: RequestInit) {
   const r = await fetch(url, { ...init, headers: { "user-agent": UA, "accept-language": "en-IN", ...(init?.headers ?? {}) } });
   return r.status === 200 ? r.text() : null;
@@ -433,6 +427,7 @@ async function removeListings(db: Db, ids: string[]) {
   if (del.length) {
     await db.deleteFrom("userSaved").where("itemId", "in", del).execute();
     await db.deleteFrom("listingViews").where("targetId", "in", del).execute();
+    await db.deleteFrom("listingOffers").where("listingId", "in", del).execute();
     await db.deleteFrom("ticketTypes").where("listingId", "in", del).execute();
     await db.deleteFrom("listingSessions").where("listingId", "in", del).execute();
     await db.deleteFrom("listings").where("id", "in", del).execute();
@@ -452,6 +447,9 @@ interface Cand {
   hasImg: boolean;
   /** False when the venue isn't known (the point is just the city centre), so distance says nothing. */
   geo: boolean;
+  venue: string;
+  /** An existing row whose platform answered this run without it: that platform no longer lists the event. */
+  stale: boolean;
   ev?: Ev;
   ex?: Existing;
 }
@@ -472,7 +470,7 @@ async function run(db: Db, opts: SyncOptions): Promise<SyncReport> {
   const { from, to, dry, prune } = opts;
   const only = opts.only?.length ? opts.only : [...SOURCES];
   exportDir = opts.dir ?? EXPORT_DIR;
-  const report: SyncReport = { dry, from, to, sources: [], inRange: 0, duplicates: [], added: [], updated: [], removed: [], notes: [], ms: 0 };
+  const report: SyncReport = { dry, from, to, sources: [], inRange: 0, duplicates: [], added: [], updated: [], removed: [], notes: [], multi: [], ms: 0 };
   const t0 = Date.now();
   const nowMs = Date.now();
   const inRange = (s: string) => {
@@ -520,7 +518,7 @@ async function run(db: Db, opts: SyncOptions): Promise<SyncReport> {
     const geoOk = (venue: string, p: { lat: number; lng: number }) => !/to be announced|\btba\b/i.test(venue) && km(p, CENTER) > 0.05;
     for (const ev of incoming) {
       const ex = byUrl.get(ev.url);
-      cands.push({ key: ev.url, src: ev.src, url: ev.url, title: ex?.listing.title ?? ev.title, start: ev.sessions[0].start, lat: ev.lat, lng: ev.lng, hasImg: !!(ex?.listing.media.length || ev.img), geo: geoOk(ev.venue, ev) && (!ex || (ex.listing.lat != null && ex.listing.lng != null && geoOk(ex.listing.venueName ?? "", { lat: ex.listing.lat, lng: ex.listing.lng }))), ev, ex });
+      cands.push({ key: ev.url, src: ev.src, url: ev.url, title: ex?.listing.title ?? ev.title, start: ev.sessions[0].start, lat: ev.lat, lng: ev.lng, hasImg: !!(ex?.listing.media.length || ev.img), geo: geoOk(ev.venue, ev) && (!ex || (ex.listing.lat != null && ex.listing.lng != null && geoOk(ex.listing.venueName ?? "", { lat: ex.listing.lat, lng: ex.listing.lng }))), venue: ev.venue, stale: false, ev, ex });
     }
     for (const ex of existing) {
       if (ex.listing.externalUrl && seenUrl.has(ex.listing.externalUrl) && incoming.some((e) => e.url === ex.listing.externalUrl)) continue;
@@ -528,30 +526,32 @@ async function run(db: Db, opts: SyncOptions): Promise<SyncReport> {
       const { lat, lng } = ex.listing;
       // Imported rows always have a location; anything without one is not ours to dedupe.
       if (!first || lat == null || lng == null) continue;
-      cands.push({ key: ex.listing.id, src: srcOf(ex.listing), url: ex.listing.externalUrl ?? ex.listing.id, title: ex.listing.title, start: first.startsAt, lat, lng, hasImg: !!ex.listing.media.length, geo: geoOk(ex.listing.venueName ?? "", { lat, lng }), ex });
+      cands.push({ key: ex.listing.id, src: srcOf(ex.listing), url: ex.listing.externalUrl ?? ex.listing.id, title: ex.listing.title, start: first.startsAt, lat, lng, hasImg: !!ex.listing.media.length, geo: geoOk(ex.listing.venueName ?? "", { lat, lng }), venue: ex.listing.venueName ?? "", stale: !!fetched[srcOf(ex.listing)]?.length && inRange(first.startsAt), ex });
     }
 
     // 4. Duplicates (union-find over pairs).
     const parent = cands.map((_, i) => i);
     const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
     const why = new Map<string, string>();
+    const maybe: string[] = [];
     for (let i = 0; i < cands.length; i++)
       for (let j = i + 1; j < cands.length; j++) {
         const a = cands[i];
         const b = cands[j];
-        if (Math.abs(ms(a.start) - ms(b.start)) > 30 * 60000) continue;
-        const d = km(a, b);
-        const sim = titleSim(a.title, b.title);
-        // Title likeness can only relax the place test; with no known venue, it has to carry the match on its own.
-        const same = a.geo && b.geo ? d <= 0.2 || (d <= 2 && sim >= 0.6) : sim >= 0.6;
-        if (!same) continue;
+        // The rule (and why a title match is always needed) is in src/lib/events/match.ts.
+        const m = sameEvent(a, b);
+        if (m.possible) maybe.push(`"${a.title}" (${PLATFORM[a.src]}) and "${b.title}" (${PLATFORM[b.src]})`);
+        if (!m.same) continue;
+        const d = m.km;
+        const sim = m.sim;
         parent[find(j)] = find(i);
         why.set(`${a.key}|${b.key}`, `same start ${a.start.slice(0, 16)}, ${Math.round(d * 1000)} m apart${sim ? `, titles ${Math.round(sim * 100)}% alike` : ""}`);
       }
     const groups = new Map<number, Cand[]>();
     cands.forEach((c, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), c]));
+    // A copy its platform has dropped never leads: a platform that still sells the event takes the listing over.
     const rank = (a: Cand, b: Cand) =>
-      PRIORITY[a.src] - PRIORITY[b.src] || Number(!a.ex) - Number(!b.ex) || Number(!a.hasImg) - Number(!b.hasImg) || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
+      Number(a.stale) - Number(b.stale) || PRIORITY[a.src] - PRIORITY[b.src] || Number(!a.ex) - Number(!b.ex) || Number(!a.hasImg) - Number(!b.hasImg) || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
 
     const drops: string[] = []; // listing ids removed as duplicates
     const plan: { win: Cand; row?: Existing; merged: Cand[] }[] = [];
@@ -623,6 +623,38 @@ async function run(db: Db, opts: SyncOptions): Promise<SyncReport> {
       if (changes.length) updates.push({ ex, ev, changes });
     }
 
+    // 6b. Offers: one per platform for every copy of an event, on the listing that survives.
+    interface OfferPlan { listingId: string; title: string; fresh: T.ListingOffersTable[]; carried: T.ListingOffersTable[]; gone: Src[] }
+    const offerPlans: OfferPlan[] = [];
+    const offerRow = (listingId: string, c: Cand, tiers: { price: number; soldOut: boolean }[], checkedAt: string): T.ListingOffersTable => {
+      const o = offerFromTiers(tiers);
+      return { listingId, source: c.src, url: c.url, priceFrom: o.priceFrom === null ? null : Math.round(o.priceFrom * 100), soldOut: o.soldOut ? 1 : 0, checkedAt };
+    };
+    for (const p of plan) {
+      const listingId = p.row?.listing.id ?? (p.win.ev ? `l_${PREFIX}_${hash(p.win.ev.url)}` : null);
+      if (!listingId) continue;
+      const members = [p.win, ...p.merged];
+      // Members are in rank order, so the first of each platform is its best copy.
+      const fresh = new Map<Src, Cand>();
+      for (const m of members) if (m.ev && !fresh.has(m.src)) fresh.set(m.src, m);
+      const kept = new Map<Src, Cand>();
+      for (const m of members) if (!m.ev && m.ex?.listing.externalUrl && !m.stale && !fresh.has(m.src) && !kept.has(m.src)) kept.set(m.src, m);
+      // Only a platform that answered this run can be said to have dropped the event.
+      const gone = inRange(p.win.start) ? SOURCES.filter((s) => fetched[s]?.length && !fresh.has(s)) : [];
+      offerPlans.push({
+        listingId,
+        title: p.win.title,
+        fresh: [...fresh.values()].map((m) => offerRow(listingId, m, m.ev!.tiers, now)),
+        // What we knew about a platform that wasn't asked this run: kept, never overwriting a fresher row.
+        carried: [...kept.values()].map((m) => offerRow(listingId, m, m.ex!.tickets.map((t) => ({ price: t.price, soldOut: t.qty > 0 && t.sold >= t.qty })), m.ex!.listing.createdAt)),
+        gone,
+      });
+      const on = [...new Set([...fresh.keys(), ...kept.keys()])];
+      if (on.length > 1) report.multi.push({ title: p.win.title, platforms: on.sort((a, b) => PRIORITY[a] - PRIORITY[b]).map((s) => PLATFORM[s]) });
+    }
+    if (report.multi.length) report.notes.push(`${report.multi.length} ${report.multi.length === 1 ? "event is" : "events are"} on two or more platforms; each listing links to all of them with prices.`);
+    if (maybe.length) report.notes.push(`Same place and time but different titles, so kept as separate listings (check they really are different events): ${maybe.join("; ")}.`);
+
     // 7. Report.
     const titleOf = (c: Cand) => c.title;
     for (const p of plan)
@@ -659,7 +691,7 @@ async function run(db: Db, opts: SyncOptions): Promise<SyncReport> {
           .execute();
       }
       const tierRows = (lid: string, h: string, tiers: Tier[]) =>
-        tiers.map((t, i) => M.ticketToRow({ id: `t_${PREFIX}_${h}_${i + 1}`, listingId: lid, sessionId: null, name: t.name, description: "", price: t.price, qty: 200, sold: t.soldOut ? 200 : 0, perOrderMax: 10, isPass: false }, i));
+        tiers.map((t, i) => M.ticketToRow({ id: `t_${PREFIX}_${h}_${i + 1}`, listingId: lid, sessionId: null, name: t.name, description: "", price: t.price, qty: 200, sold: t.soldOut ? 200 : 0, perOrderMax: 10, isPass: false, ...STANDARD_TICKET }, i));
       const sessionRows = (lid: string, h: string, sessions: Ev["sessions"]) =>
         sessions.map((s, i) => M.sessionToRow({ id: `s_${PREFIX}_${h}_${i + 1}`, listingId: lid, startsAt: s.start, endsAt: s.end, capacity: 500, label: "Show", sold: 0 } as Session & { sold: number }));
       const hostFor = async (org: string) => {
@@ -726,6 +758,16 @@ async function run(db: Db, opts: SyncOptions): Promise<SyncReport> {
         if (changes.includes("tickets")) {
           await trx.deleteFrom("ticketTypes").where("listingId", "=", l.id).execute();
           await trx.insertInto("ticketTypes").values(tierRows(l.id, h, ev.tiers)).execute();
+        }
+      }
+
+      for (const o of offerPlans) {
+        const replace = [...new Set([...o.gone, ...o.fresh.map((x) => x.source)])];
+        if (replace.length) await trx.deleteFrom("listingOffers").where("listingId", "=", o.listingId).where("source", "in", replace).execute();
+        if (o.fresh.length) await trx.insertInto("listingOffers").values(o.fresh).execute();
+        for (const c of o.carried) {
+          const has = await trx.selectFrom("listingOffers").select("source").where("listingId", "=", o.listingId).where("source", "=", c.source).executeTakeFirst();
+          if (!has) await trx.insertInto("listingOffers").values(c).execute();
         }
       }
 

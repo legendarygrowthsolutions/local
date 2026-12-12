@@ -7,6 +7,9 @@ import type { BookingItemsTable, BookingsTable } from "@/db/tables";
 import { fromISO } from "@/lib/time";
 import type { TakenRange } from "@/lib/slots/engine";
 import type { BookingEvent, BrandSummary, NotificationRecord, PaymentRecord, Repository } from "../types";
+import { discountsRepository } from "./discounts";
+import { festivalListingMethods, festivalRepository } from "./festival";
+import { playRepository } from "./play";
 
 type PaymentRecordStatus = PaymentRecord["status"];
 
@@ -315,7 +318,12 @@ export const sqlRepository: Repository = {
         await db().updateTable("listings").set({ updatedAt: new Date().toISOString() }).where("id", "=", listingId).execute();
       });
     },
+    ...festivalListingMethods,
   },
+
+  festival: festivalRepository,
+  discounts: discountsRepository,
+  play: playRepository,
 
   content: {
     lastModified: async () => {
@@ -728,6 +736,13 @@ export const sqlRepository: Repository = {
         ...(orderId ? { orderId } : {}),
         status: p.status as PaymentRecordStatus,
         amount: M.fromPaise(p.amount),
+      })),
+  },
+
+  listingOffers: {
+    byListing: async (listingId) =>
+      (await db().selectFrom("listingOffers").selectAll().where("listingId", "=", listingId).execute()).map((r) => ({
+        source: r.source, url: r.url, priceFrom: r.priceFrom == null ? null : M.fromPaise(Number(r.priceFrom)), soldOut: Number(r.soldOut) === 1, checkedAt: r.checkedAt,
       })),
   },
 

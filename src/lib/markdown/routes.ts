@@ -13,6 +13,7 @@
 export const MARKDOWN_ROUTES = [
   { id: "root", pattern: "/" },
   { id: "for-hosts", pattern: "/for-hosts" },
+  { id: "for-hosts-features", pattern: "/for-hosts/features" },
   // Brands (hosts). `/h/<slug>` isn't listed: that page permanently redirects to `/b/<slug>`.
   { id: "brand", pattern: "/b/:brand" },
   { id: "brand-city", pattern: "/b/:brand/:city" },

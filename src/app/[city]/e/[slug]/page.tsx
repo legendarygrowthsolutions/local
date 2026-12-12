@@ -17,6 +17,7 @@ import { placeForListing } from "@/services/places-seo";
 import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { formatINR } from "@/lib/pricing";
 import { externalBooking } from "@/lib/external-booking";
+import { OtherPlatforms, PriceComparison } from "@/components/listing/platform-offers";
 import { cn } from "@/lib/utils";
 
 type Params = Promise<{ city: string; slug: string }>;
@@ -48,11 +49,17 @@ export default async function EventPage({ params }: { params: Params }) {
   const f = fromISO(first.startsAt);
   const durMins = Math.round((new Date(first.endsAt).getTime() - new Date(first.startsAt).getTime()) / 60000);
   const bookable = template.bookingMode !== "none";
-  const soldOut = card.urgency === "Sold out";
+  // Sold on other platforms: the main button goes to the lowest listed price that still has tickets (offers come sorted).
+  const best = d.offers[0] ?? null;
+  const multiPlatform = d.offers.length > 1;
+  const soldOut = d.offers.length ? d.offers.every((o) => o.soldOut) : card.urgency === "Sold out";
+  const fromPrice = best && !best.soldOut ? best.priceFrom : card.priceFrom;
   // Listing-only events with a ticketing page elsewhere send people there; without one the CTA is directions.
-  const external = bookable ? null : externalBooking(listing.externalUrl, card.priceFrom === null);
+  const external = bookable ? null : externalBooking(best?.url ?? listing.externalUrl, fromPrice === null);
   const ctaHref = bookable ? `/book/e/${listing.id}` : (external?.href ?? `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`);
   const ctaLabel = external?.label ?? card.ctaLabel;
+  // The ticket list below is the one the listing was imported from, which may not be the cheapest platform.
+  const primaryPlatform = externalBooking(listing.externalUrl, false)?.platform ?? null;
   const multi = sessions.length > 1;
   // Workshops run in batches; shows, garba nights and day passes just have dates.
   const batches = d.category.slug === "workshops";
@@ -64,12 +71,12 @@ export default async function EventPage({ params }: { params: Params }) {
         : template.schedule === "multi_day"
           ? { icon: <CalendarDays />, title: card.whenLabel, sub: `${sessions.length} days · day tickets or a season pass` }
           : { icon: <CalendarDays />, title: formatDate(f.ymd), sub: formatRange(first.startsAt, first.endsAt) };
-  const priceSub = template.bookingMode === "rsvp" ? "RSVP to save a spot" : template.bookingMode === "none" ? (external?.note ?? (card.priceFrom === null ? "Free entry" : "Pay at the venue")) : card.urgency ?? "Inclusive of taxes, fees extra";
+  const priceSub = template.bookingMode === "rsvp" ? "RSVP to save a spot" : template.bookingMode === "none" ? (multiPlatform ? `Lowest listed price, on ${best!.platform}` : (external?.note ?? (card.priceFrom === null ? "Free entry" : "Pay at the venue"))) : card.urgency ?? "Inclusive of taxes, fees extra";
 
   const durLabel = durMins > 0 && durMins < 1440 ? (durMins >= 60 ? `${Math.floor(durMins / 60)} h${durMins % 60 ? ` ${durMins % 60} min` : ""}` : `${durMins} min`) : null;
   const pills = [d.category.singular, d.subcategory?.name, listing.ageLimit !== "All ages" ? listing.ageLimit : null, listing.languages.join(" · ")].filter((x): x is string => !!x);
-  const priceShort = card.priceFrom === null ? "Free" : formatINR(card.priceFrom);
-  const priceTitle = template.bookingMode === "registration" ? "Entry from" : card.priceFrom === null ? "Entry" : "Starts from";
+  const priceShort = fromPrice === null ? "Free" : formatINR(fromPrice);
+  const priceTitle = template.bookingMode === "registration" ? "Entry from" : fromPrice === null ? "Entry" : "Starts from";
   // What the share button sends (WhatsApp-friendly lines), followed by the canonical link.
   const share = {
     url: abs(card.href),
@@ -77,7 +84,7 @@ export default async function EventPage({ params }: { params: Params }) {
       listing.title,
       `📅 ${template.schedule === "single" ? `${formatDate(f.ymd)} · ${formatRange(first.startsAt, first.endsAt)}` : card.whenLabel}`,
       `📍 ${listing.venueName}, ${d.area.name}, ${d.city.name}`,
-      `🎟️ ${card.priceFrom === null ? "Free" : `From ${priceShort}`}`,
+      `🎟️ ${fromPrice === null ? "Free" : `From ${priceShort}`}`,
     ].join("\n"),
   };
 
@@ -134,8 +141,14 @@ export default async function EventPage({ params }: { params: Params }) {
               </Section>
             )}
 
+            {multiPlatform && (
+              <Section title="Where to book">
+                <PriceComparison offers={d.offers} />
+              </Section>
+            )}
+
             {d.ticketTypes.length > 0 && template.bookingMode !== "rsvp" && (
-              <Section title={template.bookingMode === "registration" ? "Divisions" : "Tickets"}>
+              <Section title={template.bookingMode === "registration" ? "Divisions" : multiPlatform && primaryPlatform ? `Tickets on ${primaryPlatform}` : "Tickets"}>
                 <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
                   {d.ticketTypes.map((t) => (
                     <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
@@ -188,6 +201,7 @@ export default async function EventPage({ params }: { params: Params }) {
               {soldOut ? "Sold out" : ctaLabel}
             </Link>
             <p className="text-center text-xs text-muted">{priceSub}</p>
+            {multiPlatform && <OtherPlatforms offers={d.offers.slice(1)} />}
           </div>
         </aside>
       </div>

@@ -7,6 +7,10 @@ export interface Draft {
   sessionId?: string | null;
   passMode?: boolean;
   tickets: Record<string, number>;
+  /** Multi-day events: how many people the order is for (drives day-entry quantity). Default 1. */
+  people?: number;
+  /** Multi-day events: the session ids of the days picked. */
+  days?: string[];
   date?: string;
   sport?: string;
   resourceId?: string | "any";

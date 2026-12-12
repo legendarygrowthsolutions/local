@@ -251,6 +251,15 @@ export function Explorer({
 
       {sport && theme && sport.intro && <SportHero theme={theme} intro={sport.intro} stats={sport.stats} gearVenues={sport.gearVenues} name={sub?.name ?? theme.slug} />}
       {sport && <PlayBands bands={sport.bands} active={filters.time} onPick={(time) => sync({ ...filters, time })} />}
+      {sport && (
+        <Link href={sub ? `/${city}/play/${sub.slug}` : `/${city}/play`} className="mx-5 flex items-center justify-between gap-3 rounded-[20px] border border-line bg-surface px-4 py-3.5 hover:border-ink/30 md:mx-0">
+          <span className="flex flex-col">
+            <b className="text-[15px]">Need players?</b>
+            <span className="text-[13px] text-muted">Join an open {sub ? `${sub.name.toLowerCase()} ` : ""}game near you, or post your own</span>
+          </span>
+          <span className="flex-none rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-white">Open games</span>
+        </Link>
+      )}
       {sport && theme && <BeginnerCard theme={theme} gearVenues={sport.gearVenues} onShowGear={() => sync({ ...filters, gear: "1" })} />}
 
       {searchMode && enabled && (

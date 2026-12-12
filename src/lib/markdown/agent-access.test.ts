@@ -43,6 +43,7 @@ describe("content negotiation (pure)", () => {
   it.each([
     ["/", "root"],
     ["/for-hosts", "for-hosts"],
+    ["/for-hosts/features", "for-hosts-features"],
     ["/b/some-host", "brand"],
     ["/b/some-host/nagpur", "brand-city"],
     ["/nagpur/p/some-place", "place"],
@@ -181,6 +182,7 @@ describe("handlers", () => {
     expect(h.text.startsWith(`# ${host.brandName.replace(/([\\`*_[\]<>])/g, "\\$1")}`)).toBe(true);
     expect((await md("/")).text).toMatch(/## Cities\n\n(- .+\n)*- \[Nagpur\]\(/);
     expect((await md("/for-hosts")).text).toMatch(/^# Host with us/);
+    expect((await md("/for-hosts/features")).text).toMatch(/^# Event ticketing & court booking features for hosts\n[\s\S]*## Sports court and turf booking\n\n.+\n\n- \*\*Courts by the slot:\*\*/);
   });
 
   it("missing pages are markdown 404s", async () => {

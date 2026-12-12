@@ -1,4 +1,5 @@
 import "server-only";
+import { revokeEntitlements } from "./festival/entitlements";
 import { BookingStatusSchema } from "@/contracts";
 import type {
   Booking, Category, CategoryInput, City, CityInput, Host, JourneyTemplate, Listing, TemplateInput, User, Venue,
@@ -620,6 +621,8 @@ export async function adminRefund(id: string, refundPct: 0 | 50 | 100) {
   if (!["confirmed", "requested", "checked_in"].includes(b.status)) throw conflict("Only confirmed bookings can be cancelled");
   const amount = r2(((b.price.subtotal - b.price.discount) * refundPct) / 100);
   await cancelWithRefund(id, [b.status], amount, "support_refund");
+  // Multi-day event bookings: take back whatever hasn't been used (no-op for other bookings).
+  await revokeEntitlements(id).catch(() => undefined);
   await repo.bookingEvents.insert({ id: newId("be"), bookingId: id, kind: "cancelled", actorUserId: null, actorRole: "admin", data: { refundAmount: amount, refundPct }, createdAt: new Date().toISOString() });
   queueNotification(id, "cancelled", { actor: "admin", refundAmount: amount });
   return { refundAmount: amount };

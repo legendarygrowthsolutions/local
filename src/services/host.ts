@@ -2,7 +2,7 @@ import "server-only";
 import { storeDocument, storeImages } from "./media";
 import { newId } from "@/lib/crypto";
 import {
-  isPayAtVenue,
+  isPayAtVenue, STANDARD_TICKET,
   type Booking, type EventListingInput, type Host, type HostApplicationInput, type HostMember, type JourneyTemplate, type Listing, type ListingInput, type Resource,
   type Session, type SlotRule, type TicketType, type User, type Venue, type VenueInput,
 } from "@/contracts";
@@ -15,6 +15,8 @@ import { formatINR } from "@/lib/pricing";
 import { hostPayouts } from "./payouts";
 import { ServiceError, badRequest, conflict, notFound } from "./errors";
 import { hostSlugFrom, slugify, uniqueSlug } from "@/lib/slug";
+// From the file, not the folder's index: festival/setup imports this module.
+import { bumpOpsVersion, isFestival } from "./festival/config";
 
 // ---------------------------------------------------------------------------
 // Context & roles (PLAN §11.1). Money is stripped here, server-side, for managers.
@@ -154,6 +156,8 @@ export interface HostListingRow {
   reviewNote: string | null;
   /** A material edit to this live item is waiting for review. */
   pendingReview: boolean;
+  /** Event tools (multi-day entry, add-ons, passes, tap cards, booths, staff) for ticketed events; null where they don't apply. */
+  eventTools?: { href: string; on: boolean } | null;
 }
 
 export interface HostBookingRow {
@@ -253,6 +257,7 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
       editHref: `/host/listings/${l.id}/edit`,
       reviewNote: l.reviewNote ?? null,
       pendingReview: pending.has(l.id),
+      eventTools: l.festival || (tpl.bookingMode === "ticketed" && ls.length > 0) ? { href: `/host/listings/${l.id}/festival`, on: isFestival(l) } : null,
     });
   }
   const today = istParts(now).ymd;
@@ -391,8 +396,8 @@ function buildSessionsAndTickets(input: EventListingInput, tpl: JourneyTemplate,
   let tickets: TicketType[] = [];
   if (tpl.bookingMode === "rsvp") {
     const cap = sessions[0].capacity || 50;
-    const prev = existing.tickets[0];
-    tickets = [{ id: prev?.id ?? rid("t"), listingId, sessionId: null, name: "Free RSVP", description: "", price: 0, qty: cap, sold: prev?.sold ?? 0, perOrderMax: 2, isPass: false }];
+    const prev = existing.tickets.find((t) => t.kind === "standard");
+    tickets = [{ id: prev?.id ?? rid("t"), listingId, sessionId: null, name: "Free RSVP", description: "", price: 0, qty: cap, sold: prev?.sold ?? 0, perOrderMax: 2, isPass: false, ...STANDARD_TICKET }];
   } else if (tpl.bookingMode !== "none") {
     const unlimited = tpl.schedule === "recurring" || tpl.schedule === "date_range";
     tickets = input.tickets.map((t) => {
@@ -408,14 +413,41 @@ function buildSessionsAndTickets(input: EventListingInput, tpl: JourneyTemplate,
         sold: prev?.sold ?? 0,
         perOrderMax: tpl.bookingMode === "registration" ? 1 : Math.min(t.perOrderMax, tpl.rules.maxPerOrder),
         isPass: t.isPass,
+        // The wizard doesn't know the festival fields (kind, item, counter price, channel, pass contents):
+        // an edit there must not reset what the festival setup stored on the same ticket.
+        ...(prev ? { kind: prev.kind, itemKey: prev.itemKey, counterPrice: prev.counterPrice, channel: prev.channel, includes: prev.includes } : STANDARD_TICKET),
       };
     });
+    tickets = keepFestivalTickets(tickets, existing.tickets, sessions);
     if (!unlimited) {
       // Session capacity follows the tickets on sale for it.
       for (const s of sessions) s.capacity = tickets.filter((t) => !t.isPass && (t.sessionId === null || t.sessionId === s.id)).reduce((a, t) => a + t.qty, 0);
     }
   }
+  if (tpl.bookingMode === "rsvp" || tpl.bookingMode === "none") tickets = keepFestivalTickets(tickets, existing.tickets, sessions);
   return { sessions, tickets };
+}
+
+/**
+ * Entry, add-on and pass tickets belong to the Event tools setup (services/festival/setup), not the
+ * wizard. Whatever the wizard sends (an old tab, or a revision approved weeks later, would carry
+ * stale prices or leave out cells added since), every such row is written back exactly as stored:
+ * same id, price, stock, channel, pass contents, and the same order (pass tiers sell in that order).
+ * The only way a wizard save drops one is by removing its day, which `assertNoOrphans` guards.
+ * A listing with no festival tickets gets `fromInput` back untouched.
+ */
+function keepFestivalTickets(fromInput: TicketType[], stored: TicketType[], sessions: Session[]): TicketType[] {
+  if (!stored.some((t) => t.kind !== "standard")) return fromInput;
+  const out: TicketType[] = [];
+  for (const prev of stored) {
+    if (prev.kind !== "standard") {
+      if (prev.sessionId === null || sessions.some((s) => s.id === prev.sessionId)) out.push(prev);
+      continue;
+    }
+    const edited = fromInput.find((t) => t.id === prev.id);
+    if (edited) out.push(edited);
+  }
+  return [...out, ...fromInput.filter((t) => !stored.some((p) => p.id === t.id))];
 }
 
 async function assertNoOrphans(listingId: string, keepSessions: string[], keepTickets: string[]) {
@@ -554,17 +586,21 @@ async function saveEvent(ctx: HostContext, input: EventListingInput, submit: boo
     formFields,
     reviewNote: submit ? null : existing?.reviewNote ?? null,
   };
-  if (existing) await repo.listings.update(listingId, base);
-  else
-    await repo.listings.insert({
-      ...base,
-      id: listingId,
-      slug: `${slugify(input.title)}-${Math.random().toString(36).slice(2, 6)}`,
-      featuredRank: null,
-      createdAt: new Date().toISOString(),
-    });
-  await repo.listings.replaceSessions(listingId, sessions);
-  await repo.listings.replaceTicketTypes(listingId, tickets);
+  await repo.transaction(async () => {
+    if (existing) await repo.listings.update(listingId, base);
+    else
+      await repo.listings.insert({
+        ...base,
+        id: listingId,
+        slug: `${slugify(input.title)}-${Math.random().toString(36).slice(2, 6)}`,
+        featuredRank: null,
+        createdAt: new Date().toISOString(),
+      });
+    await repo.listings.replaceSessions(listingId, sessions);
+    await repo.listings.replaceTicketTypes(listingId, tickets);
+    // Staff devices show the days and what is on sale: tell them to refresh (see "Stale prices" in contracts/festival).
+    if (existing?.festival) await bumpOpsVersion(listingId);
+  });
   return { id: listingId, status: base.status };
 }
 
@@ -777,6 +813,9 @@ export async function checkIn(ctx: HostContext, code: string, now = new Date()) 
   const { listings, venues } = await targets(ctx);
   if (!b || !(listings.some((l) => l.id === b.listingId) || venues.some((v) => v.id === b.venueId))) throw notFound("No booking with that code for your listings");
   const row = () => bookingRow(ctx, b, now);
+  // Multi-day events admit per day from entitlements in the staff portal; this scanner would mark the whole booking used.
+  const festival = listings.find((l) => l.id === b.listingId);
+  if (festival && isFestival(festival)) return { result: "invalid" as const, booking: row(), message: "This event uses the staff portal. Open Event tools → Staff portal to scan." };
   if (b.status === "checked_in") return { result: "already" as const, booking: row(), message: `Already checked in${b.checkedInAt ? ` at ${formatMins(fromISO(b.checkedInAt).mins)}` : ""}` };
   if (b.status === "cancelled" || b.status === "refunded") return { result: "invalid" as const, booking: row(), message: "This booking was cancelled" };
   if (b.status === "no_show") return { result: "invalid" as const, booking: row(), message: "This booking was marked as a no-show. Undo that from the booking first." };

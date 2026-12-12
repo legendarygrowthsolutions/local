@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { slug: "events", label: "Events" },
   { slug: "sports", label: "Sports" },
+  { slug: "play", label: "Find players" },
   { slug: "activities", label: "Activities" },
   { slug: "meetups", label: "Meetups" },
 ];

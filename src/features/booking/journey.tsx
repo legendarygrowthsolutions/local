@@ -4,9 +4,10 @@ import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronUp } from "lucide-react";
 import type { Booking, HoldRequest } from "@/contracts";
-import { useAvailability, useHold, useMe, useUpdateAttendee } from "@/lib/api/hooks";
+import { useAvailability, useFestivalHeld, useHold, useMe, useUpdateAttendee } from "@/lib/api/hooks";
+import { NO_HELD_ENTRY } from "@/lib/festival/cart";
 import { useDraft } from "@/stores/booking-draft";
 import { Button } from "@/components/ui/button";
 import { Cover } from "@/components/ui/cover";
@@ -18,6 +19,8 @@ import { cn } from "@/lib/utils";
 import { buildScreens, type ScreenId } from "./screens";
 import { locationLine } from "./location";
 import { selectionSummary, TicketSelect } from "./ticket-select";
+import { FestivalBreakdown, FestivalSelect } from "./festival-select";
+import { festivalCart, festivalPick, pickSummary } from "./festival-format";
 import { SlotSelect, slotSummary } from "./slot-select";
 import { DetailsForm, detailsErrors } from "./details-form";
 import { Review, reviewDetailsErrors } from "./review";
@@ -37,7 +40,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   const params = useSearchParams();
   const token = params.get("t");
   const stepHref = (s: string) => `${pathname}?${new URLSearchParams({ ...(token ? { t: token } : {}), step: s })}`;
-  const { data: me } = useMe();
+  const { data: me, isPending: meLoading } = useMe();
   const key = draftKey(target);
   const { draft, patch, clear } = useDraft(key);
   const tpl = target.detail.template;
@@ -54,10 +57,27 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   const sport = target.kind === "v" ? (draft.sport && target.detail.venue.sports.includes(draft.sport) ? draft.sport : target.detail.venue.sports[0]) : undefined;
   const avail = useAvailability(venueId, sport, draft.date);
 
+  // Multi-day events (listing.festival.enabled) pick people, days, add-ons and a pass on one screen.
+  // The order and its price come from the same functions the server uses, so the bar always shows what the hold will cost.
+  const festivalDetail = target.kind === "e" && target.detail.listing.festival?.enabled ? target.detail : null;
+  const festivalSessions = useMemo(() => (target.kind === "e" ? target.festivalSessions : undefined) ?? festivalDetail?.sessions ?? [], [target, festivalDetail]);
+  const [now] = useState(() => new Date());
+  const heldQ = useFestivalHeld(festivalDetail?.listing.id ?? "", me?.id, !!festivalDetail);
+  const heldEntry = heldQ.data ?? NO_HELD_ENTRY;
+  const fest = useMemo(() => {
+    if (!festivalDetail) return null;
+    const pick = festivalPick(festivalDetail.ticketTypes, festivalSessions, draft, heldEntry, now);
+    return { pick, cart: festivalCart(festivalDetail.ticketTypes, festivalSessions, pick, { now, maxPerType: festivalDetail.template.rules.maxPerOrder, held: heldEntry }) };
+  }, [festivalDetail, festivalSessions, draft, heldEntry, now]);
+  // Don't hold until we know what the buyer already has: otherwise they could pay twice for entry.
+  const festReady = !fest || (!meLoading && (!me || !heldQ.isLoading));
+  const festProblem = fest?.cart.issues.find((i) => i.code !== "empty")?.message ?? null;
+  const [orderOpen, setOrderOpen] = useState(false);
+
   // ----- selection state -----
-  const ticketSel = target.kind === "e" ? selectionSummary(target.detail, draft) : null;
+  const ticketSel = target.kind === "e" && !fest ? selectionSummary(target.detail, draft) : null;
   const slotSel = target.kind === "v" ? slotSummary(target.detail, draft, avail.data && avail.data.sport === sport ? avail.data : undefined) : null;
-  const hasSelection = target.kind === "e" ? (ticketSel?.qty ?? 0) > 0 : !!slotSel;
+  const hasSelection = fest ? fest.pick.selection.length > 0 : target.kind === "e" ? (ticketSel?.qty ?? 0) > 0 : !!slotSel;
   const attendee = draft.attendee ?? { name: me?.name ?? "", phone: me?.phone ?? "", answers: {} };
   const fields = listing?.formFields ?? [];
   const detailsOk = Object.keys(detailsErrors(fields, attendee)).length === 0;
@@ -92,6 +112,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
     if (target.kind === "v") {
       return { kind: "venue", targetId: target.detail.venue.id, slots: { resourceId: draft.sel!.resourceId, date: avail.data!.date, startMins: draft.sel!.startMins, endMins: draft.sel!.endMins }, attendee: att };
     }
+    if (fest) return { kind: "listing", targetId: target.detail.listing.id, shareToken: token, sessionId: null, tickets: fest.pick.selection, attendee: att };
     return {
       kind: "listing",
       targetId: target.detail.listing.id,
@@ -105,6 +126,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   };
 
   const next = () => {
+    setOrderOpen(false);
     const i = screens.indexOf(current);
     const nextScreen = screens[i + 1];
     if (current.id === "details" && !detailsOk) return setShowErrors(true);
@@ -131,7 +153,10 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   // ----- CTA + summary text -----
   let summary: React.ReactNode = null;
   let total: number | null = null;
-  if (target.kind === "e" && ticketSel) {
+  if (fest) {
+    total = fest.cart.total;
+    summary = pickSummary(fest.pick);
+  } else if (target.kind === "e" && ticketSel) {
     total = ticketSel.subtotal;
     summary = ticketSel.qty > 0 ? `${ticketSel.qty} ${tpl.bookingMode === "registration" ? "team" : tpl.bookingMode === "rsvp" ? (ticketSel.qty > 1 ? "people" : "person") : ticketSel.qty > 1 ? "tickets" : "ticket"}` : "Nothing selected yet";
   } else if (target.kind === "v") {
@@ -145,7 +170,8 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   const priceFrom = target.detail.card.priceFrom;
   const hint = current.id !== "review" && !hasSelection ? (priceFrom ? `from ${formatINR(priceFrom)}` : "Free entry") : null;
   let ctaLabel = "Continue";
-  let ctaDisabled = !hasSelection;
+  // A festival order must also pass every rule the server checks (stock, limits, entry for each add-on).
+  let ctaDisabled = !hasSelection || (!!fest && !fest.cart.ok);
   let ctaLoading = confirmFree.isPending;
   let onCta = next;
   if (current.id === "review") {
@@ -180,7 +206,8 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
         : `${tpl.cancellation.refundPct}% refund up to ${tpl.cancellation.hoursBefore} hours before the start.`;
 
   const title = target.kind === "e" ? target.detail.listing.title : target.detail.venue.name;
-  const firstSession = target.kind === "e" ? ticketSel?.session ?? target.detail.sessions[0] : null;
+  const firstSession = target.kind === "e" && !fest ? ticketSel?.session ?? target.detail.sessions[0] : null;
+  const showOrder = !!fest && current.id !== "review" && (fest.cart.lines.length > 0 || fest.pick.days.some((x) => x.selected));
 
   const headerSub =
     target.kind === "e"
@@ -232,12 +259,20 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
           <AnimatePresence mode="wait" initial={false}>
             <m.div key={current.id} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
               {current.id === "select" &&
-                (target.kind === "e" ? <TicketSelect d={target.detail} draft={draft} patch={patch} policy={policy} /> : <SlotSelect d={target.detail} draft={draft} patch={patch} />)}
+                (festivalDetail && fest ? (
+                  <FestivalSelect d={festivalDetail} draft={draft} patch={patch} pick={fest.pick} cart={fest.cart} held={heldEntry} signedIn={!!me} policy={policy} />
+                ) : target.kind === "e" ? (
+                  <TicketSelect d={target.detail} draft={draft} patch={patch} policy={policy} />
+                ) : (
+                  <SlotSelect d={target.detail} draft={draft} patch={patch} />
+                ))}
               {current.id === "details" && (
                 <DetailsForm fields={fields} attendee={attendee} onChange={(a) => patch({ attendee: a })} team={current.steps.includes("team_details")} showErrors={showErrors} />
               )}
-              {current.id === "review" && (
+              {current.id === "review" && !festReady && <ReviewWaiting />}
+              {current.id === "review" && festReady && (
                 <Review
+                  festivalDays={festivalDetail ? festivalSessions : undefined}
                   request={request()}
                   card={target.detail.card}
                   onHeld={(b) => patch({ bookingId: b.id })}
@@ -268,6 +303,9 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
               </p>
             )}
             {target.kind === "v" && avail.data && <p className="rounded-xl bg-field px-3 py-2 text-sm">{formatDate(avail.data.date)}</p>}
+            {fest && <p className="rounded-xl bg-field px-3 py-2 text-sm">{target.detail.card.whenLabel}</p>}
+            {fest && showOrder && <FestivalBreakdown pick={fest.pick} cart={fest.cart} />}
+            {fest && festProblem && current.id !== "review" && <p className="rounded-xl bg-danger-tint px-3 py-2 text-[13px] font-semibold text-danger">{festProblem}</p>}
             {current.id !== "review" && target.kind === "e" && ticketSel && ticketSel.lines.length > 0 && (
               <ul className="flex flex-col gap-1.5 text-sm">
                 {ticketSel.lines.map((l) => (
@@ -293,9 +331,41 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
       </div>
 
       {/* Phone bottom bar: summary + total + CTA, or one wide button on review */}
+      <AnimatePresence>
+        {fest && showOrder && orderOpen && (
+          <m.button type="button" key="order-scrim" aria-label="Close order summary" onClick={() => setOrderOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-30 bg-ink/40 md:hidden" />
+        )}
+      </AnimatePresence>
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface md:hidden">
+        {/* Multi-day events: the order grouped by day, opened from the summary. */}
+        <AnimatePresence initial={false}>
+          {fest && showOrder && orderOpen && (
+            <m.div key="order" id="fest-order" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden border-b border-line">
+              <div className="max-h-[55dvh] overflow-y-auto px-5 pb-4 pt-4">
+                <p className="mb-3 font-display text-[17px] font-extrabold">Your order</p>
+                <FestivalBreakdown pick={fest.pick} cart={fest.cart} />
+                {fest.cart.total > 0 && <p className="mt-3 text-xs text-muted">Convenience fee and GST are added at review.</p>}
+              </div>
+            </m.div>
+          )}
+        </AnimatePresence>
+        {fest && festProblem && !onReview && (
+          <p role="alert" className="truncate bg-danger-tint px-5 py-1.5 text-xs font-semibold text-danger">
+            {festProblem}
+          </p>
+        )}
         <div className="flex min-h-[92px] items-center gap-4 px-5 pb-2">
-          {!onReview && (
+          {!onReview && fest && showOrder && (
+            <button type="button" onClick={() => setOrderOpen((o) => !o)} aria-expanded={orderOpen} aria-controls="fest-order" className="min-w-0 flex-1 text-left">
+              <span className="flex items-center gap-1 text-xs text-muted">
+                <span className="truncate">{summary}</span>
+                <ChevronUp className={cn("size-3.5 flex-none transition-transform", orderOpen && "rotate-180")} aria-hidden />
+                <span className="flex-none font-bold text-brand">{orderOpen ? "Hide" : "Details"}</span>
+              </span>
+              <span className="block truncate font-display text-2xl font-extrabold leading-tight">{formatINR(total ?? 0, { free: hasSelection ? "Free" : "₹0" })}</span>
+            </button>
+          )}
+          {!onReview && !(fest && showOrder) && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs text-muted">{summary}</p>
               {hint ? <p className="truncate text-[15px] font-semibold leading-tight text-muted">{hint}</p> : <p className="truncate font-display text-2xl font-extrabold leading-tight">{total === null ? "-" : formatINR(total, { free: "Free" })}</p>}
@@ -321,6 +391,17 @@ function Stepper({ labels, at, className }: { labels: string[]; at: number; clas
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Review can't start the hold yet (still loading what the buyer already has for this event). */
+function ReviewWaiting() {
+  return (
+    <div className="flex flex-col gap-3.5" aria-busy>
+      <Skeleton className="h-[88px] rounded-[18px]" />
+      <Skeleton className="h-56 rounded-[18px]" />
+      <Skeleton className="h-12 rounded-xl" />
+    </div>
   );
 }
 

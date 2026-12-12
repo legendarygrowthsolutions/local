@@ -40,7 +40,7 @@ export function TicketSelect({ d, draft, patch, policy }: { d: ListingDetail; dr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const visible = d.ticketTypes.filter((t) => (passMode ? t.isPass : !t.isPass && (t.sessionId === null || t.sessionId === session?.id)));
+  const visible = d.ticketTypes.filter((t) => t.kind === "standard").filter((t) => (passMode ? t.isPass : !t.isPass && (t.sessionId === null || t.sessionId === session?.id)));
   const { qty: totalQty } = selectionSummary(d, draft);
   const nonPassQty = Object.entries(draft.tickets).reduce((s, [id, q]) => s + (d.ticketTypes.find((t) => t.id === id)?.isPass ? 0 : q), 0);
 

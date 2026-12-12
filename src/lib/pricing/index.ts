@@ -1,4 +1,4 @@
-import type { JourneyTemplate, PriceBreakdown } from "@/contracts";
+import type { JourneyTemplate, PriceBreakdown, TicketDiscount } from "@/contracts";
 
 export interface Coupon {
   code: string;
@@ -24,19 +24,32 @@ export interface Coupon {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Convenience fee is paid by the user (decision 2026-10-11), with GST on the fee. */
-export function computePrice(subtotal: number, fees: JourneyTemplate["fees"], coupon?: Coupon | null): PriceBreakdown {
+/** What a coupon takes off an order of `subtotal` rupees. */
+export function couponAmount(subtotal: number, coupon: Coupon | null | undefined): number {
+  if (!coupon || subtotal <= 0) return 0;
+  return r2(Math.min(coupon.type === "pct" ? (subtotal * coupon.value) / 100 : coupon.value, coupon.maxDiscount, subtotal));
+}
+
+/**
+ * Convenience fee is paid by the user (decision 2026-10-11), with GST on the fee.
+ *
+ * `auto` is a discount rule that applies to this buyer. A coupon and a rule never add up: whichever
+ * takes more off is used, and `discountRule` is set only when the rule won (the caller then leaves
+ * `couponCode` empty, so the coupon isn't counted as used).
+ */
+export function computePrice(subtotal: number, fees: JourneyTemplate["fees"], coupon?: Coupon | null, auto?: TicketDiscount | null): PriceBreakdown {
   if (subtotal <= 0) return { subtotal: 0, discount: 0, convenienceFee: 0, gstOnFee: 0, total: 0 };
-  let discount = 0;
-  if (coupon) {
-    discount = coupon.type === "pct" ? (subtotal * coupon.value) / 100 : coupon.value;
-    discount = Math.min(discount, coupon.maxDiscount, subtotal);
-  }
+  let discount = couponAmount(subtotal, coupon);
+  const rule = auto && auto.amount > 0 && auto.amount >= discount ? { ...auto, amount: Math.min(auto.amount, r2(subtotal)) } : null;
+  if (rule) discount = rule.amount;
   const net = subtotal - discount;
   const convenienceFee = net > 0 ? r2((net * fees.convenienceFeePct) / 100 + fees.convenienceFeeFlat) : 0;
   const gstOnFee = r2((convenienceFee * fees.gstOnFeePct) / 100);
-  return { subtotal: r2(subtotal), discount: r2(discount), convenienceFee, gstOnFee, total: r2(net + convenienceFee + gstOnFee) };
+  return { subtotal: r2(subtotal), discount: r2(discount), ...(rule ? { discountRule: rule } : {}), convenienceFee, gstOnFee, total: r2(net + convenienceFee + gstOnFee) };
 }
+
+/** The part of a booking's discount that comes out of the organiser's payout (rupees): what their own rule gave. */
+export const hostFundedDiscount = (price: PriceBreakdown): number => (price.discountRule?.fundedBy === "host" ? price.discount : 0);
 
 export function formatINR(amount: number, opts: { free?: string } = {}) {
   if (amount === 0 && opts.free) return opts.free;

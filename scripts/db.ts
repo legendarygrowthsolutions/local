@@ -6,6 +6,7 @@
  *   npm run db:reset     drop everything, migrate, load reference data (add --demo for the demo dataset)
  *   npm run db:ensure    migrate, and load reference data if empty — used by `npm run dev`
  *   npm run db:schema    write db/schema.sql (SQLite DDL snapshot, for reference)
+ *   npm run festival:demo   add the demo festival to a database that already has data (scripts/festival-demo.ts)
  *
  * The demo dataset is for local development and the test suites only. It refuses to run when
  * NODE_ENV=production.
@@ -16,6 +17,7 @@ import { sql } from "kysely";
 import { createDb, databaseUrl, dialectName } from "../src/db/client";
 import { migrateToLatest, migrations } from "../src/db/migrate";
 import { seedDemo, seedReference } from "../src/db/seed";
+import { seedFestivalDemo } from "../src/db/seed/festival-demo";
 
 const cmd = process.argv[2] ?? "ensure";
 const demo = cmd === "demo" || process.argv.includes("--demo");
@@ -60,6 +62,9 @@ async function main() {
       if (await isEmpty(db, "users")) {
         const r = await seedDemo(db);
         console.log(`seeded demo data: ${r.listings} listings, ${r.venues} venues, ${r.bookings} bookings, ${r.views} view-days`);
+        // The demo festival (Winter Carnival): separate from seedDemo so the test suites' dataset is unchanged.
+        const f = await seedFestivalDemo(db);
+        console.log(`seeded demo festival: ${f.ticketTypes} ticket types, ${f.booths} booths, ${f.eventStaff} staff`);
       } else console.log("database already has users; use `npm run db:reset -- --demo` to start over");
     } else if (await isEmpty(db)) {
       console.log(`seeded reference data: ${await seedReference(db)} rows`);

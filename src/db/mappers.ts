@@ -2,7 +2,8 @@ import type {
   Area, Block, Booking, BookingItem, Category, City, Host, HostDocument, HostMember, JourneyTemplate, Listing, Resource, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
 import type { Guide, GuideItem, Place } from "@/contracts";
-import { DEFAULT_RESCHEDULE } from "@/contracts";
+import type { Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, LedgerEntry, LedgerLine, LedgerTax, OpsEvent, OpsPermission, PassIncludes, Redemption, WalletBalance, WalletCard } from "@/contracts";
+import { CASH_PURSE, DEFAULT_RESCHEDULE } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import type * as T from "./tables";
 
@@ -237,11 +238,17 @@ export const listingToRow = (l: Listing): T.ListingsTable => ({
   visibility: l.visibility ?? "public",
   shareToken: l.shareToken ?? null,
   inviteOnly: l.inviteOnly ? 1 : 0,
+  // `opsVersion` is deliberately not written here: only repo.listings.bumpOpsVersion changes it, so a
+  // listing object read earlier can't put an old version back.
+  festival: l.festival ? j(l.festival) : null,
 });
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const listingFromRow = ({ updatedAt: _u, rating, ratingCount, ...r }: T.ListingsTable): Listing => ({
+export const listingFromRow = ({ updatedAt: _u, rating, ratingCount, festival, opsVersion, ...r }: T.ListingsTable): Listing => ({
   ...r,
   ...ratingFromRow({ rating, ratingCount }),
+  // Like ratings: only present once set, so ordinary listings keep their old shape (readers use festivalOf() / `?? 0`).
+  ...(festival ? { festival: pj<FestivalConfig | null>(festival, null) } : {}),
+  ...(festival || num(opsVersion ?? 0) > 0 ? { opsVersion: num(opsVersion ?? 0) } : {}),
   media: pj(r.media, []),
   languages: pj(r.languages, []),
   tags: pj(r.tags, []),
@@ -263,7 +270,7 @@ const EMPTY_LISTING = {
   id: "", hostId: "", cityId: "", areaId: "", categoryId: "", subcategoryId: null, templateId: "", slug: "", title: "", summary: "", description: "",
   media: [], venueName: "", address: "", lat: 0, lng: 0, ageLimit: "", languages: [], tags: [], thingsToKnow: [], externalUrl: null, status: "draft",
   featuredRank: null, formFields: [], createdAt: "", reviewNote: null,
-  visibility: "public", shareToken: null, inviteOnly: false,
+  visibility: "public", shareToken: null, inviteOnly: false, festival: null,
 } as Listing;
 
 export const sessionToRow = (s: Session & { sold?: number }): T.ListingSessionsTable => ({
@@ -285,7 +292,42 @@ export const sessionFromRow = (r: T.ListingSessionsTable): Session => ({
   label: r.label,
 });
 
-export const ticketToRow = (t: TicketType, sort: number): T.TicketTypesTable => ({ ...t, price: toPaise(t.price), isPass: b(t.isPass), sort });
+/**
+ * Every column is written explicitly (never spread): fixture and imported tickets predate the festival
+ * fields, and a multi-row insert needs the same keys on every row. A `pass` is always `isPass`.
+ */
+export const ticketToRow = (t: Omit<TicketType, "kind" | "itemKey" | "counterPrice" | "channel" | "includes"> & Partial<TicketType>, sort: number): T.TicketTypesTable => ({
+  id: t.id,
+  listingId: t.listingId,
+  sessionId: t.sessionId,
+  name: t.name,
+  description: t.description,
+  price: toPaise(t.price),
+  qty: t.qty,
+  sold: t.sold,
+  perOrderMax: t.perOrderMax,
+  isPass: b(t.isPass || t.kind === "pass"),
+  sort,
+  kind: t.kind ?? "standard",
+  itemKey: t.itemKey ?? null,
+  counterPrice: t.counterPrice == null ? null : toPaise(t.counterPrice),
+  channel: t.channel ?? "both",
+  includes: t.includes ? j(t.includes) : null,
+});
+/** Partial ticket (+ optional `sort`) → partial row; `id` and `listingId` are never patched. */
+export const ticketPatch = (p: Partial<TicketType> & { sort?: number }): Partial<T.TicketTypesTable> => {
+  const { sort, ...rest } = p;
+  const row = pick(ticketToRow({ ...EMPTY_TICKET, ...rest }, 0), rest) as Partial<T.TicketTypesTable>;
+  delete row.id;
+  delete row.listingId;
+  if (rest.kind === "pass") row.isPass = 1;
+  if (sort !== undefined) row.sort = sort;
+  return row;
+};
+const EMPTY_TICKET: TicketType = {
+  id: "", listingId: "", sessionId: null, name: "", description: "", price: 0, qty: 0, sold: 0, perOrderMax: 1, isPass: false,
+  kind: "standard", itemKey: null, counterPrice: null, channel: "both", includes: null,
+};
 export const ticketFromRow = (r: T.TicketTypesTable): TicketType => ({
   id: r.id,
   listingId: r.listingId,
@@ -296,7 +338,12 @@ export const ticketFromRow = (r: T.TicketTypesTable): TicketType => ({
   qty: num(r.qty),
   sold: num(r.sold),
   perOrderMax: num(r.perOrderMax),
-  isPass: isTrue(r.isPass),
+  isPass: isTrue(r.isPass) || r.kind === "pass",
+  kind: (r.kind ?? "standard") as TicketType["kind"],
+  itemKey: r.itemKey ?? null,
+  counterPrice: r.counterPrice == null ? null : fromPaise(r.counterPrice),
+  channel: (r.channel ?? "both") as TicketType["channel"],
+  includes: r.includes ? pj<PassIncludes | null>(r.includes, null) : null,
 });
 
 // ---------- venues ----------
@@ -428,6 +475,7 @@ export const bookingToRow = (x: Booking): T.BookingsTable => ({
   convenienceFee: toPaise(x.price.convenienceFee),
   gstOnFee: toPaise(x.price.gstOnFee),
   total: toPaise(x.price.total),
+  discountRule: x.price.discountRule ? j(x.price.discountRule) : null,
   couponCode: x.couponCode,
   attendee: x.attendee ? j(x.attendee) : null,
   startsAt: x.startsAt,
@@ -488,6 +536,7 @@ export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[])
     convenienceFee: fromPaise(r.convenienceFee),
     gstOnFee: fromPaise(r.gstOnFee),
     total: fromPaise(r.total),
+    ...(r.discountRule ? { discountRule: pj<NonNullable<Booking["price"]["discountRule"]>>(r.discountRule, undefined as never) } : {}),
   },
   couponCode: r.couponCode,
   attendee: r.attendee ? pj(r.attendee, null) : null,
@@ -512,7 +561,7 @@ export const bookingPatch = (p: Partial<Booking>) => {
   void _i;
   const full = bookingToRow({ ...EMPTY_BOOKING, ...rest, price: price ?? EMPTY_BOOKING.price });
   const out = pick(full, rest);
-  if (price) Object.assign(out, { subtotal: full.subtotal, discount: full.discount, convenienceFee: full.convenienceFee, gstOnFee: full.gstOnFee, total: full.total });
+  if (price) Object.assign(out, { subtotal: full.subtotal, discount: full.discount, convenienceFee: full.convenienceFee, gstOnFee: full.gstOnFee, total: full.total, discountRule: full.discountRule });
   return out;
 };
 const EMPTY_BOOKING = {
@@ -679,4 +728,124 @@ export const ratingSummaryFromRow = (r: T.RatingSummariesTable): import("@/contr
   ratingCount: num(r.ratingCount),
   sourceUrl: r.sourceUrl ?? null,
   fetchedAt: r.fetchedAt,
+});
+
+// ---------- festivals (0017_festival) ----------
+/**
+ * THE UNIT RULE for wallet balances and ledger amounts: the `cash` purse is money (rupees in the
+ * domain, integer paise in the database); every other purse (`item:<key>[@<session>]`) counts whole
+ * credits and is stored as it is. Item credits are never converted, so they can never become money.
+ */
+export const purseToDb = (purse: string, amount: number) => (purse === CASH_PURSE ? toPaise(amount) : Math.round(amount));
+export const purseFromDb = (purse: string, stored: number) => (purse === CASH_PURSE ? fromPaise(stored) : num(stored));
+
+export const entitlementToRow = (e: Entitlement): T.EntitlementsTable => ({
+  id: e.id, listingId: e.listingId, bookingId: e.bookingId, userId: e.userId, kind: e.kind, itemKey: e.itemKey, label: e.label, sessionId: e.sessionId,
+  qty: e.qty, used: e.used, source: e.source, createdAt: utc(e.createdAt),
+});
+export const entitlementFromRow = (r: T.EntitlementsTable): Entitlement => ({
+  id: r.id, listingId: r.listingId, bookingId: r.bookingId, userId: r.userId, kind: r.kind as Entitlement["kind"], itemKey: r.itemKey, label: r.label,
+  sessionId: r.sessionId ?? null, qty: num(r.qty), used: num(r.used), source: r.source as Entitlement["source"], createdAt: r.createdAt,
+});
+
+export const redemptionToRow = (r: Redemption): T.RedemptionsTable => ({
+  id: r.id, entitlementId: r.entitlementId, bookingId: r.bookingId, listingId: r.listingId, kind: r.kind, qty: r.qty, boothId: r.boothId, operatorId: r.operatorId,
+  cardId: r.cardId, day: r.day, requestId: r.requestId, createdAt: utc(r.createdAt),
+});
+export const redemptionFromRow = (r: T.RedemptionsTable): Redemption => ({
+  id: r.id, entitlementId: r.entitlementId, bookingId: r.bookingId, listingId: r.listingId, kind: r.kind as Redemption["kind"], qty: num(r.qty),
+  boothId: r.boothId ?? null, operatorId: r.operatorId, cardId: r.cardId ?? null, day: r.day, requestId: r.requestId, createdAt: r.createdAt,
+});
+
+export const boothToRow = (x: Booth): T.BoothsTable => ({
+  id: x.id, listingId: x.listingId, name: x.name, type: x.type, itemKey: x.itemKey, allowCustomAmount: b(x.allowCustomAmount), active: b(x.active), sort: x.sort,
+  gstRate: Math.round(x.gstRate * 100), gstInclusive: b(x.gstInclusive), vendor: x.vendor ? j(x.vendor) : null,
+});
+export const boothFromRow = (r: T.BoothsTable): Booth => ({
+  id: r.id, listingId: r.listingId, name: r.name, type: r.type as Booth["type"], itemKey: r.itemKey ?? null, allowCustomAmount: isTrue(r.allowCustomAmount),
+  active: isTrue(r.active), sort: num(r.sort), gstRate: num(r.gstRate ?? 0) / 100, gstInclusive: r.gstInclusive == null ? true : isTrue(r.gstInclusive),
+  vendor: pj<Booth["vendor"]>(r.vendor, null),
+});
+export const boothPatch = (p: Partial<Booth>) => {
+  const row = pick(boothToRow({ ...EMPTY_BOOTH, ...p }), p);
+  delete row.id;
+  delete row.listingId;
+  return row;
+};
+const EMPTY_BOOTH: Booth = { id: "", listingId: "", name: "", type: "fnb", itemKey: null, allowCustomAmount: false, active: true, sort: 0, gstRate: 0, gstInclusive: true, vendor: null };
+
+export const boothItemToRow = (x: BoothItem): T.BoothItemsTable => ({
+  id: x.id, boothId: x.boothId, listingId: x.listingId, name: x.name, price: toPaise(x.price), active: b(x.active), sort: x.sort,
+});
+export const boothItemFromRow = (r: T.BoothItemsTable): BoothItem => ({
+  id: r.id, boothId: r.boothId, listingId: r.listingId, name: r.name, price: fromPaise(r.price), active: isTrue(r.active), sort: num(r.sort),
+});
+export const boothItemPatch = (p: Partial<BoothItem>) => {
+  const row = pick(boothItemToRow({ ...EMPTY_BOOTH_ITEM, ...p }), p);
+  delete row.id;
+  delete row.boothId;
+  delete row.listingId;
+  return row;
+};
+const EMPTY_BOOTH_ITEM: BoothItem = { id: "", boothId: "", listingId: "", name: "", price: 0, active: true, sort: 0 };
+
+export const staffToRow = (s: EventStaff): T.EventStaffTable => ({
+  id: s.id, listingId: s.listingId, phone: s.phone, userId: s.userId, name: s.name, boothIds: s.boothIds ? j(s.boothIds) : null, permissions: j(s.permissions),
+  status: s.status, createdAt: utc(s.createdAt),
+});
+export const staffFromRow = (r: T.EventStaffTable): EventStaff => ({
+  id: r.id, listingId: r.listingId, phone: r.phone, userId: r.userId ?? null, name: r.name ?? null, boothIds: r.boothIds ? pj<string[] | null>(r.boothIds, null) : null,
+  permissions: pj<OpsPermission[]>(r.permissions, []), status: r.status as EventStaff["status"], createdAt: r.createdAt,
+});
+export const staffPatch = (p: Partial<EventStaff>) => {
+  const row = pick(staffToRow({ ...EMPTY_STAFF, ...p }), p);
+  delete row.id;
+  delete row.listingId;
+  return row;
+};
+const EMPTY_STAFF: EventStaff = { id: "", listingId: "", phone: "", userId: null, name: null, boothIds: null, permissions: [], status: "active", createdAt: "" };
+
+export const cardToRow = (c: WalletCard): T.WalletCardsTable => ({
+  id: c.id, listingId: c.listingId, uid: c.uid, userId: c.userId, bookingId: c.bookingId, holderName: c.holderName, holderPhone: c.holderPhone, status: c.status,
+  issuedBy: c.issuedBy, issuedBoothId: c.issuedBoothId, issuedAt: utc(c.issuedAt), replacedById: c.replacedById,
+});
+export const cardFromRow = (r: T.WalletCardsTable): WalletCard => ({
+  id: r.id, listingId: r.listingId, uid: r.uid, userId: r.userId ?? null, bookingId: r.bookingId ?? null, holderName: r.holderName ?? null,
+  holderPhone: r.holderPhone ?? null, status: r.status as WalletCard["status"], issuedBy: r.issuedBy, issuedBoothId: r.issuedBoothId ?? null, issuedAt: r.issuedAt,
+  replacedById: r.replacedById ?? null,
+});
+export const cardPatch = (p: Partial<WalletCard>) => {
+  const row = pick(cardToRow({ ...EMPTY_CARD, ...p }), p);
+  delete row.id;
+  delete row.listingId;
+  return row;
+};
+const EMPTY_CARD: WalletCard = {
+  id: "", listingId: "", uid: "", userId: null, bookingId: null, holderName: null, holderPhone: null, status: "active", issuedBy: "", issuedBoothId: null, issuedAt: "",
+  replacedById: null,
+};
+
+export const balanceFromRow = (r: T.WalletBalancesTable): WalletBalance => ({ cardId: r.cardId, purse: r.purse, balance: purseFromDb(r.purse, r.balance) });
+
+/** `amount` / `balanceAfter` follow the unit rule above; `collected` is always money. Line items keep rupee prices inside the JSON. */
+export const ledgerToRow = (e: LedgerEntry): T.WalletLedgerTable => ({
+  id: e.id, listingId: e.listingId, cardId: e.cardId, purse: e.purse, type: e.type, amount: purseToDb(e.purse, e.amount), balanceAfter: purseToDb(e.purse, e.balanceAfter),
+  collected: toPaise(e.collected), method: e.method, boothId: e.boothId, operatorId: e.operatorId, note: e.note, items: e.items ? j(e.items) : null, refId: e.refId,
+  bookingId: e.bookingId, day: e.day, requestId: e.requestId, createdAt: utc(e.createdAt), tax: e.tax ? j(e.tax) : null, discount: e.discount ? j(e.discount) : null,
+});
+export const ledgerFromRow = (r: T.WalletLedgerTable): LedgerEntry => ({
+  id: r.id, listingId: r.listingId, cardId: r.cardId, purse: r.purse, type: r.type as LedgerEntry["type"], amount: purseFromDb(r.purse, r.amount),
+  balanceAfter: purseFromDb(r.purse, r.balanceAfter), collected: fromPaise(r.collected), method: (r.method ?? null) as LedgerEntry["method"], boothId: r.boothId ?? null,
+  operatorId: r.operatorId, note: r.note ?? null, items: r.items ? pj<LedgerLine[] | null>(r.items, null) : null, refId: r.refId ?? null, bookingId: r.bookingId ?? null,
+  day: r.day, requestId: r.requestId, createdAt: r.createdAt, tax: r.tax ? pj<LedgerTax | null>(r.tax, null) : null,
+  discount: r.discount ? pj<LedgerEntry["discount"]>(r.discount, null) : null,
+});
+
+export const opsEventToRow = (e: OpsEvent): T.OpsEventsTable => ({
+  id: e.id, listingId: e.listingId, kind: e.kind, boothId: e.boothId, operatorId: e.operatorId, cardId: e.cardId, bookingId: e.bookingId,
+  data: e.data ? j(e.data) : null, createdAt: utc(e.createdAt),
+});
+export const opsEventFromRow = (r: T.OpsEventsTable): OpsEvent => ({
+  id: r.id, listingId: r.listingId, kind: r.kind, boothId: r.boothId ?? null, operatorId: r.operatorId, cardId: r.cardId ?? null, bookingId: r.bookingId ?? null,
+  data: r.data ? pj<Record<string, unknown> | null>(r.data, null) : null, createdAt: r.createdAt,
 });

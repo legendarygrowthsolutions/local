@@ -316,7 +316,7 @@ const customerSchema = z.object({
 
 export const HostBookingItemsSchema = z.union([
   z.object({ kind: z.literal("venue"), resourceId: z.string().max(60), date: ymdSchema, startMins: minsOfDay, endMins: minsOfDay }),
-  z.object({ kind: z.literal("listing"), listingId: z.string().max(60), sessionId: z.string().max(60).nullable().optional(), tickets: z.array(z.object({ ticketTypeId: z.string().max(60), qty: z.number().int().min(1).max(100) })).min(1).max(20) }),
+  z.object({ kind: z.literal("listing"), listingId: z.string().max(60), sessionId: z.string().max(60).nullable().optional(), tickets: z.array(z.object({ ticketTypeId: z.string().max(60), qty: z.number().int().min(1).max(100) })).min(1).max(80) }),
 ]);
 
 /** POST /api/host/bookings — a booking recorded by the team (walk-in, phone, regular). */

@@ -87,7 +87,7 @@ const PILLARS: Pillar[] = [
     features: [
       { icon: Ticket, title: "Tickets, tiers and passes", body: "Single-day, multi-day and season passes, with ticket tiers, per-order limits and 'few left' signals." },
       { icon: Repeat, title: "Recurring batches", body: "Weekly classes and timed-entry slots, each with its own capacity." },
-      { icon: Check, title: "Free RSVPs and teams", body: "Free events go live as soon as you're approved. Team registration for leagues and tournaments." },
+      { icon: Check, title: "Free RSVPs and teams", body: "Free events cost nothing to run, with a capacity cap if you want one. Team registration for leagues and tournaments." },
       { icon: CalendarRange, title: "Courts by the slot", body: "30 or 60 minute slots, opening hours per court, peak and off-peak prices, and a calendar to block maintenance." },
     ],
   },
@@ -123,7 +123,7 @@ const PILLARS: Pillar[] = [
     features: [
       { icon: Megaphone, title: "Discovery built in", body: "Listings show up in city search, categories, 'This weekend' and 'Near you' rails, and on Google." },
       { icon: Sparkles, title: "Homepage features", body: "Standout listings get picked for the city homepage and curated rails." },
-      { icon: BellRing, title: "Followers", body: "Guests follow you and hear the moment you put something new up." },
+      { icon: BellRing, title: "Followers", body: "Guests follow you and see your listings in their 'From hosts you follow' row." },
       { icon: Share2, title: "Share anywhere", body: "Every listing and your host page have share links and rich previews for WhatsApp and Instagram." },
     ],
   },
@@ -241,6 +241,12 @@ export default async function ForHosts() {
             </div>
           </section>
         ))}
+
+        <p className="-mt-6 px-5 text-center md:-mt-10 md:px-0">
+          <Link href="/for-hosts/features" className="inline-flex items-center gap-1.5 font-semibold text-brand hover:underline">
+            See every feature <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </p>
 
         {/* How it works */}
         <section id="how" aria-labelledby="how-h" className="scroll-mt-24 bg-surface px-5 py-12 md:rounded-[32px] md:border md:border-line md:px-12 md:py-14">

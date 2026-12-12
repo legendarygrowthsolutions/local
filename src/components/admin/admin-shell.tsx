@@ -20,6 +20,7 @@ const NAV: { href: string; label: string; badge?: "hosts" | "listings" | "review
   { href: "/admin/users", label: "Users" },
   { href: "/admin/payouts", label: "Payouts & fees" },
   { href: "/admin/coupons", label: "Coupons" },
+  { href: "/admin/discounts", label: "Discounts" },
   { href: "/admin/homepage", label: "Homepage & banners" },
   { href: "/admin/guides", label: "City guides" },
   { href: "/admin/events", label: "Event sync" },
