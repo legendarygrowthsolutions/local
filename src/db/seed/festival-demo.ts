@@ -119,7 +119,7 @@ export function festivalDemoData(opts: { firstDay?: string } = {}): FestivalDemo
     t(D.tickets.passTier2, { name: "Season Pass", description: "Entry on all 4 days", price: 500, perOrderMax: 6, kind: "pass", itemKey: "season-pass", includes: { entryAllDays: true, credits: [] } }),
   ];
 
-  const booth = (id: string, sort: number, name: string, type: Booth["type"], patch: Partial<Booth> = {}): Booth => ({ id, listingId: D.listingId, name, type, itemKey: null, allowCustomAmount: false, active: true, sort, gstRate: 0, gstInclusive: true, vendor: null, ...patch });
+  const booth = (id: string, sort: number, name: string, type: Booth["type"], patch: Partial<Booth> = {}): Booth => ({ id, listingId: D.listingId, name, type, itemKey: null, allowCustomAmount: false, active: true, sort, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1, ...patch });
   const booths: Booth[] = [
     booth(D.booths.gate, 0, "Main Gate", "gate"),
     booth(D.booths.desk, 1, "Help Desk", "desk"),

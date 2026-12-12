@@ -170,7 +170,8 @@ export interface RedemptionsTable {
   id: string; entitlementId: string; bookingId: string; listingId: string; kind: string; qty: number; boothId: string | null; operatorId: string;
   cardId: string | null; day: string; requestId: string; createdAt: string;
 }
-export interface BoothsTable { id: string; listingId: string; name: string; type: string; itemKey: string | null; allowCustomAmount: Bool; active: Bool; sort: number; gstRate: number; gstInclusive: Bool; vendor: Json | null }
+export interface BoothsTable { id: string; listingId: string; name: string; type: string; itemKey: string | null; allowCustomAmount: Bool; active: Bool; sort: number; gstRate: number; gstInclusive: Bool; vendor: Json | null;
+  /** 0023: "off" | "manual" | "auto". */ kotMode: string; kotCopies: number; /** Internal counter, never sent to clients. */ lastOrderNo: number }
 export interface BoothItemsTable { id: string; boothId: string; listingId: string; name: string; price: number; active: Bool; sort: number }
 export interface EventStaffTable {
   id: string; listingId: string; phone: string; userId: string | null; name: string | null; boothIds: Json | null; permissions: Json; status: string; createdAt: string;
@@ -183,7 +184,7 @@ export interface WalletBalancesTable { cardId: string; purse: string; balance: n
 export interface WalletLedgerTable {
   id: string; listingId: string; cardId: string; purse: string; type: string; amount: number; balanceAfter: number; collected: number; method: string | null;
   boothId: string | null; operatorId: string; note: string | null; items: Json | null; refId: string | null; bookingId: string | null; day: string; requestId: string;
-  createdAt: string; tax: Json | null; discount: Json | null;
+  createdAt: string; tax: Json | null; discount: Json | null; orderNo: number | null;
 }
 /** `value`: hundredths of a percent (pct) or paise (flat); `maxDiscount`: paise. `hostId` null = platform rule. */
 export interface DiscountRulesTable {

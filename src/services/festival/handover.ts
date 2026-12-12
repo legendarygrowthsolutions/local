@@ -136,7 +136,7 @@ export async function recentActivity(ctx: OpsContext, opts: { boothId?: string |
       const what = itemList(l.items);
       const units = money ? "" : ` ${Math.abs(l.amount)}`;
       return {
-        id: l.id, at: l.createdAt, kind: l.type, summary: `${LEDGER_WORDS[l.type]}${units}${what ? ` · ${what}` : ""}`,
+        id: l.id, at: l.createdAt, kind: l.type, summary: `${l.orderNo != null ? `#${l.orderNo} · ` : ""}${LEDGER_WORDS[l.type]}${units}${what ? ` · ${what}` : ""}`, orderNo: l.orderNo,
         amount: l.type === "card_fee" ? l.collected : money ? l.amount : null, method: l.method,
         boothName: names.booth(l.boothId), operatorName: names.operator(l.operatorId), cardUid: uid(l.cardId), bookingCode: l.bookingId ? codes.get(l.bookingId) ?? null : null, note: l.note,
       };

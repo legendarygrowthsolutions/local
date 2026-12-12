@@ -14,7 +14,7 @@ import { accountForPhone } from "./accounts";
 import { festivalOf, isSharedWalkIn, opsDay, todaySession } from "./config";
 import { guestView } from "./guest";
 import { ENTITLED } from "./lines";
-import { assertOps, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
+import { assertOps, canWorkBooth, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
 import { assertAnyOps, assertTotal, assertVersion, LOOKUP_PERMISSIONS, opsError, r2, sameMoney, staleCatalog, TAG_PERMISSIONS } from "./state";
 import { knownTags, tagKeysFor } from "./tags";
 
@@ -74,7 +74,7 @@ async function runBooth(ctx: OpsContext, boothId: string | null | undefined) {
 export function writeLedger(
   run: OpsRun,
   card: Pick<WalletCard, "id">,
-  row: { purse: string; type: LedgerType; amount: number; balanceAfter: number; collected?: number; method?: WalletMethod | null; note?: string | null; items?: LedgerLine[] | null; refId?: string | null; bookingId?: string | null; boothId?: string | null; tax?: LedgerTax | null; discount?: LedgerEntry["discount"] },
+  row: { purse: string; type: LedgerType; amount: number; balanceAfter: number; collected?: number; method?: WalletMethod | null; note?: string | null; items?: LedgerLine[] | null; refId?: string | null; bookingId?: string | null; boothId?: string | null; tax?: LedgerTax | null; discount?: LedgerEntry["discount"]; orderNo?: number | null },
 ): Promise<LedgerEntry> {
   return repo.festival.ledger.insert({
     id: newId("wl"),
@@ -97,6 +97,7 @@ export function writeLedger(
     createdAt: run.now.toISOString(),
     tax: row.tax ?? null,
     discount: row.discount ?? null,
+    orderNo: row.orderNo ?? null,
   });
 }
 
@@ -491,7 +492,9 @@ export async function chargeCard(ctx: OpsContext, uid: string, input: z.infer<ty
       // Someone else spent from the card in between: refuse (this also undoes the top-up above).
       if (after === null) throw short();
     }
-    const entry = await writeLedger(run, card, { purse: CASH_PURSE, type: "charge", amount: total > 0 ? -total : 0, balanceAfter: after, items: lines, note: input.note, bookingId: card.bookingId, tax, discount: priced.discount });
+    // Taken last, once nothing can fail: a refused charge doesn't use up a number (the transaction would undo it anyway).
+    const orderNo = await repo.festival.booths.nextOrderNo(booth.id);
+    const entry = await writeLedger(run, card, { purse: CASH_PURSE, type: "charge", amount: total > 0 ? -total : 0, balanceAfter: after, items: lines, note: input.note, bookingId: card.bookingId, tax, discount: priced.discount, orderNo });
     return { entry, topup, card: await cardView(ctx, card, now) };
   });
 }
@@ -583,6 +586,18 @@ export async function replaceCard(ctx: OpsContext, uid: string, input: z.infer<t
  * Undo a charge or a credit use: the same amount goes back to the same purse, once. If the card was
  * replaced since, it goes to the card that holds its balances now. Money is never handed back here.
  */
+/**
+ * A food order, to print its kitchen ticket again (or the VOID slip of its refund). Anyone who could
+ * see it elsewhere may: staff who look up cards or give refunds, and the stall's own staff.
+ */
+export async function orderEntry(ctx: OpsContext, entryId: string): Promise<LedgerEntry> {
+  const entry = await repo.festival.ledger.byId(entryId);
+  if (!entry || entry.listingId !== ctx.listing.id || entry.orderNo == null) throw notFound("That order wasn't found for this event");
+  const atStall = ctx.permissions.includes("charge") && !!entry.boothId && canWorkBooth(ctx, entry.boothId);
+  if (!atStall && !ctx.permissions.includes("lookup") && !ctx.permissions.includes("refund")) assertOps(ctx, "charge", entry.boothId);
+  return entry;
+}
+
 export async function refundEntry(ctx: OpsContext, entryId: string, input: z.infer<typeof OpsRefundSchema>, now = new Date()): Promise<OpsCardView> {
   assertOps(ctx, "refund");
   return withOpsRequest(ctx, input.idempotencyKey, "refund", async () => {
@@ -599,7 +614,7 @@ export async function refundEntry(ctx: OpsContext, entryId: string, input: z.inf
     // Booth staff see the refund against the booth that made the sale.
     const run: OpsRun = { ctx, now, requestId: input.idempotencyKey, boothId: entry.boothId };
     const balance = await repo.festival.balances.credit(card.id, entry.purse, amount);
-    await writeLedger(run, card, { purse: entry.purse, type: "refund", amount, balanceAfter: balance, items: entry.items, note: input.note, refId: entry.id, bookingId: entry.bookingId, tax: entry.tax, discount: entry.discount });
+    await writeLedger(run, card, { purse: entry.purse, type: "refund", amount, balanceAfter: balance, items: entry.items, note: input.note, refId: entry.id, bookingId: entry.bookingId, tax: entry.tax, discount: entry.discount, orderNo: entry.orderNo });
     return cardView(ctx, card, now);
   });
 }

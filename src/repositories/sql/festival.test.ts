@@ -19,7 +19,7 @@ async function card(patch: Partial<WalletCard> = {}) {
   return f.cards.insert({ id: newId("wc"), listingId: L, uid: `04 a1:b2 ${String(++n).padStart(4, "0")}`, userId: null, bookingId: null, holderName: null, holderPhone: null, status: "active", issuedBy: "u_host", issuedBoothId: null, issuedAt: at, replacedById: null, ...patch });
 }
 const entitlement = (patch: Partial<Entitlement> = {}): Entitlement => ({ id: newId("ent"), listingId: L, bookingId: "bk_none", userId: "u_demo", kind: "addon", itemKey: "movie-night", label: "Movie Night", sessionId: null, qty: 3, used: 0, source: "ticket", createdAt: at, ...patch });
-const entry = (cardId: string, patch: Partial<LedgerEntry>): LedgerEntry => ({ id: newId("wl"), listingId: L, cardId, purse: CASH_PURSE, type: "topup", amount: 0, balanceAfter: 0, collected: 0, method: null, boothId: null, operatorId: "u_host", note: null, items: null, refId: null, bookingId: null, day: "2026-12-23", requestId: "req_test_0001", createdAt: at, tax: null, discount: null, ...patch });
+const entry = (cardId: string, patch: Partial<LedgerEntry>): LedgerEntry => ({ id: newId("wl"), listingId: L, cardId, purse: CASH_PURSE, type: "topup", amount: 0, balanceAfter: 0, collected: 0, method: null, boothId: null, operatorId: "u_host", note: null, items: null, refId: null, bookingId: null, day: "2026-12-23", requestId: "req_test_0001", createdAt: at, tax: null, discount: null, orderNo: null, ...patch });
 const rawBalance = async (cardId: string, purse: string) => Number((await rootDb().selectFrom("walletBalances").select("balance").where("cardId", "=", cardId).where("purse", "=", purse).executeTakeFirst())?.balance);
 
 describe("mappers: the unit rule", () => {
@@ -199,7 +199,7 @@ describe("festival rows", () => {
     expect(await f.boothItems.update(item.id, { price: 35, active: false })).toMatchObject({ price: 35, active: false, name: "Filter Coffee" });
     expect((await f.boothItems.listByBooth(FESTIVAL_DEMO.booths.chai, { activeOnly: true })).map((i) => i.id)).not.toContain(item.id);
     await f.boothItems.remove(item.id);
-    const booth = await f.booths.insert({ id: newId("bt"), listingId: L, name: "Temp", type: "fnb", itemKey: null, allowCustomAmount: true, active: false, sort: 20, gstRate: 0, gstInclusive: true, vendor: null });
+    const booth = await f.booths.insert({ id: newId("bt"), listingId: L, name: "Temp", type: "fnb", itemKey: null, allowCustomAmount: true, active: false, sort: 20, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1 });
     expect((await f.booths.listByListing(L, { activeOnly: true })).map((b) => b.id)).not.toContain(booth.id);
     expect(await f.booths.update(booth.id, { active: true, name: "Juice Bar" })).toMatchObject({ active: true, name: "Juice Bar", allowCustomAmount: true });
     await f.booths.remove(booth.id);

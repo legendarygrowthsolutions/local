@@ -875,7 +875,8 @@ function ledgerAuditRow(d: AuditData, l: LedgerEntry, money: boolean, label: (k:
   }
   // `amount` is rupees only: units of an item purse are never reported as money.
   const amount = !money ? null : l.type === "card_fee" ? l.collected : cash ? l.amount : null;
-  return { id: l.id, at: l.createdAt, kind: l.type, summary, amount, method: l.method, boothName: boothName(d, l.boothId), operatorName: null, cardUid: d.cardById.get(l.cardId)?.uid ?? null, bookingCode: codeOf(d, l.bookingId, l.cardId), note: l.note };
+  if (l.orderNo != null) summary = `#${l.orderNo} · ${summary}`;
+  return { id: l.id, at: l.createdAt, kind: l.type, summary, orderNo: l.orderNo, amount, method: l.method, boothName: boothName(d, l.boothId), operatorName: null, cardUid: d.cardById.get(l.cardId)?.uid ?? null, bookingCode: codeOf(d, l.bookingId, l.cardId), note: l.note };
 }
 
 function redemptionAuditRow(d: AuditData, r: Redemption, entitlementLabels: Map<string, string>): FestivalAuditRow {

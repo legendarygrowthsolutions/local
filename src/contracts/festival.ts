@@ -145,6 +145,11 @@ export const VendorInputSchema = z
     if (v.phone) bad("phone", vendorPhoneProblem(v.phone));
   });
 
+/** Kitchen order tickets at a food stall: none, a Print button after each charge, or print straight away. */
+export const KOT_MODES = ["off", "manual", "auto"] as const;
+export const KotModeSchema = z.enum(KOT_MODES);
+export type KotMode = z.infer<typeof KotModeSchema>;
+
 export const BoothSchema = z.object({
   id: z.string(),
   listingId: z.string(),
@@ -162,6 +167,10 @@ export const BoothSchema = z.object({
   gstInclusive: z.boolean(),
   /** `fnb` booths: the business that runs the stall. Staff devices get it without the contact person and phone. */
   vendor: VendorSchema.nullable(),
+  /** `fnb` booths: print a kitchen order ticket (KOT) for each charge. */
+  kotMode: KotModeSchema,
+  /** `fnb` booths: tickets per print (1–3), e.g. one for the kitchen and one for the customer. */
+  kotCopies: z.number().int().min(1).max(3),
 });
 export type Booth = z.infer<typeof BoothSchema>;
 
@@ -302,6 +311,8 @@ export const LedgerEntrySchema = z.object({
   tax: LedgerTaxSchema.nullable(),
   /** The discount rule applied to a charge (copied to its refund); `amount` is rupees taken off before GST. */
   discount: AppliedDiscountSchema.nullable(),
+  /** Food charges (and their refunds): the stall's order number, running for the whole festival. Null otherwise. */
+  orderNo: z.number().int().nullable(),
 });
 export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
 
@@ -569,6 +580,8 @@ export const BoothInputSchema = BoothSchema.pick({ name: true, type: true, itemK
   gstInclusive: z.boolean().optional(),
   /** Left out = keep what is there; null = clear. */
   vendor: VendorInputSchema.nullable().optional(),
+  kotMode: KotModeSchema.optional(),
+  kotCopies: z.number().int().min(1).max(3).optional(),
 });
 export const BoothItemInputSchema = z.object({ name: z.string().trim().min(1).max(60), price: z.number().min(0).max(100_000), active: z.boolean().default(true) });
 /** Many menu items in one go (the staff portal's "Add many"). */
@@ -622,4 +635,4 @@ export interface FestivalStats {
   operators: OpsHandoverRow[];
 }
 
-export interface FestivalAuditRow { id: string; at: string; kind: string; summary: string; amount: number | null; method: string | null; boothName: string | null; operatorName: string | null; cardUid: string | null; bookingCode: string | null; note: string | null }
+export interface FestivalAuditRow { id: string; at: string; kind: string; summary: string; /** Food charges and their refunds. */ orderNo?: number | null; amount: number | null; method: string | null; boothName: string | null; operatorName: string | null; cardUid: string | null; bookingCode: string | null; note: string | null }

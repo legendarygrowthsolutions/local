@@ -300,7 +300,7 @@ describe("booths and menus", () => {
     const card = await repo.festival.cards.insert({ id: newId("wc"), listingId: L, uid: "CARD0001", userId: null, bookingId: null, holderName: null, holderPhone: null, status: "active", issuedBy: D.ownerUserId, issuedBoothId: null, issuedAt: NOW.toISOString(), replacedById: null });
     await repo.festival.ledger.insert({
       id: newId("wl"), listingId: L, cardId: card.id, purse: CASH_PURSE, type: "charge", amount: -120, balanceAfter: 0, collected: 0, method: null, boothId: D.booths.food, operatorId: D.ownerUserId,
-      note: null, items: [{ itemId: null, name: "Pav Bhaji", qty: 1, unitPrice: 120 }], refId: null, bookingId: null, day: "2026-12-23", requestId: "req_test_0001", createdAt: NOW.toISOString(), tax: null, discount: null,
+      note: null, items: [{ itemId: null, name: "Pav Bhaji", qty: 1, unitPrice: 120 }], refId: null, bookingId: null, day: "2026-12-23", requestId: "req_test_0001", createdAt: NOW.toISOString(), tax: null, discount: null, orderNo: null,
     });
     const e = await err(removeBooth(owner, L, D.booths.food));
     expect(e).toMatchObject({ status: 409, code: "has_history" });

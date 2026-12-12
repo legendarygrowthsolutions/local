@@ -166,6 +166,14 @@ export const festivalRepository: FestivalRepository = {
         await db().deleteFrom("booths").where("id", "=", id).execute();
       });
     },
+    nextOrderNo: (id) =>
+      withTransaction(async () => {
+        // Bump first, read after: the update locks the row (Postgres/MySQL) or the database (SQLite) until
+        // the transaction ends, so two counters charging at once get different numbers.
+        await db().updateTable("booths").set((eb) => ({ lastOrderNo: eb("lastOrderNo", "+", 1) })).where("id", "=", id).execute();
+        const r = await db().selectFrom("booths").select("lastOrderNo").where("id", "=", id).executeTakeFirstOrThrow();
+        return Number(r.lastOrderNo);
+      }),
   },
 
   boothItems: {

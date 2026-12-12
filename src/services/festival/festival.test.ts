@@ -391,7 +391,7 @@ describe("ops context", () => {
       withOpsRequest(owner, key, "topup", async () => {
         runs++;
         const balance = await repo.festival.balances.credit(card.id, CASH_PURSE, 200);
-        const entry = await repo.festival.ledger.insert({ id: newId("wl"), listingId: L, cardId: card.id, purse: CASH_PURSE, type: "topup", amount: 200, balanceAfter: balance, collected: 200, method: "cash", boothId: null, operatorId: owner.user.id, note: null, items: null, refId: null, bookingId: null, day: "2026-12-23", requestId: key, createdAt: NOW.toISOString(), tax: null, discount: null });
+        const entry = await repo.festival.ledger.insert({ id: newId("wl"), listingId: L, cardId: card.id, purse: CASH_PURSE, type: "topup", amount: 200, balanceAfter: balance, collected: 200, method: "cash", boothId: null, operatorId: owner.user.id, note: null, items: null, refId: null, bookingId: null, day: "2026-12-23", requestId: key, createdAt: NOW.toISOString(), tax: null, discount: null, orderNo: null });
         return { balance, entryId: entry.id };
       });
     const key = newId("idem");

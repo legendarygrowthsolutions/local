@@ -603,6 +603,32 @@ describe("cards", () => {
     expect((await useCredit(stall, NEW, { boothId: B.kart, qty: 1, idempotencyKey: key() }, DAY1)).credits.map((c) => c.itemKey)).toEqual(["dj", "movie-night"]);
   });
 
+  it("order numbers: one series per stall for the whole festival, kept on refunds, none for refused charges", async () => {
+    const { card } = await issue({ topup: 500 });
+    const water = async (when: Date, extra: Record<string, unknown> = {}) => (await chargeCard(stall, card.uid, await chargeInput([[FOOD.water, 1]], 20, extra), when)).entry;
+    const first = await water(DAY1);
+    expect(first.orderNo).toEqual(expect.any(Number));
+    // A retry is the same order, not a new number.
+    const input = await chargeInput([[FOOD.water, 1]], 20);
+    const second = (await chargeCard(stall, card.uid, input, DAY1)).entry;
+    expect(second.orderNo).toBe(first.orderNo! + 1);
+    expect((await chargeCard(stall, card.uid, input, DAY1)).entry.orderNo).toBe(second.orderNo);
+    // A refused charge takes no number.
+    expect(await refusal(chargeCard(stall, card.uid, await chargeInput([[FOOD.water, 1]], 999), DAY1))).toMatchObject({ status: 409 });
+    // The next day carries on from there: numbers don't reset.
+    expect((await water(DAY2)).orderNo).toBe(first.orderNo! + 2);
+    // Another stall has its own series.
+    const chai = (await chargeCard(stall, card.uid, OpsChargeSchema.parse({ boothId: B.chai, items: [{ itemId: CHAI.chai, qty: 1 }], expectedTotal: 20, version: await version(), idempotencyKey: key() }), DAY1)).entry;
+    expect(chai.orderNo).toEqual(expect.any(Number));
+    expect((await chargeCard(stall, card.uid, OpsChargeSchema.parse({ boothId: B.chai, items: [{ itemId: CHAI.chai, qty: 1 }], expectedTotal: 20, version: await version(), idempotencyKey: key() }), DAY1)).entry.orderNo).toBe(chai.orderNo! + 1);
+    // The refund carries the order number (for the VOID slip); top-ups have none.
+    const refund = (await refundEntry(desk, second.id, OpsRefundSchema.parse({ note: "wrong order", idempotencyKey: key() }), DAY1)).recent[0];
+    expect(refund).toMatchObject({ type: "refund", refId: second.id, orderNo: second.orderNo });
+    expect((await repo.festival.ledger.listByCard(card.id, 50)).find((l) => l.type === "topup")!.orderNo).toBeNull();
+    // The activity log leads with it.
+    expect((await recentActivity(stall, { limit: 50 })).find((r) => r.id === first.id)).toMatchObject({ orderNo: first.orderNo, summary: expect.stringMatching(new RegExp(`^#${first.orderNo} · Charge`)) });
+  });
+
   it("refund: back to the same purse, once only, with permission", async () => {
     const u = await makeUser();
     const b = await book(u.id, pick([T.entry[0], 1], [T.movie[0], 1]));

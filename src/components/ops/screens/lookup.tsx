@@ -3,9 +3,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Ban, CirclePlus, Repeat, ShieldCheck, Undo2, Wallet, X } from "lucide-react";
+import { Ban, CirclePlus, Printer, Repeat, ShieldCheck, Undo2, Wallet, X } from "lucide-react";
 import { tagKey, tagLabel } from "@/lib/discounts/engine";
-import type { LedgerType, OpsCardView } from "@/contracts/festival";
+import type { LedgerEntry, LedgerType, OpsCardView } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
@@ -13,6 +13,7 @@ import { ACTION_PERMISSION } from "@/lib/ops/tabs";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { cn } from "@/lib/utils";
+import { useKotPrinter } from "../kot";
 import { useOpsNav } from "../nav";
 import { BigStepper, Card, clock, ErrorNote, Field, GuestStrip, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
 import { entitlementLine } from "./scan";
@@ -107,7 +108,14 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
   // A tap while looking at a card opens the tapped card (except while replacing: that tap is the new card).
   useCardReader({ card: (uid) => (act.busy || mode.kind !== "view" ? toast.message("Finish or cancel this first") : loadCard(uid)), block: true, enabled: !!card && mode.kind !== "replace" });
 
-  const wrap = (children: React.ReactNode) => <div className="mx-auto flex max-w-xl flex-col gap-4">{children}</div>;
+  const kot = useKotPrinter();
+  /** The stall an order was taken at, when it prints kitchen tickets (and this device knows it). */
+  const kotBooth = (boothId: string | null) => state.booths.find((b) => b.id === boothId && b.type === "fnb" && b.kotMode !== "off") ?? null;
+  const printOrder = (entry: LedgerEntry) => {
+    const booth = kotBooth(entry.boothId);
+    if (booth && entry.orderNo != null) kot.print({ entry, booth, eventTitle: state.listing.title, staffName: state.me.name });
+  };
+  const wrap = (children: React.ReactNode) => <div className="mx-auto flex max-w-xl flex-col gap-4">{kot.node}{children}</div>;
 
   if (act.unsure || (act.state.status === "pending" && act.state.attempts > 1)) return wrap(<UnsureRetry action={act} />);
 
@@ -168,7 +176,15 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
         </Card>
         <Field label="Reason (required)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoFocus placeholder="e.g. Wrong item charged" />
         {act.error && <ErrorNote error={act.error} permission="refund" />}
-        <Button size="lg" block className="h-16 text-xl" loading={act.pending} disabled={note.trim().length < 2} onClick={() => act.run(path("ledger", row.id, "refund"), { note: note.trim() }, { onSuccess: finish("Refunded to the card"), onError: () => signal("bad") })}>
+        <Button size="lg" block className="h-16 text-xl" loading={act.pending} disabled={note.trim().length < 2} onClick={() => act.run(path("ledger", row.id, "refund"), { note: note.trim() }, {
+          onSuccess: (c) => {
+            finish("Refunded to the card")(c);
+            // The kitchen gets a VOID slip for a food order, so it stops making it.
+            const voided = c.recent.find((r) => r.type === "refund" && r.refId === row.id);
+            if (voided) setTimeout(() => printOrder(voided), 60);
+          },
+          onError: () => signal("bad"),
+        })}>
           Refund {money ? rupees(Math.abs(row.amount)) : "credit"}
         </Button>
         <Button size="lg" block variant="secondary" disabled={act.pending} onClick={back}>Cancel</Button>
@@ -325,7 +341,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
               return (
                 <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0 text-base">
-                    <p className="font-semibold">{WORDS[r.type]}{r.items?.length ? <span className="font-normal text-muted"> · {r.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}</span> : null}</p>
+                    <p className="font-semibold">{r.orderNo != null && <span className="tabular-nums">#{r.orderNo} · </span>}{WORDS[r.type]}{r.items?.length ? <span className="font-normal text-muted"> · {r.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}</span> : null}</p>
                     <p className="text-sm text-muted">{clock(r.createdAt)} · {r.day} · {r.boothName ?? "No booth"} · {r.operatorName ?? "Staff"}{r.note ? ` · “${r.note}”` : ""}</p>
                     {refunded.has(r.id) && <p className="text-sm font-semibold text-warn">Refunded</p>}
                   </div>
@@ -334,6 +350,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
                       {r.type === "card_fee" ? rupees(r.collected) : money ? `${r.amount > 0 ? "+" : "−"}${rupees(Math.abs(r.amount))}` : `${r.amount > 0 ? "+" : "−"}${Math.abs(r.amount)}`}
                     </span>
                     {canRefund && <Button variant="secondary" className="h-12" onClick={() => { setNote(""); setMode({ kind: "refund", row: r }); }}><Undo2 className="size-4" /> Refund</Button>}
+                    {r.orderNo != null && kotBooth(r.boothId) && <Button variant="ghost" className="h-12" onClick={() => printOrder(r)} aria-label={`Print ticket for order ${r.orderNo}`}><Printer className="size-4" /> {r.type === "refund" ? "VOID slip" : "Reprint"}</Button>}
                   </div>
                 </li>
               );

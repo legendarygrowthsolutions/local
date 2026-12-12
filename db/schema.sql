@@ -14,7 +14,7 @@ CREATE TABLE "bookings" ("id" varchar(255) primary key, "code" varchar(255) not 
 
 CREATE TABLE "booth_items" ("id" varchar(255) primary key, "booth_id" varchar(255) not null, "listing_id" varchar(255) not null, "name" varchar(255) not null, "price" integer not null, "active" integer default 1 not null, "sort" integer default 0 not null);
 
-CREATE TABLE "booths" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "name" varchar(255) not null, "type" varchar(255) not null, "item_key" varchar(255), "allow_custom_amount" integer default 0 not null, "active" integer default 1 not null, "sort" integer default 0 not null, "gst_rate" integer default 0 not null, "gst_inclusive" integer default 1 not null, "vendor" text);
+CREATE TABLE "booths" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "name" varchar(255) not null, "type" varchar(255) not null, "item_key" varchar(255), "allow_custom_amount" integer default 0 not null, "active" integer default 1 not null, "sort" integer default 0 not null, "gst_rate" integer default 0 not null, "gst_inclusive" integer default 1 not null, "vendor" text, "kot_mode" varchar(10) default 'off' not null, "kot_copies" integer default 1 not null, "last_order_no" integer default 0 not null);
 
 CREATE TABLE "categories" ("id" varchar(255) primary key, "slug" varchar(255) not null, "name" varchar(255) not null, "singular" varchar(255) not null, "parent_id" varchar(255), "icon" varchar(255) not null, "sort" integer default 0 not null, "blurb" text, "hidden" integer default 0 not null);
 
@@ -106,7 +106,7 @@ CREATE TABLE "wallet_balances" ("card_id" varchar(255) not null, "purse" varchar
 
 CREATE TABLE "wallet_cards" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "uid" varchar(255) not null, "user_id" varchar(255), "booking_id" varchar(255), "holder_name" varchar(255), "holder_phone" varchar(255), "status" varchar(255) not null, "issued_by" varchar(255) not null, "issued_booth_id" varchar(255), "issued_at" varchar(255) not null, "replaced_by_id" varchar(255));
 
-CREATE TABLE "wallet_ledger" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "card_id" varchar(255) not null, "purse" varchar(255) not null, "type" varchar(255) not null, "amount" integer not null, "balance_after" integer not null, "collected" integer default 0 not null, "method" varchar(255), "booth_id" varchar(255), "operator_id" varchar(255) not null, "note" text, "items" text, "ref_id" varchar(255), "booking_id" varchar(255), "day" varchar(255) not null, "request_id" varchar(255) not null, "created_at" varchar(255) not null, "tax" text, "discount" text);
+CREATE TABLE "wallet_ledger" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "card_id" varchar(255) not null, "purse" varchar(255) not null, "type" varchar(255) not null, "amount" integer not null, "balance_after" integer not null, "collected" integer default 0 not null, "method" varchar(255), "booth_id" varchar(255), "operator_id" varchar(255) not null, "note" text, "items" text, "ref_id" varchar(255), "booking_id" varchar(255), "day" varchar(255) not null, "request_id" varchar(255) not null, "created_at" varchar(255) not null, "tax" text, "discount" text, "order_no" integer);
 
 CREATE INDEX "areas_city_idx" on "areas" ("city_id");
 

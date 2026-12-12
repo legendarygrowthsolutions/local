@@ -311,10 +311,10 @@ async function boothOf(listingId: string, boothId: string): Promise<Booth> {
 }
 
 /** Make a booth's fields agree with its type, and check an activity booth names one of the event's add-ons. */
-async function checkedBooth(listingId: string, b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active"> & Partial<Pick<Booth, "gstRate" | "gstInclusive">> & { vendor?: Parameters<typeof tidyVendor>[0] }, checkItem = true) {
+async function checkedBooth(listingId: string, b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active"> & Partial<Pick<Booth, "gstRate" | "gstInclusive" | "kotMode" | "kotCopies">> & { vendor?: Parameters<typeof tidyVendor>[0] }, checkItem = true) {
   // GST only applies where money is taken: food and drinks booths.
   const fnb = b.type === "fnb";
-  const out = { ...b, itemKey: b.type === "activity" ? b.itemKey : null, allowCustomAmount: fnb ? b.allowCustomAmount : false, gstRate: fnb ? b.gstRate ?? 0 : 0, gstInclusive: fnb ? b.gstInclusive ?? true : true, vendor: fnb ? tidyVendor(b.vendor) : null };
+  const out = { ...b, itemKey: b.type === "activity" ? b.itemKey : null, allowCustomAmount: fnb ? b.allowCustomAmount : false, gstRate: fnb ? b.gstRate ?? 0 : 0, gstInclusive: fnb ? b.gstInclusive ?? true : true, vendor: fnb ? tidyVendor(b.vendor) : null, kotMode: fnb ? b.kotMode ?? "off" : "off", kotCopies: fnb ? b.kotCopies ?? 1 : 1 };
   if (out.type === "activity" && checkItem) {
     if (!out.itemKey || !ItemKeySchema.safeParse(out.itemKey).success) throw badRequest("Choose which add-on this booth takes");
     const tickets = await repo.listings.ticketTypes([listingId]);
@@ -323,7 +323,7 @@ async function checkedBooth(listingId: string, b: Pick<Booth, "name" | "type" | 
   }
   return out;
 }
-const boothBrief = (b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active" | "gstRate" | "gstInclusive" | "vendor">) => ({ name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gstRate: b.gstRate, gstInclusive: b.gstInclusive, vendor: b.vendor });
+const boothBrief = (b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active" | "gstRate" | "gstInclusive" | "vendor" | "kotMode" | "kotCopies">) => ({ name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gstRate: b.gstRate, gstInclusive: b.gstInclusive, vendor: b.vendor, kotMode: b.kotMode, kotCopies: b.kotCopies });
 
 export async function addBooth(ctx: HostContext, listingId: string, input: BoothInput): Promise<FestivalSetup> {
   await assertSetupAccess(ctx, listingId);

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import type { BoothItem, BoothType, FestivalSetup } from "@/contracts";
+import type { BoothItem, BoothType, FestivalSetup, KotMode } from "@/contracts";
 import { GST_RATE_MAX, gstSummary } from "@/lib/festival/gst";
 import { VENDOR_NAME_MAX, cleanGstin, fssaiProblem, gstinProblem, tidyVendor, vendorLine, vendorPhoneProblem } from "@/lib/festival/vendor";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ import { BOOTH_TYPES, NumInput, Note, Switch, festivalApi, selectCls } from "./s
 type Props = { setup: FestivalSetup; onSetup: (next: FestivalSetup) => void };
 type BoothRow = FestivalSetup["booths"][number];
 /** `gst` is the rate as typed ("", "5", "2.5"). */
-type Editing = { id?: string; name: string; type: BoothType; itemKey: string | null; allowCustomAmount: boolean; active: boolean; gst: string; gstInclusive: boolean; vendor: VendorText };
+type Editing = { id?: string; name: string; type: BoothType; itemKey: string | null; allowCustomAmount: boolean; active: boolean; gst: string; gstInclusive: boolean; vendor: VendorText; kotMode: KotMode; kotCopies: number };
 type VendorText = { businessName: string; gstin: string; fssai: string; contactName: string; phone: string };
 const NO_VENDOR: VendorText = { businessName: "", gstin: "", fssai: "", contactName: "", phone: "" };
 const inputCls = "h-11 rounded-xl border border-line-strong px-3.5 outline-none focus:border-brand";
@@ -53,7 +53,7 @@ export function Booths({ setup, onSetup }: Props) {
     const vendor = editing.type === "fnb" ? tidyVendor(editing.vendor) : null;
     const wrong = (vendor?.gstin && gstinProblem(vendor.gstin)) || (vendor?.fssai && fssaiProblem(vendor.fssai)) || (vendor?.phone && vendorPhoneProblem(vendor.phone));
     if (wrong) return toast.error(wrong);
-    const body = { vendor, name: editing.name.trim(), type: editing.type, itemKey: editing.type === "activity" ? editing.itemKey : null, allowCustomAmount: editing.type === "fnb" && editing.allowCustomAmount, active: editing.active, gstRate, gstInclusive: gstRate > 0 ? editing.gstInclusive : true };
+    const body = { vendor, name: editing.name.trim(), type: editing.type, itemKey: editing.type === "activity" ? editing.itemKey : null, allowCustomAmount: editing.type === "fnb" && editing.allowCustomAmount, active: editing.active, gstRate, gstInclusive: gstRate > 0 ? editing.gstInclusive : true, kotMode: editing.type === "fnb" ? editing.kotMode : "off", kotCopies: editing.kotCopies };
     if (await run(() => (editing.id ? festivalApi.updateBooth(id, editing.id, body) : festivalApi.addBooth(id, body)), editing.id ? "Booth updated" : "Booth added")) setEditing(null);
   };
   const deleteBooth = async () => {
@@ -76,7 +76,7 @@ export function Booths({ setup, onSetup }: Props) {
                 <h2 className="font-display text-lg font-bold">{t.plural}</h2>
                 <p className="text-sm text-muted">{t.about}</p>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => setEditing({ name: "", type: t.type, itemKey: addons.length === 1 ? addons[0].itemKey : null, allowCustomAmount: t.type === "fnb", active: true, gst: "", gstInclusive: true, vendor: NO_VENDOR })}>
+              <Button size="sm" variant="secondary" onClick={() => setEditing({ name: "", type: t.type, itemKey: addons.length === 1 ? addons[0].itemKey : null, allowCustomAmount: t.type === "fnb", active: true, gst: "", gstInclusive: true, vendor: NO_VENDOR, kotMode: "off", kotCopies: 1 })}>
                 <Plus className="size-4" /> Add
               </Button>
             </div>
@@ -91,7 +91,7 @@ export function Booths({ setup, onSetup }: Props) {
                       </div>
                       {!b.active && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-bold text-muted">Off</span>}
                       <Switch on={b.active} set={(active) => run(() => festivalApi.updateBooth(id, b.id, { active }), active ? `${b.name} is on` : `${b.name} is off: staff no longer see it`)} label={`${b.name} is open`} disabled={busy} />
-                      <button type="button" onClick={() => setEditing({ id: b.id, name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gst: b.gstRate > 0 ? String(b.gstRate) : "", gstInclusive: b.gstInclusive, vendor: { businessName: b.vendor?.businessName ?? "", gstin: b.vendor?.gstin ?? "", fssai: b.vendor?.fssai ?? "", contactName: b.vendor?.contactName ?? "", phone: b.vendor?.phone ?? "" } })} className="grid size-10 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${b.name}`}>
+                      <button type="button" onClick={() => setEditing({ id: b.id, name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gst: b.gstRate > 0 ? String(b.gstRate) : "", gstInclusive: b.gstInclusive, vendor: { businessName: b.vendor?.businessName ?? "", gstin: b.vendor?.gstin ?? "", fssai: b.vendor?.fssai ?? "", contactName: b.vendor?.contactName ?? "", phone: b.vendor?.phone ?? "" }, kotMode: b.kotMode, kotCopies: b.kotCopies })} className="grid size-10 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${b.name}`}>
                         <Pencil className="size-4" />
                       </button>
                     </div>
@@ -197,6 +197,29 @@ export function Booths({ setup, onSetup }: Props) {
                 <span className="text-xs text-muted">Applies to charges from now on. Earlier charges keep the GST they were taken with.</span>
               </div>
             )}
+            {editing.type === "fnb" && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold">Kitchen order tickets (KOT)</span>
+                <div className="flex flex-col gap-2" role="radiogroup" aria-label="Kitchen order tickets">
+                  {KOT_CHOICES.map((o) => (
+                    <button key={o.mode} type="button" role="radio" aria-checked={editing.kotMode === o.mode} onClick={() => setEditing({ ...editing, kotMode: o.mode })} className={cn("flex flex-col items-start rounded-xl border px-3 py-2.5 text-left", editing.kotMode === o.mode ? "border-brand bg-tint" : "border-line-strong bg-surface")}>
+                      <span className="text-sm font-semibold">{o.label}</span>
+                      <span className="text-xs text-muted">{o.sub}</span>
+                    </button>
+                  ))}
+                </div>
+                {editing.kotMode !== "off" && (
+                  <label className="mt-1 flex items-center gap-2">
+                    <span className="text-sm">Copies per order</span>
+                    <select value={editing.kotCopies} onChange={(e) => setEditing({ ...editing, kotCopies: Number(e.target.value) })} className={cn(selectCls, "h-11 w-20")} aria-label="Copies per order">
+                      {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <span className="text-xs text-muted">e.g. 2 = kitchen + customer</span>
+                  </label>
+                )}
+                <span className="text-xs text-muted">Every order gets a number (#1, #2, …) that runs for the whole festival. Tickets print from the staff device to its default printer; a 58 or 80 mm thermal printer works best.</span>
+              </div>
+            )}
             {editing.type === "fnb" && <VendorFields value={editing.vendor} set={(vendor) => setEditing({ ...editing, vendor })} />}
             {editing.id && <p className="text-xs text-muted">A booth that has taken payments or scans can&apos;t be deleted, so its records stay intact. Switch it off instead.</p>}
           </div>
@@ -237,12 +260,18 @@ function VendorFields({ value, set }: { value: VendorText; set: (v: VendorText) 
   );
 }
 
+const KOT_CHOICES: { mode: KotMode; label: string; sub: string }[] = [
+  { mode: "off", label: "Don't print", sub: "Staff still see the order number on screen." },
+  { mode: "manual", label: "Print button", sub: "After each charge staff press Print to get the ticket." },
+  { mode: "auto", label: "Print every order", sub: "The ticket prints as soon as the card is charged." },
+];
+
 const PLACEHOLDER: Record<BoothType, string> = { gate: "e.g. Main Gate", desk: "e.g. Help Desk", topup: "e.g. Top-up Counter 1", fnb: "e.g. Chai Stall", activity: "e.g. Movie Hall" };
 
 function boothSummary(b: BoothRow, addons: FestivalSetup["items"]) {
   if (b.type === "fnb") {
     const on = b.items.filter((i) => i.active).length;
-    return `${on} menu ${on === 1 ? "item" : "items"}${b.allowCustomAmount ? " · custom amounts allowed" : ""} · ${gstSummary(b)}${vendorLine(b.vendor) ? ` · ${vendorLine(b.vendor)}` : ""}`;
+    return `${on} menu ${on === 1 ? "item" : "items"}${b.allowCustomAmount ? " · custom amounts allowed" : ""} · ${gstSummary(b)}${b.kotMode !== "off" ? ` · KOT ${b.kotMode === "auto" ? "auto" : "on"}${b.kotCopies > 1 ? ` ×${b.kotCopies}` : ""}` : ""}${vendorLine(b.vendor) ? ` · ${vendorLine(b.vendor)}` : ""}`;
   }
   if (b.type === "activity") return addons.find((a) => a.itemKey === b.itemKey)?.name ?? "No add-on chosen";
   return BOOTH_TYPES.find((t) => t.type === b.type)!.label;

@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ShoppingBasket, X } from "lucide-react";
-import type { OpsChargeResult, WalletMethod } from "@/contracts/festival";
+import { Printer, ShoppingBasket, X } from "lucide-react";
+import type { LedgerEntry, OpsChargeResult, WalletMethod } from "@/contracts/festival";
+import { useKotPrinter } from "../kot";
 import { Button } from "@/components/ui/button";
 import type { OpsApiError } from "@/lib/ops/api";
 import { menuThings } from "@/lib/ops/cart";
@@ -35,6 +36,9 @@ export function ChargeScreen() {
   const [done, setDone] = useState<OpsChargeResult | null>(null);
   const [failed, setFailed] = useState<OpsApiError | null>(null);
   const charge = useOpsAction<OpsChargeResult>();
+  const kot = useKotPrinter();
+  const kotOn = !!booth && booth.kotMode !== "off";
+  const printOrder = (entry: LedgerEntry) => booth && entry.orderNo != null && kot.print({ entry, booth, eventTitle: state.listing.title, staffName: state.me.name });
 
   const extra = allowCustom ? Number(amount || 0) : 0;
   // The stall's GST, worked out exactly as the server does (see priceWithGst), so the total sent always matches.
@@ -120,6 +124,8 @@ export function ChargeScreen() {
           setShort(null);
           setOffer(null);
           setDone(r);
+          // "Print every order": the dialog opens once the success screen is up (with kiosk printing, no dialog at all).
+          if (booth?.kotMode === "auto") setTimeout(() => printOrder(r.entry), 60);
           cart.clear();
           setAmount("");
           setRemark("");
@@ -183,6 +189,16 @@ export function ChargeScreen() {
   if (done)
     return (
       <div className="mx-auto flex max-w-md flex-col gap-4">
+        {kot.node}
+        {done.entry.orderNo != null && (
+          <div className="flex items-center justify-between gap-3 rounded-[20px] border-2 border-ink px-5 py-3">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-wide text-muted">Order</p>
+              <p className="font-display text-5xl font-extrabold tabular-nums">#{done.entry.orderNo}</p>
+            </div>
+            {kotOn && <Button size="lg" variant="secondary" className="h-14" onClick={() => printOrder(done.entry)}><Printer className="size-5" /> {booth?.kotMode === "auto" ? "Print again" : "Print KOT"}</Button>}
+          </div>
+        )}
         <ResultPanel tone="ok" title={`Charged ${rupees(Math.abs(done.entry.amount))}`} sub="Balance left on card" big={rupees(done.card.cash)}>
           {done.entry.discount && <p className="text-base font-semibold">{done.entry.discount.name}: {rupees(done.entry.discount.amount)} off</p>}
           {done.entry.tax && done.entry.tax.gst > 0 && <p className="text-base">{done.entry.tax.inclusive ? "Includes" : "Of which"} GST {gstRateLabel(done.entry.tax.rate)}: {rupees(done.entry.tax.gst)}</p>}

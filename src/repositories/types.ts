@@ -245,6 +245,8 @@ export interface FestivalRepository {
     update(id: string, patch: Partial<Omit<Booth, "id" | "listingId">>): Promise<Booth | null>;
     /** Deletes the booth and its menu. Ledger rows keep the id (history survives). */
     remove(id: string): Promise<void>;
+    /** Take the booth's next order number (1, 2, …, for the whole festival). Call inside the charge's transaction. */
+    nextOrderNo(id: string): Promise<number>;
   };
   boothItems: {
     /** Every booth's menu for the event, by booth then `sort`. Inactive items are included unless `activeOnly`. */

@@ -3,7 +3,7 @@ import type {
 } from "@/contracts";
 import type { Guide, GuideItem, Place } from "@/contracts";
 import type { Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, LedgerEntry, LedgerLine, LedgerTax, OpsEvent, OpsPermission, PassIncludes, Redemption, WalletBalance, WalletCard } from "@/contracts";
-import { CASH_PURSE, DEFAULT_RESCHEDULE } from "@/contracts";
+import { CASH_PURSE, DEFAULT_RESCHEDULE, KOT_MODES } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import type * as T from "./tables";
 
@@ -759,12 +759,13 @@ export const redemptionFromRow = (r: T.RedemptionsTable): Redemption => ({
 
 export const boothToRow = (x: Booth): T.BoothsTable => ({
   id: x.id, listingId: x.listingId, name: x.name, type: x.type, itemKey: x.itemKey, allowCustomAmount: b(x.allowCustomAmount), active: b(x.active), sort: x.sort,
-  gstRate: Math.round(x.gstRate * 100), gstInclusive: b(x.gstInclusive), vendor: x.vendor ? j(x.vendor) : null,
+  gstRate: Math.round(x.gstRate * 100), gstInclusive: b(x.gstInclusive), vendor: x.vendor ? j(x.vendor) : null, kotMode: x.kotMode, kotCopies: x.kotCopies, lastOrderNo: 0,
 });
 export const boothFromRow = (r: T.BoothsTable): Booth => ({
   id: r.id, listingId: r.listingId, name: r.name, type: r.type as Booth["type"], itemKey: r.itemKey ?? null, allowCustomAmount: isTrue(r.allowCustomAmount),
   active: isTrue(r.active), sort: num(r.sort), gstRate: num(r.gstRate ?? 0) / 100, gstInclusive: r.gstInclusive == null ? true : isTrue(r.gstInclusive),
   vendor: pj<Booth["vendor"]>(r.vendor, null),
+  kotMode: (KOT_MODES as readonly string[]).includes(r.kotMode) ? (r.kotMode as Booth["kotMode"]) : "off", kotCopies: Math.min(3, Math.max(1, num(r.kotCopies ?? 1))),
 });
 export const boothPatch = (p: Partial<Booth>) => {
   const row = pick(boothToRow({ ...EMPTY_BOOTH, ...p }), p);
@@ -772,7 +773,7 @@ export const boothPatch = (p: Partial<Booth>) => {
   delete row.listingId;
   return row;
 };
-const EMPTY_BOOTH: Booth = { id: "", listingId: "", name: "", type: "fnb", itemKey: null, allowCustomAmount: false, active: true, sort: 0, gstRate: 0, gstInclusive: true, vendor: null };
+const EMPTY_BOOTH: Booth = { id: "", listingId: "", name: "", type: "fnb", itemKey: null, allowCustomAmount: false, active: true, sort: 0, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1 };
 
 export const boothItemToRow = (x: BoothItem): T.BoothItemsTable => ({
   id: x.id, boothId: x.boothId, listingId: x.listingId, name: x.name, price: toPaise(x.price), active: b(x.active), sort: x.sort,
@@ -831,7 +832,7 @@ export const balanceFromRow = (r: T.WalletBalancesTable): WalletBalance => ({ ca
 export const ledgerToRow = (e: LedgerEntry): T.WalletLedgerTable => ({
   id: e.id, listingId: e.listingId, cardId: e.cardId, purse: e.purse, type: e.type, amount: purseToDb(e.purse, e.amount), balanceAfter: purseToDb(e.purse, e.balanceAfter),
   collected: toPaise(e.collected), method: e.method, boothId: e.boothId, operatorId: e.operatorId, note: e.note, items: e.items ? j(e.items) : null, refId: e.refId,
-  bookingId: e.bookingId, day: e.day, requestId: e.requestId, createdAt: utc(e.createdAt), tax: e.tax ? j(e.tax) : null, discount: e.discount ? j(e.discount) : null,
+  bookingId: e.bookingId, day: e.day, requestId: e.requestId, createdAt: utc(e.createdAt), tax: e.tax ? j(e.tax) : null, discount: e.discount ? j(e.discount) : null, orderNo: e.orderNo,
 });
 export const ledgerFromRow = (r: T.WalletLedgerTable): LedgerEntry => ({
   id: r.id, listingId: r.listingId, cardId: r.cardId, purse: r.purse, type: r.type as LedgerEntry["type"], amount: purseFromDb(r.purse, r.amount),
@@ -839,6 +840,7 @@ export const ledgerFromRow = (r: T.WalletLedgerTable): LedgerEntry => ({
   operatorId: r.operatorId, note: r.note ?? null, items: r.items ? pj<LedgerLine[] | null>(r.items, null) : null, refId: r.refId ?? null, bookingId: r.bookingId ?? null,
   day: r.day, requestId: r.requestId, createdAt: r.createdAt, tax: r.tax ? pj<LedgerTax | null>(r.tax, null) : null,
   discount: r.discount ? pj<LedgerEntry["discount"]>(r.discount, null) : null,
+  orderNo: r.orderNo == null ? null : num(r.orderNo),
 });
 
 export const opsEventToRow = (e: OpsEvent): T.OpsEventsTable => ({

@@ -3,12 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, Undo2 } from "lucide-react";
-import type { FestivalAuditRow, OpsCardView, OpsHandoverRow } from "@/contracts/festival";
+import { Printer, RefreshCw, Undo2 } from "lucide-react";
+import type { FestivalAuditRow, LedgerEntry, OpsCardView, OpsHandoverRow } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
+import { useKotPrinter } from "../kot";
 import { useOpsNav } from "../nav";
 import { Card, clock, ErrorNote, Field, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
@@ -25,6 +26,25 @@ export function ShiftScreen() {
   const [note, setNote] = useState("");
   const [refundedIds, setRefundedIds] = useState<string[]>([]);
   const refund = useOpsAction<OpsCardView>();
+  const kot = useKotPrinter();
+  const anyKot = state.booths.some((b) => b.type === "fnb" && b.kotMode !== "off");
+  const printOrder = (entry: LedgerEntry) => {
+    const booth = state.booths.find((b) => b.id === entry.boothId && b.kotMode !== "off");
+    if (!booth) return void toast.message("That stall doesn't print tickets");
+    kot.print({ entry, booth, eventTitle: state.listing.title, staffName: state.me.name });
+  };
+  const [reprinting, setReprinting] = useState<string | null>(null);
+  /** The activity list doesn't carry the order's lines: fetch the order, then print it. */
+  const reprint = async (id: string) => {
+    setReprinting(id);
+    try {
+      printOrder(await opsFetch<LedgerEntry>(path("ledger", id)));
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setReprinting(null);
+    }
+  };
 
   const mine = (handover.data ?? []).filter((r) => r.operatorId === state.me.userId);
   const others = (handover.data ?? []).filter((r) => r.operatorId !== state.me.userId);
@@ -60,6 +80,8 @@ export function ShiftScreen() {
                 signal("ok");
                 toast.success(`Refunded. Card balance is now ${rupees(c.cash)}`);
                 setRefundedIds((ids) => [...ids, refunding.id]);
+                const voided = c.recent.find((r) => r.type === "refund" && r.refId === refunding.id);
+                if (voided?.orderNo != null) setTimeout(() => state.booths.some((b) => b.id === voided.boothId && b.kotMode !== "off") && printOrder(voided), 60);
                 setRefunding(null);
                 setNote("");
                 refund.reset();
@@ -77,6 +99,7 @@ export function ShiftScreen() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
+      {kot.node}
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-2xl font-bold">My shift{today ? ` · ${today.label}` : ""}</h2>
         <Button variant="secondary" className="h-12" onClick={reload} loading={handover.isFetching || activity.isFetching}><RefreshCw className="size-4" /> Refresh</Button>
@@ -135,6 +158,7 @@ export function ShiftScreen() {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   {r.amount !== null && <span className="text-lg font-bold tabular-nums">{r.amount < 0 ? "−" : ""}{rupees(Math.abs(r.amount))}</span>}
+                  {anyKot && r.orderNo != null && <Button variant="ghost" className="h-12" loading={reprinting === r.id} onClick={() => void reprint(r.id)} aria-label={`Print ticket for order ${r.orderNo}`}><Printer className="size-4" /> {r.kind === "refund" ? "VOID slip" : "Reprint"}</Button>}
                   {can("refund") && REFUNDABLE.has(r.kind) && (alreadyRefunded.has(r.id) ? <span className="text-sm font-semibold text-warn">Refunded</span> : <Button variant="secondary" className="h-12" onClick={() => { setNote(""); setRefunding(r); }}><Undo2 className="size-4" /> Refund</Button>)}
                 </div>
               </li>

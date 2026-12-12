@@ -68,7 +68,7 @@ async function led(card: WalletCard, type: LedgerType, amount: number, o: LedOpt
   }
   return repo.festival.ledger.insert({
     id: newId("wl"), listingId: L, cardId: card.id, purse, type, amount, balanceAfter, collected: o.collected ?? 0, method: o.method ?? null, boothId: o.boothId ?? null, operatorId: o.by.id,
-    note: o.note ?? null, items: o.items ?? null, refId: o.refId ?? null, bookingId: card.bookingId, day: o.day ?? new Date(new Date(o.at).getTime() + 330 * 60_000).toISOString().slice(0, 10), requestId: newId("rq"), createdAt: o.at, tax: o.tax ?? null, discount: o.discount ?? null,
+    note: o.note ?? null, items: o.items ?? null, refId: o.refId ?? null, bookingId: card.bookingId, day: o.day ?? new Date(new Date(o.at).getTime() + 330 * 60_000).toISOString().slice(0, 10), requestId: newId("rq"), createdAt: o.at, tax: o.tax ?? null, discount: o.discount ?? null, orderNo: null,
   });
 }
 
