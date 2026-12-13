@@ -15,7 +15,7 @@ export default async function HostListings() {
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
       <PageHead
         title="Listings"
-        sub="Events, workshops and courts you run on local."
+        sub="Events, workshops and courts you run on tonite"
         action={
           <Button asChild>
             <Link href="/host/listings/new">

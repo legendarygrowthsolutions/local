@@ -5,13 +5,14 @@ import type { NotificationRecord } from "@/repositories/types";
 import { newId } from "@/lib/crypto";
 import { deliverMessage, type MessageKind, type MessageVars } from "@/lib/providers/messaging";
 import { smsProvider } from "@/lib/providers/sms";
+import { bookingLink, deliverEmail, emailProvider, renderBookingEmail } from "@/lib/providers/email";
 import { formatINR } from "@/lib/pricing";
 import { formatWhen, istParts } from "@/lib/time";
 import { hostSettings } from "./host-settings";
 import { DEFAULT_NOTIFICATIONS } from "./users";
 
 /**
- * Booking messages to guests and host teams. Called after the booking write has committed and never
+ * Booking messages to guests (SMS or WhatsApp, plus an email when they gave an address) and host teams. Called after the booking write has committed and never
  * awaited by the request that triggered it: a provider outage can't break a booking. Every attempt
  * is logged in `notifications`, and the (booking, event, recipient) key makes a repeat call a no-op.
  *
@@ -41,6 +42,7 @@ const GUEST_KIND: Record<BookingEventName, MessageKind> = { confirmed: "guest_co
 const HOST_KIND: Partial<Record<BookingEventName, MessageKind>> = { confirmed: "host_new_booking", cancelled: "host_cancelled", rescheduled: "host_rescheduled" };
 
 const isMobile = (p: string | null | undefined): p is string => !!p && /^[6-9]\d{9}$/.test(p);
+const isEmail = (e: string | null | undefined): e is string => !!e && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 /** Pending sends, so tests (and graceful shutdown) can wait for them. */
 const pending = new Set<Promise<unknown>>();
@@ -105,7 +107,7 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
     count: String(count),
   };
 
-  const jobs: { kind: MessageKind; recipient: string; audience: "guest" | "host"; channel: "sms" | "whatsapp" }[] = [];
+  const jobs: { kind: MessageKind; recipient: string; audience: "guest" | "host"; channel: "sms" | "whatsapp" | "email" }[] = [];
 
   // Guest: the number on the booking, else the account's. Walk-ins without a number get nothing.
   const guestWanted = (opts.guest ?? true) && settings.guestMessages.enabled && (b.source !== "host" || settings.guestMessages.forHostBookings);
@@ -113,6 +115,11 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
   if (guestWanted && guestPhone) {
     const prefs = user?.notifications ?? DEFAULT_NOTIFICATIONS;
     jobs.push({ kind: GUEST_KIND[event], recipient: guestPhone, audience: "guest", channel: prefs.whatsapp ? "whatsapp" : "sms" });
+  }
+  // Guest email: to the address given on the booking ("Email for tickets"), unless they switched email off.
+  const guestEmail = isEmail(b.attendee?.email) ? b.attendee!.email!.toLowerCase() : null;
+  if (guestWanted && guestEmail && (user?.notifications ?? DEFAULT_NOTIFICATIONS).email) {
+    jobs.push({ kind: GUEST_KIND[event], recipient: guestEmail, audience: "guest", channel: "email" });
   }
 
   // Team: per the host's alert settings.
@@ -139,7 +146,7 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
       audience: job.audience,
       channel: job.channel,
       status: "skipped",
-      provider,
+      provider: job.channel === "email" ? emailProvider() : provider,
       providerRef: null,
       error: "pending",
       body: null,
@@ -148,11 +155,16 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
     // Claim the (booking, event, number) slot first so a concurrent or repeated call sends nothing twice.
     if (!(await repo.notifications.tryInsert(rec))) continue;
     try {
-      const d = await deliverMessage(job.recipient, job.kind, vars, job.channel, provider);
-      Object.assign(rec, { status: d.status, channel: d.channel, provider: d.provider, providerRef: d.ref, body: d.body, error: d.reason ?? null });
+      if (job.channel === "email") {
+        const d = await deliverEmail(job.recipient, await renderBookingEmail(job.kind, vars, bookingLink(b.id)), `${b.id}:${rec.dedupeKey}:email`);
+        Object.assign(rec, { status: d.status, provider: d.provider, providerRef: d.ref, body: d.body, error: d.reason ?? null });
+      } else {
+        const d = await deliverMessage(job.recipient, job.kind, vars, job.channel, provider);
+        Object.assign(rec, { status: d.status, channel: d.channel, provider: d.provider, providerRef: d.ref, body: d.body, error: d.reason ?? null });
+      }
     } catch (e) {
       Object.assign(rec, { status: "failed", error: String((e as Error).message).slice(0, 300) });
-      console.error("[notify] send failed", b.code, job.kind, job.recipient.slice(-4), (e as Error).message);
+      console.error("[notify] send failed", b.code, job.kind, job.channel === "email" ? "email" : job.recipient.slice(-4), (e as Error).message);
     }
     await repo.notifications.update(rec.id, { status: rec.status, channel: rec.channel, provider: rec.provider, providerRef: rec.providerRef, body: rec.body, error: rec.error });
     out.push(rec);

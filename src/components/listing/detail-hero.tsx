@@ -34,13 +34,13 @@ export function DetailHero({
   share?: { text?: string; url?: string };
 }) {
   const router = useRouter();
-  const round = "grid size-11 place-items-center rounded-full border-0 bg-white text-ink shadow-[0_1px_2px_rgba(20,18,31,.08)] hover:bg-white";
-  const frame = `${short ? "h-[230px]" : "h-[300px]"} w-full md:h-auto md:aspect-[16/8] md:rounded-[28px]`;
+  const round = "grid size-11 place-items-center rounded-full border-0 bg-surface text-ink shadow-soft hover:bg-surface";
+  const frame = `${short ? "h-[232px]" : "h-[300px]"} w-full md:h-auto md:aspect-[16/8] md:rounded-[28px]`;
   // A callback ref (a state setter), not a ref object, so it is fine to pass in render.
   const { ref: stripRef, el: stripEl, index } = useSlides();
   const [viewer, setViewer] = useState<number | null>(null);
   const many = media.length > 1;
-  const step = "absolute top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-ink shadow transition-opacity hover:bg-white disabled:opacity-0 md:grid";
+  const step = "absolute top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-full bg-surface/90 text-ink shadow transition-opacity hover:bg-surface disabled:opacity-0 md:grid";
   return (
     <div className="relative">
       <ViewTransition name={coverTransitionName(id)} share="morph" default="none">
@@ -79,7 +79,7 @@ export function DetailHero({
         </div>
       </div>
       {many && (
-        <button type="button" onClick={() => setViewer(index)} className="absolute bottom-10 right-4 rounded-lg bg-black/40 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur md:bottom-4" aria-label={`Photo ${index + 1} of ${media.length}, open all photos`}>
+        <button type="button" onClick={() => setViewer(index)} className="absolute bottom-10 right-4 rounded-lg bg-black/40 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur md:bottom-4" aria-label={`Photo ${index + 1} of ${media.length}, open all photos`}>
           {index + 1} / {media.length}
         </button>
       )}

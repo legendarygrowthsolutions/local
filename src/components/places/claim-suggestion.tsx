@@ -27,7 +27,7 @@ export function ClaimSuggestion({ name, cityId }: { name: string; cityId: string
     <div className="flex items-start gap-3 rounded-2xl border border-brand/40 bg-tint p-3.5 text-sm">
       <BadgeCheck className="mt-0.5 size-5 shrink-0 text-brand" />
       <div className="min-w-0 flex-1">
-        <b className="block">Is this your business? {data.name} is already on local.</b>
+        <b className="block">Is this your business? {data.name} is already on tonite.</b>
         <span className="block text-[13px] text-muted">
           {data.locations} {data.locations === 1 ? "location" : "locations"} listed. Claim it to manage {data.locations === 1 ? "it" : "them"} instead of starting a new brand. It&apos;s free.
         </span>

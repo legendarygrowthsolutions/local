@@ -18,6 +18,8 @@ export interface Draft {
   attendee?: { name: string; phone: string; email?: string; answers: Record<string, string> };
   screen?: string;
   bookingId?: string | null;
+  /** Ticked "I agree" to the event's terms & conditions (sent with the hold). */
+  termsAccepted?: boolean;
 }
 
 const empty: Draft = { tickets: {} };
@@ -43,7 +45,7 @@ export const useDraftStore = create<DraftState>()(
           return { drafts: d };
         }),
     }),
-    { name: "lcl-booking-drafts", storage: createJSONStorage(() => sessionStorage) },
+    { name: "tonite-booking-drafts", storage: createJSONStorage(() => sessionStorage) },
   ),
 );
 

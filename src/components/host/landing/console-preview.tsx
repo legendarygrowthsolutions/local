@@ -69,10 +69,10 @@ export function ConsolePreview() {
 
   return (
     <div aria-hidden className="relative mt-10 lg:mt-0" onPointerMove={onMove} onPointerLeave={onLeave}>
-      <div ref={card} className="fh-console rounded-[24px] bg-surface p-5 text-ink shadow-2xl shadow-black/30">
+      <div ref={card} className="fh-console rounded-3xl bg-surface p-5 text-ink shadow-2xl shadow-black/30">
         <div className="flex items-center justify-between">
-          <p className="font-display text-lg font-bold">This week</p>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-free-tint px-2.5 py-1 text-xs font-bold text-free">
+          <p className="text-lg font-semibold">This week</p>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-free-tint px-2.5 py-1 text-xs font-semibold text-free">
             <span className="fh-live-dot size-1.5 rounded-full bg-free" /> Live
           </span>
         </div>
@@ -83,8 +83,8 @@ export function ConsolePreview() {
             ["Checked in", `${Math.round(checked)}%`],
           ].map(([k, v]) => (
             <div key={k} className="rounded-2xl bg-ground p-3 transition-colors hover:bg-tint">
-              <p className="text-[11px] font-semibold text-muted">{k}</p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums">{v}</p>
+              <p className="text-[11px] font-medium text-muted">{k}</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">{v}</p>
             </div>
           ))}
         </div>
@@ -105,7 +105,7 @@ export function ConsolePreview() {
                 <span className="block text-sm font-semibold">{r.name}</span>
                 <span className="block text-xs text-muted">{r.what}</span>
               </span>
-              <span className={`fh-pop rounded-full px-2.5 py-1 text-[11px] font-bold ${r.tone}`} style={{ ["--i" as string]: i }}>
+              <span className={`fh-pop rounded-full px-2.5 py-1 text-[11px] font-semibold ${r.tone}`} style={{ ["--i" as string]: i }}>
                 {r.tag}
               </span>
             </li>
@@ -114,7 +114,7 @@ export function ConsolePreview() {
       </div>
       <div className="fh-chip absolute -bottom-5 -left-3 flex items-center gap-2.5 rounded-2xl bg-spark px-4 py-3 text-spark-ink shadow-xl sm:-left-6">
         <Banknote className="size-5" />
-        <span className="text-sm font-bold">Payout sent · ₹42,180</span>
+        <span className="text-sm font-semibold">Payout sent · ₹42,180</span>
       </div>
     </div>
   );

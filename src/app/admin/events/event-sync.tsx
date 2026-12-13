@@ -22,7 +22,7 @@ const EXPORT_SITES: Record<ExportSource, { name: string; url: string }> = {
 };
 const CHANGE: Record<string, string> = { source: "booking link", dates: "dates", tickets: "tickets", venue: "venue", poster: "poster" };
 
-const card = "rounded-2xl border border-[#e6e6e1] bg-surface";
+const card = "rounded-2xl border border-line bg-surface";
 const input = "h-10 rounded-xl border border-line-strong bg-surface px-3 text-sm";
 
 const when = (iso: string | null) =>
@@ -157,7 +157,7 @@ export function EventSync({
       {/* Browser exports */}
       <section className={cn(card, "flex flex-col gap-4 p-5")}>
         <div>
-          <h2 className="text-lg font-bold">BookMyShow and SortMyScene exports</h2>
+          <h2 className="text-lg font-semibold">BookMyShow and SortMyScene exports</h2>
           <p className="mt-1 text-sm text-muted">
             These two sites block automated requests, so their events are read in your own browser and uploaded here. Do this before a sync when you want fresh data from
             them. Otherwise the last upload is used.
@@ -243,7 +243,7 @@ function Report({ report: r }: { report: SyncReport }) {
   return (
     <section className={cn(card, "flex flex-col gap-5 p-5")} aria-live="polite">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-bold">{r.dry ? "Preview" : "Synced"}</h2>
+        <h2 className="text-lg font-semibold">{r.dry ? "Preview" : "Synced"}</h2>
         <span className="text-xs text-muted">
           {r.inRange} events in range from the sites · {(r.ms / 1000).toFixed(1)} s{r.dry ? " · nothing written yet" : ""}
         </span>
@@ -251,7 +251,7 @@ function Report({ report: r }: { report: SyncReport }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="rounded-xl bg-field px-4 py-3">
-            <p className="font-display text-2xl font-bold">{s.n}</p>
+            <p className="text-2xl font-semibold">{s.n}</p>
             <p className="text-xs text-muted">{s.label}</p>
           </div>
         ))}
@@ -317,7 +317,7 @@ function Report({ report: r }: { report: SyncReport }) {
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="mb-1 text-sm font-bold">{title}</h3>
+      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
       <ul className="divide-y divide-line">{children}</ul>
     </div>
   );

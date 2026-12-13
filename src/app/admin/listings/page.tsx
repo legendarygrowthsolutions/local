@@ -35,11 +35,11 @@ export default async function ListingsModeration({ searchParams }: { searchParam
           ]}
         />
         <div className="flex gap-1.5">
-          <Link href={href({ city: null })} className={cn("h-9 rounded-full border px-3.5 text-sm font-semibold leading-9", !sp.city ? "border-brand bg-brand text-white" : "border-line-strong")}>
+          <Link href={href({ city: null })} className={cn("h-9 rounded-full border px-3.5 text-sm font-semibold leading-9", !sp.city ? "border-brand bg-brand text-on-brand" : "border-line-strong")}>
             All cities
           </Link>
           {cities.map((c) => (
-            <Link key={c.id} href={href({ city: c.id })} className={cn("h-9 rounded-full border px-3.5 text-sm font-semibold leading-9", sp.city === c.id ? "border-brand bg-brand text-white" : "border-line-strong")}>
+            <Link key={c.id} href={href({ city: c.id })} className={cn("h-9 rounded-full border px-3.5 text-sm font-semibold leading-9", sp.city === c.id ? "border-brand bg-brand text-on-brand" : "border-line-strong")}>
               {c.name}
             </Link>
           ))}
@@ -74,7 +74,7 @@ export default async function ListingsModeration({ searchParams }: { searchParam
           </div>
           {selected && (
             <div className={cn(!sp.id && "max-lg:hidden")}>
-              <Link href={href({})} className="mb-3 inline-block text-sm font-semibold text-muted lg:hidden">
+              <Link href={href({})} className="mb-3 inline-block text-sm font-medium text-muted lg:hidden">
                 ← All listings
               </Link>
               <ModerationDetail key={selected.id + selected.status + selected.featured + (selected.revision?.submittedAt ?? "")} row={selected} />

@@ -31,7 +31,7 @@ export default async function PlacesAdminPage({ searchParams }: { searchParams: 
       sub="Imported and claimed locations. Fix types, hide junk, verify, edit details, move places between brands and merge duplicate brands."
       wide
     >
-      <form method="get" action="/admin/places" className="flex flex-wrap items-end gap-2 rounded-2xl border border-[#e6e6e1] bg-surface p-3">
+      <form method="get" action="/admin/places" className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-3">
         <input name="q" defaultValue={query.q ?? ""} placeholder="Search name or address" className={cn(sel, "min-w-[14rem] flex-1")} />
         <select name="city" defaultValue={query.city ?? ""} className={sel} aria-label="City">
           <option value="">All cities</option>

@@ -1,3 +1,4 @@
+import { sportsBookedElsewhere } from "../../src/lib/sports-booking";
 import { expect, test } from "@playwright/test";
 import { listingFor, login, nagpur, showCity, uniquePhone } from "./helpers";
 
@@ -13,31 +14,33 @@ test.describe("user golden paths", () => {
     const add = page.getByRole("button", { name: /^Add (?!one)/ }).first();
     await add.click();
     await page.getByRole("button", { name: /^Add one/ }).first().click();
-    await page.getByRole("button", { name: /continue · log in/i }).last().click();
+    await page.getByRole("button", { name: /^continue$/i }).last().click();
 
-    // OTP login as a brand-new user
-    await expect(page).toHaveURL(/\/login/);
-    await page.getByPlaceholder("98765 43210").fill(uniquePhone());
+    // Nobody is asked to sign in yet: who the tickets are for comes first, on its own screen when the
+    // host asks required questions, otherwise on review.
+    await expect(page).toHaveURL(/step=(details|review)/);
+    await expect(page).not.toHaveURL(/\/login/);
+    if (page.url().includes("step=details")) {
+      await page.getByLabel("Full name").fill("Playwright Tester");
+      await page.getByLabel("Mobile number").fill(uniquePhone());
+      await page.getByRole("button", { name: /^continue$/i }).last().click();
+      await expect(page).toHaveURL(/step=review/);
+    } else {
+      await page.getByLabel("Name", { exact: true }).fill("Playwright Tester");
+      await page.getByLabel("Phone", { exact: true }).fill(uniquePhone());
+    }
+
+    // Sign-in is the last step: a code to that number, entered in a sheet over the booking.
     const sent = page.waitForResponse((r) => r.url().endsWith("/api/auth/otp/send"));
-    await page.getByRole("button", { name: "Get OTP" }).click();
+    await page.getByRole("button", { name: "Verify number to continue" }).last().click();
     const { devCode } = (await (await sent).json()) as { devCode: string };
     // A wrong code shows the error state; then the development-mode code button signs in.
     await page.getByLabel("Digit 1").fill(devCode === "000000" ? "111111" : "000000");
     await expect(page.getByText("That code didn't match")).toBeVisible();
     await page.getByRole("button", { name: /^Use code/ }).click();
 
-    // Profile
-    await expect(page).toHaveURL(/\/onboarding/);
-    await page.getByLabel("Full name").fill("Playwright Tester");
-    await page.getByRole("radio", { name: "Prefer not to say" }).click();
-    await page.getByLabel("Day").fill("01");
-    await page.getByLabel("Month").fill("01");
-    await page.getByLabel("Year").fill("1995");
-    await page.getByRole("button", { name: "Continue" }).click();
-
-    // Back on the booking flow, past the selection
-    await expect(page).toHaveURL(/step=(details|review)/);
-    if (page.url().includes("step=details")) await page.getByRole("button", { name: /^continue$/i }).last().click();
+    // Still on the booking (no login page, no profile set-up), now with the seats held.
+    await expect(page).toHaveURL(/step=review/);
     await expect(page.getByRole("timer", { name: /Spot held for/ }).first()).toBeVisible();
     await expect(page.getByText("Convenience fee")).toBeVisible();
 
@@ -61,6 +64,8 @@ test.describe("user golden paths", () => {
   });
 
   test("demo user books a court slot and cancels it for a refund", async ({ page }) => {
+    // Courts are booked on KheloMore for now, so /book/v leaves the site. Runs again when SPORTS_BOOKING is "here".
+    test.skip(sportsBookedElsewhere(), "court booking is sent to KheloMore");
     await login(page, "9876543210");
     const venue = nagpur.venues[0];
     await page.goto(`/book/v/${venue.id}`);
@@ -98,7 +103,7 @@ test.describe("user golden paths", () => {
         await page.getByRole("button", { name: /confirm rsvp/i }).last().click();
       };
       await book();
-      await expect(page.getByRole("heading", { name: /You.re in!|Request sent!/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /You.re in!|Request sent[.!]/ })).toBeVisible();
       // A second free place for the same date is refused.
       await book();
       await expect(page.getByText("You already have a place for this date")).toBeVisible();

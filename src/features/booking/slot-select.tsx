@@ -105,15 +105,15 @@ export function SlotSelect({ d, draft, patch }: { d: VenueDetail; draft: Draft; 
               aria-checked={dt.date === selected}
               onClick={() => patch({ date: dt.date, sel: null })}
               className={cn(
-                "flex h-[62px] w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border transition-colors",
-                dt.date === selected ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-line-strong",
+                "flex h-[64px] w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border transition-colors",
+                dt.date === selected ? "border-brand bg-brand text-on-brand" : "border-line bg-surface hover:border-line-strong",
               )}
             >
-              <span className={cn("text-[11px] font-semibold", dt.date === selected ? "text-white/90" : "text-muted")}>{i === 0 ? "Today" : dt.weekday}</span>
-              <span className="font-display text-[19px] font-bold leading-tight">{dt.day}</span>
+              <span className={cn("text-[11px] font-semibold", dt.date === selected ? "text-on-brand/90" : "text-muted")}>{i === 0 ? "Today" : dt.weekday}</span>
+              <span className="text-[20px] font-semibold leading-tight">{dt.day}</span>
             </button>
           ) : (
-            <Skeleton key={i} className="h-[62px] w-[52px] shrink-0 rounded-2xl" />
+            <Skeleton key={i} className="h-[64px] w-[52px] shrink-0 rounded-2xl" />
           ),
         )}
       </div>
@@ -140,7 +140,7 @@ export function SlotSelect({ d, draft, patch }: { d: VenueDetail; draft: Draft; 
           <span className="size-3 rounded bg-field ring-1 ring-line" aria-hidden /> Booked
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-[#e0401e]" aria-hidden /> Peak
+          <span className="size-1.5 rounded-full bg-urgent" aria-hidden /> Peak
         </li>
       </ul>
 
@@ -150,7 +150,7 @@ export function SlotSelect({ d, draft, patch }: { d: VenueDetail; draft: Draft; 
         ) : isPending || !view ? (
           <div className="grid grid-cols-4 gap-2 lg:grid-cols-6">
             {Array.from({ length: 12 }, (_, i) => (
-              <Skeleton key={i} className="h-[54px] rounded-[14px]" />
+              <Skeleton key={i} className="h-[56px] rounded-xl" />
             ))}
           </div>
         ) : visibleSlots.length === 0 ? (
@@ -159,7 +159,7 @@ export function SlotSelect({ d, draft, patch }: { d: VenueDetail; draft: Draft; 
           <div className={cn("flex flex-col gap-4 transition-opacity", isFetching && "opacity-60")}>
             {groups.map((g) => (
               <div key={g.id} className="flex flex-col gap-2">
-                <p className="text-xs font-bold uppercase tracking-[0.06em] text-muted">{g.label}</p>
+                <p className="text-xs font-medium text-muted">{g.label}</p>
                 <div className="grid grid-cols-4 gap-2 lg:grid-cols-6">
                   {g.slots.map((s) => {
                     const inSel = !!selOnView && s.startMins >= selOnView.startMins && s.endMins <= selOnView.endMins;
@@ -176,14 +176,14 @@ export function SlotSelect({ d, draft, patch }: { d: VenueDetail; draft: Draft; 
                         aria-pressed={inSel}
                         aria-label={`${formatMins(s.startMins)} to ${formatMins(s.endMins)}, ${avail ? formatINR(s.price) : s.status}${s.peak ? ", peak" : ""}`}
                         className={cn(
-                          "relative flex h-[54px] flex-col items-center justify-center gap-px border text-center transition-[background-color,border-color,border-radius] duration-150",
-                          inSel ? cn("border-brand bg-brand text-white", first && last ? "rounded-[14px]" : first ? "rounded-l-[14px] rounded-r" : last ? "rounded-l rounded-r-[14px]" : "rounded") : "rounded-[14px]",
-                          !inSel && (avail ? "border-line-strong bg-surface hover:border-brand/60" : "border-field bg-field text-[#a3aeac]"),
+                          "relative flex h-[56px] flex-col items-center justify-center gap-px border text-center transition-[background-color,border-color,border-radius] duration-200",
+                          inSel ? cn("border-brand bg-brand text-on-brand", first && last ? "rounded-xl" : first ? "rounded-l-xl rounded-r" : last ? "rounded-l rounded-r-xl" : "rounded") : "rounded-xl",
+                          !inSel && (avail ? "border-line-strong bg-surface hover:border-brand/60" : "border-field bg-field text-subtle"),
                         )}
                       >
-                        <span className={cn("text-[13px] font-bold", !avail && "line-through")}>{formatMins(s.startMins, { compact: true })}</span>
-                        {avail && <span className={cn("text-[11px] font-medium", inSel ? "text-white/90" : "text-muted")}>{formatINR(s.price)}</span>}
-                        {avail && s.peak && !inSel && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-[#e0401e]" aria-hidden />}
+                        <span className={cn("text-[13px] font-semibold", !avail && "line-through")}>{formatMins(s.startMins, { compact: true })}</span>
+                        {avail && <span className={cn("text-[11px] font-medium", inSel ? "text-on-brand/90" : "text-muted")}>{formatINR(s.price)}</span>}
+                        {avail && s.peak && !inSel && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-urgent" aria-hidden />}
                       </m.button>
                     );
                   })}
@@ -209,7 +209,7 @@ function CourtChip({ on, onClick, children }: { on: boolean; onClick: () => void
       role="radio"
       aria-checked={on}
       onClick={onClick}
-      className={cn("h-[38px] shrink-0 rounded-full border px-3.5 text-[13px] font-semibold transition-colors", on ? "border-ink bg-ink text-white" : "border-line-strong bg-surface hover:border-ink/30")}
+      className={cn("h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-semibold transition-colors", on ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface hover:border-ink/30")}
     >
       {children}
     </button>

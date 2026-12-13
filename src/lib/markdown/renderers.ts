@@ -1,6 +1,7 @@
+import { SPORTS_BOOKING_PARTNER } from "@/lib/sports-booking";
 import "server-only";
 import { externalBooking } from "@/lib/external-booking";
-import type { ListingCard } from "@/contracts";
+import { richTextIsEmpty, richTextToPlain, type ListingCard } from "@/contracts";
 import { getCategories, getCities, getCity, resolveCategory } from "@/services/catalog";
 import { getHome, getListingDetail, getVenueDetail, searchListings } from "@/services/discover";
 import { brandInCity, brandWithLocations, placeBySlug, placesByCity, placeTypeCounts, type PlaceView } from "@/services/places";
@@ -10,7 +11,7 @@ import { PLACE_TYPES, placeTypeBySlug, placeTypePath, type PlaceType } from "@/l
 import { brandCityPath, brandPath, hoursRows, instagramUrl, placeMapUrl, placePath, placesIndexPath, priceRangeLabel, websiteUrl } from "@/lib/seo-places";
 import { formatINR } from "@/lib/pricing";
 import { formatSpan } from "@/lib/time";
-import { SITE_NAME } from "@/lib/utils";
+import { SITE_NAME, SITE_TAGLINE } from "@/lib/utils";
 import { absUrl, cardLine, doc, esc, facts, imageUrl, link, prose, section } from "./format";
 import type { MarkdownParams, MarkdownRouteId } from "./routes";
 import { sportBlurb, sportPlaces } from "@/lib/sport-words";
@@ -49,7 +50,7 @@ function categoryTitle(name: string, sub: string | undefined, city: string, isSp
 const root: MarkdownRenderer = async () => {
   const cities = await getCities();
   return doc(
-    `# ${SITE_NAME} Everything to do in your city`,
+    `# ${SITE_NAME}: ${SITE_TAGLINE}`,
     "Events, shows, workshops, activities and sports courts in Indian cities, with dates, prices and online booking.",
     section("Cities", cities.map((c) => `- ${link(c.name, `/${c.slug}`)} (${esc(c.state)})${c.tagline ? ` — ${esc(c.tagline)}` : ""}`).join("\n")),
     footer("/", [`- For hosts: ${absUrl("/for-hosts")}`]),
@@ -59,7 +60,7 @@ const root: MarkdownRenderer = async () => {
 const forHosts: MarkdownRenderer = async () =>
   doc(
     "# Host with us: sell tickets, fill courts, get paid",
-    `List events, workshops, meetups and sports courts on ${SITE_NAME} Free to list; free events are free to run.`,
+    `List events, workshops, meetups and sports courts on ${SITE_NAME}. Free to list; free events are free to run.`,
     section(
       "Who it's for",
       [
@@ -80,7 +81,7 @@ const forHosts: MarkdownRenderer = async () =>
 const forHostsFeatures: MarkdownRenderer = async () =>
   doc(
     "# Event ticketing & court booking features for hosts",
-    `All ${HOST_FEATURE_COUNT} features for event organisers and sports venues on ${SITE_NAME} Free to list; free events are free to run.`,
+    `All ${HOST_FEATURE_COUNT} features for event organisers and sports venues on ${SITE_NAME}. Free to list; free events are free to run.`,
     ...HOST_FEATURE_GROUPS.map((g) => section(g.title, [esc(g.lede), "", ...g.features.map((f) => `- **${esc(f.title)}:** ${esc(f.body)}`)].join("\n"))),
     section("Get started", [`- ${link("Apply to host", "/host/apply")}`, `- ${link("How hosting works", "/for-hosts")}`].join("\n")),
     footer("/for-hosts/features"),
@@ -199,6 +200,12 @@ const event: MarkdownRenderer = async ({ city: citySlug, slug }, { now }) => {
       : "",
     section("About", prose(listing.description)),
     section("Things to know", listing.thingsToKnow.map((t) => `- ${esc(t)}`).join("\n")),
+    listing.terms && !richTextIsEmpty(listing.terms.doc)
+      ? section(
+          "Terms & conditions",
+          [listing.terms.requireAccept ? "_Guests must agree to these terms when booking._" : "", richTextToPlain(listing.terms.doc, { bullets: true }).split("\n").map(esc).join("\n")].filter(Boolean).join("\n\n"),
+        )
+      : "",
     d.similar.length ? section("Similar", cards(d.similar)) : "",
     footer(card.href),
   );
@@ -221,7 +228,7 @@ const venue: MarkdownRenderer = async ({ city: citySlug, slug }, { now }) => {
       ["Amenities", v.amenities.map(esc).join(", ")],
       ["Image", imageUrl(v.media[0])],
     ]),
-    `**Book a slot: ${absUrl(`/book/v/${v.id}`)}**`,
+    d.bookingUrl ? `**Book a slot on ${SPORTS_BOOKING_PARTNER}: ${d.bookingUrl}**` : `**Book a slot: ${absUrl(`/book/v/${v.id}`)}**`,
     section(
       "Sports",
       sportSummaries

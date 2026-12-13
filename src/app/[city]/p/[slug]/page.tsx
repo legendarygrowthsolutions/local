@@ -82,15 +82,15 @@ export default async function PlacePage({ params }: { params: Params }) {
         <Crumbs crumbs={crumbs} />
         <header className="flex flex-col gap-4 px-5 md:px-0">
           <div className="flex items-start gap-4">
-            <span className="grid size-14 shrink-0 place-items-center rounded-[18px] bg-tint text-brand md:size-16" aria-hidden>
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-tint text-brand md:size-16" aria-hidden>
               <PlaceTypeIcon type={place.type} className="size-6 md:size-7" />
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">
+              <p className="text-xs font-semibold text-brand">
                 {type.label}
                 {area && ` · ${area.name}`}
               </p>
-              <h1 className="font-display text-[28px] font-extrabold leading-[1.08] md:text-[44px]">{place.name}</h1>
+              <h1 className="font-display text-[28px] font-medium leading-[1.08] md:text-[44px]">{place.name}</h1>
               <p className="text-[13px] text-muted">
                 {brand.name !== place.name || others.length ? (
                   <>
@@ -112,7 +112,7 @@ export default async function PlacePage({ params }: { params: Params }) {
 
           <ul className="flex flex-wrap gap-2">
             <li>
-              <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-white">
+              <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-surface">
                 <MapPin className="size-4" aria-hidden /> Directions
               </a>
             </li>
@@ -193,8 +193,8 @@ export default async function PlacePage({ params }: { params: Params }) {
 
         <aside className="flex flex-col gap-4">
           {p.claimable && (
-            <div className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-5">
-              <p className="font-display text-lg font-extrabold leading-snug">Own or run {place.name}?</p>
+            <div className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
+              <p className="text-lg font-semibold leading-snug">Own or run {place.name}?</p>
               <p className="text-sm text-muted">Claim this page to fix details, add photos and hours, and take bookings for your events.</p>
               <div>
                 <ClaimCta brandSlug={brand.slug} placeId={place.id} />
@@ -202,8 +202,8 @@ export default async function PlacePage({ params }: { params: Params }) {
             </div>
           )}
           {othersHere.length > 0 && (
-            <div className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-5">
-              <p className="font-display text-lg font-extrabold leading-snug">
+            <div className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
+              <p className="text-lg font-semibold leading-snug">
                 {brand.name} in {city.name}
               </p>
               <p className="text-sm text-muted">

@@ -17,7 +17,7 @@ export default async function OpsStatsPage({ params }: { params: Promise<{ listi
           <ArrowLeft className="size-5" />
         </Link>
         <div className="min-w-0">
-          <h1 className="truncate font-display text-2xl font-bold leading-tight">Stats</h1>
+          <h1 className="truncate font-display text-2xl font-medium leading-tight">Stats</h1>
           <p className="truncate text-sm text-muted">{ctx.listing.title}</p>
         </div>
       </header>

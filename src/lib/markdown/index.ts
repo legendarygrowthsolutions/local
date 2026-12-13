@@ -1,7 +1,7 @@
 import "server-only";
 import { ServiceError } from "@/services/errors";
 import { MARKDOWN_RENDERERS } from "./renderers";
-import { matchMarkdownRoute, pagePath } from "./routes";
+import { estimateTokens, markdownHeaders, matchMarkdownRoute, pagePath } from "./routes";
 import { absUrl } from "./format";
 
 export const MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8";
@@ -34,16 +34,11 @@ export async function renderMarkdown(pathname: string, searchParams = new URLSea
 /** The HTTP response for a markdown twin. */
 export async function markdownResponse(pathname: string, searchParams: URLSearchParams, method = "GET"): Promise<Response> {
   const r = await renderMarkdown(pathname, searchParams);
-  const headers = new Headers({
-    "content-type": MARKDOWN_CONTENT_TYPE,
-    vary: "Accept",
-    "cache-control": r.status === 200 ? "public, max-age=300" : "no-store",
-    "x-content-type-options": "nosniff",
-  });
+  const headers = new Headers(markdownHeaders(r.status === 200 ? "public, max-age=300" : "no-store"));
   // The HTML page is canonical, so `.md` / `?format=md` URLs don't compete with it in search.
   if (r.canonical) headers.set("link", `<${r.canonical}>; rel="canonical"; type="text/html"`);
   // Rough token hint some agents read before fetching the whole thing.
-  headers.set("x-markdown-tokens", String(Math.ceil(r.body.length / 4)));
+  headers.set("x-markdown-tokens", String(estimateTokens(r.body)));
   return new Response(method === "HEAD" ? null : r.body, { status: r.status, headers });
 }
 

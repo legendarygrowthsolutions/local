@@ -9,7 +9,7 @@ export function EmptyState({ title, body, action, icon }: { title: string; body?
     <div className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
       <div className="grid size-12 place-items-center rounded-full bg-tint text-brand">{icon ?? <SearchX className="size-5" />}</div>
       <div>
-        <p className="font-display text-lg font-bold">{title}</p>
+        <p className="text-lg font-semibold">{title}</p>
         {body && <p className="mt-1 max-w-sm text-sm text-muted">{body}</p>}
       </div>
       {action}
@@ -25,7 +25,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
         {offline ? <WifiOff className="size-5" /> : <RotateCcw className="size-5" />}
       </div>
       <div>
-        <p className="font-display text-lg font-bold">{offline ? "You're offline" : "Couldn't load this"}</p>
+        <p className="text-lg font-semibold">{offline ? "You're offline" : "Couldn't load this"}</p>
         <p className="mt-1 text-sm text-muted">{error instanceof Error ? error.message : "Something went wrong."}</p>
       </div>
       {onRetry && (

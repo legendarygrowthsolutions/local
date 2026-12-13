@@ -70,7 +70,7 @@ export function MenuScreen() {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold leading-tight">{booth.name} menu</h1>
+          <h1 className="font-display text-2xl font-medium leading-tight">{booth.name} menu</h1>
           <p className="text-base text-muted">Changes show on every device at this booth within a few seconds.{booth.allowCustomAmount ? " You can also type any amount on the Charge screen." : ""}</p>
           {booth.gstRate > 0 && <p className="text-base font-semibold text-ink-2">{gstSummary(booth)}. The organiser sets this.</p>}
           {vendorLine(booth.vendor) && <p className="text-base text-muted">Sold by {vendorLine(booth.vendor)}</p>}
@@ -155,12 +155,12 @@ export function MenuScreen() {
             {items.map((i) => (
               <li key={i.id} className={cn("flex items-center gap-2 px-4 py-3", !i.active && "bg-field/60")}>
                 <div className="min-w-0 flex-1">
-                  <p className={cn("text-lg font-bold leading-tight [overflow-wrap:anywhere]", !i.active && "text-muted")}>{i.name}</p>
+                  <p className={cn("text-lg font-semibold leading-tight [overflow-wrap:anywhere]", !i.active && "text-muted")}>{i.name}</p>
                   <p className="text-base tabular-nums text-muted">{rupees(i.price)}{!i.active && " · off the menu"}</p>
                 </div>
                 <button type="button" role="switch" aria-checked={i.active} aria-label={`${i.name}: on the menu`} disabled={busy} onClick={() => void send(path("booths", booth.id, "items", i.id), { method: "PATCH", body: { active: !i.active } }, i.active ? `${i.name} switched off` : `${i.name} is back on`)} className="grid size-12 shrink-0 place-items-center disabled:opacity-50">
-                  <span className={cn("relative h-7 w-12 rounded-full transition-colors", i.active ? "bg-brand" : "bg-[#cfd8d6]")}>
-                    <span className={cn("absolute top-[3px] size-[22px] rounded-full bg-white transition-[left]", i.active ? "left-[23px]" : "left-[3px]")} />
+                  <span className={cn("relative h-7 w-12 rounded-full transition-colors", i.active ? "bg-brand" : "bg-line-strong")}>
+                    <span className={cn("absolute top-[3px] size-[24px] rounded-full bg-white transition-[left]", i.active ? "left-[23px]" : "left-[3px]")} />
                   </span>
                 </button>
                 <button type="button" aria-label={`Edit ${i.name}`} disabled={busy} onClick={() => setDraft({ id: i.id, name: i.name, price: String(i.price) })} className="grid size-12 shrink-0 place-items-center rounded-xl border border-line-strong bg-surface active:bg-field"><Pencil className="size-5" /></button>
@@ -174,7 +174,7 @@ export function MenuScreen() {
       {removing && (
         <div role="alertdialog" aria-modal="true" aria-label={`Remove ${removing.name}`} className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
           <Card className="flex w-full max-w-sm flex-col gap-3">
-            <p className="font-display text-xl font-bold">Remove {removing.name}?</p>
+            <p className="font-display text-xl font-medium">Remove {removing.name}?</p>
             <p className="text-base text-muted">It leaves the menu for good. Past sales keep their record. To hide it for now, switch it off instead.</p>
             <div className="flex gap-2">
               <Button size="lg" variant="secondary" className="flex-1" disabled={busy} onClick={() => setRemoving(null)}>Keep</Button>

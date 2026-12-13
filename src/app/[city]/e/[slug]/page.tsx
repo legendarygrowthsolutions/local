@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EVENTS_SLUG, shownUnderEvents } from "@/lib/event-groups";
 import { cache } from "react";
 import { trackView } from "@/services/views";
 import Link from "next/link";
@@ -18,7 +19,9 @@ import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { formatINR } from "@/lib/pricing";
 import { externalBooking } from "@/lib/external-booking";
 import { OtherPlatforms, PriceComparison } from "@/components/listing/platform-offers";
-import { cn } from "@/lib/utils";
+import { cn, SITE_NAME } from "@/lib/utils";
+import { RichText } from "@/components/ui/rich-text";
+import { richTextIsEmpty } from "@/contracts";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -35,7 +38,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const title = `${d.listing.title} at ${place}`;
   return {
     title,
-    description: `${d.listing.summary} ${d.card.whenLabel}. ${d.card.priceLabel}. Book on local.`,
+    description: `${d.listing.summary} ${d.card.whenLabel}. ${d.card.priceLabel}. Book on ${SITE_NAME}`,
     alternates: { canonical: abs(d.card.href) },
     openGraph: { title: d.listing.title, description: d.listing.summary, url: abs(d.card.href), type: "website" },
   };
@@ -90,20 +93,20 @@ export default async function EventPage({ params }: { params: Params }) {
 
   return (
     <main className="pb-28 md:pb-10">
-      <JsonLd data={[...eventJsonLd(d, { placeId: await placeForListing(listing, d.city) }), breadcrumbs([{ name: d.city.name, path: `/${d.city.slug}` }, { name: d.category.name, path: `/${d.city.slug}/${d.category.slug}` }, { name: listing.title, path: card.href }])]} />
+      <JsonLd data={[...eventJsonLd(d, { placeId: await placeForListing(listing, d.city) }), breadcrumbs([{ name: d.city.name, path: `/${d.city.slug}` }, ...(shownUnderEvents(d.category.slug) ? [{ name: "Events", path: `/${d.city.slug}/${EVENTS_SLUG}` }] : []), { name: d.category.name, path: `/${d.city.slug}/${d.category.slug}` }, { name: listing.title, path: card.href }])]} />
 
       <div className="mx-auto grid max-w-[1280px] md:grid-cols-[minmax(0,1fr)_380px] md:gap-10 md:px-8 md:pt-8">
         <div className="flex min-w-0 flex-col">
           <DetailHero id={listing.id} title={listing.title} media={listing.media} tone={card.tone} icon={card.icon} fallback={`/${d.city.slug}`} share={share} />
 
           {/* Content sheet: overlaps the hero on phones */}
-          <div className="relative -mt-7 flex flex-col gap-[18px] rounded-t-[28px] bg-ground px-5 pt-[22px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
+          <div className="relative -mt-7 flex flex-col gap-[20px] rounded-t-[28px] bg-ground px-5 md:bg-transparent pt-[24px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
             <header className="flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Pills items={pills} />
-                {card.urgency && <UrgencyTag label={card.urgency} className="h-[30px] rounded-[10px]" />}
+                {card.urgency && <UrgencyTag label={card.urgency} className="h-[32px] rounded-lg" />}
               </div>
-              <h1 className="font-display text-[27px] font-extrabold leading-[1.08] md:text-[44px]">{listing.title}</h1>
+              <h1 className="font-display text-[28px] font-medium leading-[1.08] md:text-[44px]">{listing.title}</h1>
               <p className="text-[15px] text-muted max-md:hidden">{listing.summary}</p>
             </header>
 
@@ -115,7 +118,7 @@ export default async function EventPage({ params }: { params: Params }) {
                 sub={[d.area?.name, d.city.name].filter(Boolean).join(", ")}
                 action={
                   listing.lat != null && listing.lng != null ? (
-                  <Link href={directionsUrl(listing.lat, listing.lng)} target="_blank" rel="noopener noreferrer" className="flex-none text-[13px] font-bold text-brand hover:underline">
+                  <Link href={directionsUrl(listing.lat, listing.lng)} target="_blank" rel="noopener noreferrer" className="flex-none text-[13px] font-semibold text-brand hover:underline">
                     Directions
                   </Link>
                   ) : null
@@ -153,10 +156,10 @@ export default async function EventPage({ params }: { params: Params }) {
                   {d.ticketTypes.map((t) => (
                     <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
                       <div className="min-w-0">
-                        <p className="text-[15px] font-bold">{t.name}</p>
+                        <p className="text-[15px] font-semibold">{t.name}</p>
                         {t.description && <p className="text-[13px] text-muted">{t.description}</p>}
                       </div>
-                      <span className={cn("shrink-0 font-extrabold", t.remaining === 0 && "text-subtle line-through")}>{formatINR(t.price, { free: "Free" })}</span>
+                      <span className={cn("shrink-0 font-semibold", t.remaining === 0 && "text-subtle line-through")}>{formatINR(t.price, { free: "Free" })}</span>
                     </li>
                   ))}
                 </ul>
@@ -169,22 +172,30 @@ export default async function EventPage({ params }: { params: Params }) {
               </Section>
             )}
 
+            {listing.terms && !richTextIsEmpty(listing.terms.doc) && (
+              <Section title="Terms & conditions">
+                <div id="terms" className="scroll-mt-24 rounded-2xl border border-line bg-surface px-4 py-3.5">
+                  <RichText doc={listing.terms.doc} />
+                </div>
+              </Section>
+            )}
+
             <Section title="Location">
               {listing.lat != null && listing.lng != null ? (
                 <MapCard lat={listing.lat} lng={listing.lng} label={listing.venueName ?? listing.address ?? ""} address={listing.address ?? ""} />
               ) : (
-                <p className="text-[14px] text-ink-muted">{listing.address ?? "Location shared on booking"}</p>
+                <p className="text-sm text-muted">{listing.address ?? "Location shared on booking"}</p>
               )}
             </Section>
           </div>
         </div>
 
         <aside className="hidden md:block">
-          <div className="sticky top-24 flex flex-col gap-4 rounded-[24px] border border-line bg-surface p-6">
+          <div className="sticky top-24 flex flex-col gap-4 rounded-3xl border border-line bg-surface p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-muted">{priceTitle}</p>
-                <p className="font-display text-3xl font-extrabold">{priceShort}</p>
+                <p className="text-3xl font-semibold">{priceShort}</p>
               </div>
               <div className="flex gap-2">
                 <ShareButton title={listing.title} text={share.text} url={share.url} />
@@ -196,7 +207,7 @@ export default async function EventPage({ params }: { params: Params }) {
               href={ctaHref}
               target={bookable ? undefined : "_blank"}
               rel={bookable ? undefined : "noopener noreferrer"}
-              className={cn("inline-flex h-[54px] items-center justify-center rounded-2xl bg-brand text-base font-bold text-white hover:bg-brand-hover", soldOut && "pointer-events-none bg-line-strong text-muted")}
+              className={cn("inline-flex h-[56px] items-center justify-center rounded-2xl bg-action text-base font-semibold text-on-action hover:bg-action-hover", soldOut && "pointer-events-none bg-line-strong text-muted")}
             >
               {soldOut ? "Sold out" : ctaLabel}
             </Link>

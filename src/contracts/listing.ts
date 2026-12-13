@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FestivalConfigSchema, TicketFestivalFieldsSchema } from "./festival";
+import { ListingTermsSchema } from "./rich-text";
 
 export const SessionSchema = z.object({
   id: z.string(),
@@ -74,6 +75,8 @@ export const ListingSchema = z.object({
   ratingCount: z.number().optional(),
   /** Multi-day event setup (contracts/festival). Absent / null / `enabled: false` = an ordinary listing. Use `festivalOf()`. */
   festival: FestivalConfigSchema.nullable().optional(),
+  /** The organiser's terms & conditions (rich text), and whether guests must agree to them at checkout. Absent / null = none. */
+  terms: ListingTermsSchema.nullable().optional(),
   /** Bumped whenever a price or option staff devices show changes (see "Stale prices" in contracts/festival). Read-only: set by repo.listings.bumpOpsVersion. */
   opsVersion: z.number().optional(),
 });

@@ -43,8 +43,8 @@ export function BookingDetail({ initial }: { initial: BookingView }) {
         </div>
         <div className="flex flex-col gap-5 lg:sticky lg:top-24">
           {b.festival && <FestivalDays days={b.festival.days} live={b.status === "confirmed" || b.status === "checked_in"} />}
-          <section className="rounded-[24px] border border-line bg-surface p-5">
-            <h2 className="mb-4 font-display text-lg font-bold">Payment</h2>
+          <section className="rounded-3xl border border-line bg-surface p-5">
+            <h2 className="mb-4 text-lg font-semibold">Payment</h2>
             <PriceBreakdown price={b.price} coupon={b.couponCode} />
             {b.paymentRef && <p className="mt-3 text-xs text-subtle">Ref {b.paymentRef}</p>}
             {b.dueAtVenue ? (
@@ -63,8 +63,8 @@ export function BookingDetail({ initial }: { initial: BookingView }) {
             )}
           </section>
           {active && (b.reschedule.allowed || (b.rescheduledCount ?? 0) > 0) && (
-            <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-5">
-              <h2 className="font-display text-lg font-bold">Change the time</h2>
+            <section className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
+              <h2 className="text-lg font-semibold">Change the time</h2>
               {b.rescheduledFrom && <p className="text-sm text-muted">Moved from {formatWhen(b.rescheduledFrom)}.</p>}
               <p className="text-sm text-muted">{b.reschedule.reason}</p>
               {b.reschedule.allowed && (
@@ -75,8 +75,8 @@ export function BookingDetail({ initial }: { initial: BookingView }) {
             </section>
           )}
           {active && (
-            <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-5">
-              <h2 className="font-display text-lg font-bold">Cancellation</h2>
+            <section className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
+              <h2 className="text-lg font-semibold">Cancellation</h2>
               <p className="text-sm text-muted">{b.cancel.reason}</p>
               {b.cancel.allowed && (
                 <Button variant="danger" onClick={() => setOpen(true)}>
@@ -100,7 +100,7 @@ export function BookingDetail({ initial }: { initial: BookingView }) {
             <Button
               size="lg"
               block
-              className="bg-danger hover:bg-[#9a1d14]"
+              className="bg-danger text-surface hover:bg-danger/90"
               loading={cancel.isPending}
               onClick={() =>
                 cancel.mutate(undefined, {
@@ -146,8 +146,8 @@ const TONE = { done: "bg-field text-muted", card: "bg-tint text-brand-ink", open
 function FestivalDays({ days, live }: { days: FestivalBookingDay[]; live: boolean }) {
   const today = todayIST();
   return (
-    <section className="rounded-[24px] border border-line bg-surface p-5" aria-labelledby="bk-days">
-      <h2 id="bk-days" className="font-display text-lg font-bold">
+    <section className="rounded-3xl border border-line bg-surface p-5" aria-labelledby="bk-days">
+      <h2 id="bk-days" className="text-lg font-semibold">
         Your days
       </h2>
       <p className="mt-1 text-sm text-muted">One QR code for all of it. Show it at the gate each day and at the help desk for add-ons.</p>
@@ -158,9 +158,9 @@ function FestivalDays({ days, live }: { days: FestivalBookingDay[]; live: boolea
           return (
             <li key={d.sessionId ?? "all"} className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0">
               <p className="flex flex-wrap items-center gap-2">
-                <span className={cn("font-bold", d.over && "text-muted")}>{d.sessionId ? dayTitle(d) : uses ? "Use on any day" : dayTitle(d)}</span>
-                {isToday && <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-bold text-white">TODAY</span>}
-                {d.over && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] font-bold text-muted">OVER</span>}
+                <span className={cn("font-semibold", d.over && "text-muted")}>{d.sessionId ? dayTitle(d) : uses ? "Use on any day" : dayTitle(d)}</span>
+                {isToday && <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-on-brand">Today</span>}
+                {d.over && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] font-medium text-muted">OVER</span>}
               </p>
               {!d.sessionId && d.lines.length > 0 && <p className="text-sm text-ink-2">{linesText(d.lines)}</p>}
               {uses ? (
@@ -173,7 +173,7 @@ function FestivalDays({ days, live }: { days: FestivalBookingDay[]; live: boolea
                           {u.label} × {u.qty}
                           {u.fromPass && <span className="text-muted"> · with pass</span>}
                         </span>
-                        <span className={cn("flex-none rounded-full px-2.5 py-1 text-xs font-bold", TONE[st.tone])}>{st.text}</span>
+                        <span className={cn("flex-none rounded-full px-2.5 py-1 text-xs font-semibold", TONE[st.tone])}>{st.text}</span>
                       </li>
                     );
                   })}

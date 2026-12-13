@@ -24,7 +24,7 @@ export function RefundButton({ id, code, ticketValue }: { id: string; code: stri
         title={`Cancel ${code}`}
         description="Overrides the host's cancellation policy. Convenience fees are not refunded."
         footer={
-          <Button size="lg" block className="bg-danger hover:bg-[#9a1d14]" loading={refund.isPending} onClick={() => refund.mutate(pct, { onSuccess: () => setOpen(false) })}>
+          <Button size="lg" block className="bg-danger text-surface hover:bg-danger/90" loading={refund.isPending} onClick={() => refund.mutate(pct, { onSuccess: () => setOpen(false) })}>
             Cancel booking{pct ? ` & refund ${formatINR((ticketValue * pct) / 100)}` : ""}
           </Button>
         }

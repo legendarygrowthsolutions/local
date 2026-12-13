@@ -251,7 +251,7 @@ const thingsByTpl = {
 };
 
 const formsByTpl = {
-  tpl_rsvp: [{ id: "f_heard", label: "How did you hear about us?", type: "select", options: ["Instagram", "A friend", "local.", "Other"], required: false }],
+  tpl_rsvp: [{ id: "f_heard", label: "How did you hear about us?", type: "select", options: ["Instagram", "A friend", "tonite", "Other"], required: false }],
   tpl_ticket_single: [{ id: "f_insta", label: "Instagram handle (optional)", type: "text", required: false }],
   tpl_competition: [
     { id: "f_team", label: "Team name", type: "text", required: true },

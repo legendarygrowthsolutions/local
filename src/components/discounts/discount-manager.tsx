@@ -103,7 +103,7 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-xl font-bold">Rules</h2>
+          <h2 className="font-display text-xl font-medium">Rules</h2>
           <Button onClick={() => setDraft({ ...blank })}>
             <Plus className="size-4" /> New rule
           </Button>
@@ -133,7 +133,7 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
                   <tr key={r.id} className="border-b border-line align-top last:border-0">
                     <td className="px-4 py-3">
                       <span className="font-semibold [overflow-wrap:anywhere]">{r.name}</span>{" "}
-                      <span className={cn("ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold", r.active ? "bg-free-tint text-free" : "bg-field text-muted")}>{r.active ? "On" : "Paused"}</span>
+                      <span className={cn("ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", r.active ? "bg-free-tint text-free" : "bg-field text-muted")}>{r.active ? "On" : "Paused"}</span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">{ruleValueLabel(r)}</td>
                     <td className="px-4 py-3">
@@ -171,7 +171,7 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-display text-xl font-bold">Members</h2>
+        <h2 className="font-display text-xl font-medium">Members</h2>
         <p className="-mt-2 text-sm text-muted">
           A tag marks a person by mobile number, for example Prime Member or Crew. Rules can then give that tag a discount{platform ? " on any listing" : " at your events"}. {platform ? "These are the platform's own tags; organisers keep their own." : "Tags you give are yours alone: other organisers can't see or use them."}
         </p>
@@ -197,7 +197,7 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
               <input className={input} value={member.name} maxLength={80} onChange={(e) => setMember({ ...member, name: e.target.value })} placeholder="Name (optional)" aria-label="Name (optional)" autoComplete="off" />
             )}
           </label>
-          <Button type="submit" className="md:mt-[26px]" loading={addTags.isPending} disabled={!memberOk}>
+          <Button type="submit" className="md:mt-[28px]" loading={addTags.isPending} disabled={!memberOk}>
             Give tag
           </Button>
         </form>
@@ -236,7 +236,7 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
                           {m.tags.map((t) => (
                             <span key={t} className="inline-flex items-center gap-1 rounded-full bg-tint py-0.5 pl-2.5 pr-1 text-xs font-semibold text-brand-ink">
                               {tagLabel(t)}
-                              <button type="button" onClick={() => dropTag.mutate({ phone: m.phone, tag: t })} className="grid size-5 place-items-center rounded-full hover:bg-white/70" aria-label={`Remove ${tagLabel(t)} from ${m.name ?? maskPhone(m.phone)}`}>
+                              <button type="button" onClick={() => dropTag.mutate({ phone: m.phone, tag: t })} className="grid size-5 place-items-center rounded-full hover:bg-surface/70" aria-label={`Remove ${tagLabel(t)} from ${m.name ?? maskPhone(m.phone)}`}>
                                 <X className="size-3" />
                               </button>
                             </span>
@@ -334,12 +334,12 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-muted">{draft.kind === "pct" ? "Percent (%)" : "Amount (₹)"}</span>
+                  <span className="text-xs font-medium text-muted">{draft.kind === "pct" ? "Percent (%)" : "Amount (₹)"}</span>
                   <input className={input} inputMode="decimal" value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value.replace(/[^0-9.]/g, "").slice(0, 8) })} placeholder={draft.kind === "pct" ? "e.g. 10" : "e.g. 50"} />
                 </label>
                 {draft.kind === "pct" && (
                   <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-muted">Most it can take off (₹), optional</span>
+                    <span className="text-xs font-medium text-muted">Most it can take off (₹), optional</span>
                     <input className={input} inputMode="decimal" value={draft.maxDiscount} onChange={(e) => setDraft({ ...draft, maxDiscount: e.target.value.replace(/[^0-9.]/g, "").slice(0, 8) })} placeholder="No limit" />
                   </label>
                 )}
@@ -361,7 +361,7 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
               />
               {draft.audience === "tag" && (
                 <label className="mt-1 flex flex-col gap-1.5">
-                  <span className="text-xs font-semibold text-muted">Member tag</span>
+                  <span className="text-xs font-medium text-muted">Member tag</span>
                   <input className={input} list="discount-tags" value={draft.tag} maxLength={TAG_MAX} onChange={(e) => setDraft({ ...draft, tag: e.target.value })} placeholder="e.g. Prime Member" autoComplete="off" />
                   <span className="text-xs text-muted">Pick an existing tag or type a new one, then add people under Members.</span>
                 </label>

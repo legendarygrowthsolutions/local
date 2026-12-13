@@ -20,7 +20,7 @@ const GENDERS = [
   { id: "other", label: "Other" },
 ] as const;
 
-const field = "h-[54px] w-full rounded-[14px] border-2 bg-surface px-4 text-base outline-none transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
+const field = "h-[56px] w-full rounded-xl border-2 bg-surface px-4 text-base outline-none transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
 
 export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { slug: string; name: string }[]; mode?: "onboarding" | "edit" }) {
   const router = useRouter();
@@ -42,7 +42,7 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
     update.mutate(avatar === undefined ? v : { ...v, avatar }, {
       onSuccess: () => {
         if (mode === "edit") return router.push("/me");
-        const hasCity = document.cookie.includes("lcl_city=");
+        const hasCity = document.cookie.includes("tonite_city=");
         router.replace(hasCity ? next : `/city?next=${encodeURIComponent(next)}&onboarding=1`);
         router.refresh();
       },
@@ -62,8 +62,8 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
   return (
     <main
       className={cn(
-        "mx-auto flex min-h-dvh w-full max-w-md flex-col gap-[22px] px-5 pb-7 pt-5 md:min-h-0 md:max-w-xl md:rounded-[32px] md:border md:border-line md:bg-surface md:p-10",
-        mode === "onboarding" ? "md:my-[8vh] md:shadow-[0_24px_64px_-32px_rgb(12_35_38/0.25)]" : "md:mt-10 lg:mx-0 lg:mt-0 lg:max-w-2xl",
+        "mx-auto flex min-h-dvh w-full max-w-md flex-col gap-[24px] px-5 pb-7 pt-5 md:min-h-0 md:max-w-xl md:rounded-[28px] md:border md:border-line md:bg-surface md:p-10",
+        mode === "onboarding" ? "md:my-[8vh] md:shadow-lift" : "md:mt-10 lg:mx-0 lg:mt-0 lg:max-w-2xl",
       )}
     >
       {mode === "onboarding" && <OnboardingProgress step={1} />}
@@ -73,26 +73,26 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
           type="button"
           onClick={() => photoInput.current?.click()}
           aria-label={shownAvatar ? "Change photo" : "Add photo"}
-          className={cn("relative grid size-[72px] flex-none place-items-center overflow-hidden rounded-full text-brand", shownAvatar ? "" : "border-2 border-dashed border-[#9fd3d6] bg-tint")}
+          className={cn("relative grid size-[72px] flex-none place-items-center overflow-hidden rounded-full text-brand", shownAvatar ? "" : "border-2 border-dashed border-line-strong bg-tint")}
         >
           {shownAvatar ? (
             // eslint-disable-next-line @next/next/no-img-element -- local preview / data URL
             <img src={shownAvatar} alt="" className="size-full object-cover" />
           ) : (
-            <Camera className="size-[26px]" strokeWidth={1.8} aria-hidden />
+            <Camera className="size-[28px]" strokeWidth={1.8} aria-hidden />
           )}
         </button>
         <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => pickPhoto(e.target.files?.[0])} />
         <div className="flex flex-col gap-1">
-          <h1 className="font-display text-[30px] font-extrabold leading-[1.05]">{mode === "edit" ? "Edit profile" : "Let\u2019s set you up"}</h1>
+          <h1 className="font-display text-[30px] font-medium leading-[1.05]">{mode === "edit" ? "Edit profile" : "Let\u2019s set you up"}</h1>
           <p className="text-sm text-muted">Used on your tickets &amp; age-gated events.</p>
         </div>
       </div>
       {photoError && <p className="-mt-3 text-sm text-danger">{photoError}</p>}
 
-      <form onSubmit={onSubmit} className="flex flex-1 flex-col gap-[22px]" noValidate>
+      <form onSubmit={onSubmit} className="flex flex-1 flex-col gap-[24px]" noValidate>
         <div className="flex flex-col gap-2">
-          <label htmlFor="name" className="text-[13px] font-bold">
+          <label htmlFor="name" className="text-[13px] font-semibold">
             Full name
           </label>
           <input id="name" {...register("name")} autoComplete="name" placeholder="Your name" className={cn(field, formState.errors.name ? "border-danger" : "border-line-strong")} />
@@ -100,7 +100,7 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
         </div>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-[13px] font-bold">Gender</legend>
+          <legend className="mb-2 text-[13px] font-semibold">Gender</legend>
           <Controller
             control={control}
             name="gender"
@@ -114,7 +114,7 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
                       role="radio"
                       aria-checked={f.value === g.id}
                       onClick={() => f.onChange(g.id)}
-                      className={cn("h-12 flex-1 rounded-[14px] border-2 text-sm font-semibold transition-colors", f.value === g.id ? "border-brand bg-brand text-white" : "border-line-strong bg-surface hover:border-ink/30")}
+                      className={cn("h-12 flex-1 rounded-xl border-2 text-sm font-semibold transition-colors", f.value === g.id ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface hover:border-ink/30")}
                     >
                       {g.label}
                     </button>
@@ -125,7 +125,7 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
                   role="radio"
                   aria-checked={f.value === "na"}
                   onClick={() => f.onChange("na")}
-                  className={cn("self-start py-1 text-[13px] underline underline-offset-2", f.value === "na" ? "font-bold text-brand" : "text-muted")}
+                  className={cn("self-start py-1 text-[13px] underline underline-offset-2", f.value === "na" ? "font-semibold text-brand" : "text-muted")}
                 >
                   Prefer not to say
                 </button>
@@ -136,13 +136,13 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
         </fieldset>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-[13px] font-bold">Date of birth</legend>
+          <legend className="mb-2 text-[13px] font-semibold">Date of birth</legend>
           <Controller control={control} name="dob" render={({ field: f }) => <DobInput value={f.value} onChange={f.onChange} invalid={!!formState.errors.dob} />} />
           {formState.errors.dob ? <p className="text-sm text-danger">{formState.errors.dob.message}</p> : <p className="text-xs text-muted">Some events are 18+. We never show this publicly.</p>}
         </fieldset>
 
         <fieldset>
-          <legend className="mb-2.5 text-[13px] font-bold">
+          <legend className="mb-2.5 text-[13px] font-semibold">
             What are you into? <span className="font-normal text-muted">(optional)</span>
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -157,7 +157,7 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
                   transition={{ delay: i * 0.015 }}
                   aria-pressed={on}
                   onClick={() => setValue("interests", on ? chosen.filter((x) => x !== it.slug) : [...chosen, it.slug])}
-                  className={cn("h-[38px] rounded-full border px-3.5 text-[13px] font-semibold transition-colors", on ? "border-brand bg-brand text-white" : "border-line-strong bg-surface hover:border-ink/30")}
+                  className={cn("h-[40px] rounded-full border px-3.5 text-[13px] font-semibold transition-colors", on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface hover:border-ink/30")}
                 >
                   {it.name}
                 </m.button>
@@ -168,7 +168,7 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
 
         {update.error && <p className="text-sm text-danger">{update.error.message}</p>}
         <div className="mt-auto pt-2">
-          <Button type="submit" size="lg" block loading={update.isPending} className="font-bold">
+          <Button type="submit" size="lg" block loading={update.isPending} className="font-semibold">
             {mode === "edit" ? "Save changes" : "Continue"}
           </Button>
         </div>

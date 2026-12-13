@@ -25,7 +25,7 @@ export default async function SettingsPage() {
         showProfile={!isStandalone(h)}
         host={{ slug: h.slug, brandName: h.brandName, bio: h.bio, instagram: h.instagram ?? "", email: h.email ?? "", website: h.website ?? "", publicPhone: h.publicPhone ?? "", youtube: h.links?.youtube ?? "", facebook: h.links?.facebook ?? "", x: h.links?.x ?? "", kycStatus: h.kycStatus, gstin: h.gstin, documents: h.documents.map((d) => ({ kind: d.kind, fileName: d.fileName, status: d.status })) }}
       />
-      <h2 className="mt-2 font-display text-[22px] font-bold">Operations</h2>
+      <h2 className="mt-2 font-display text-[24px] font-medium">Operations</h2>
       <HostOperationsSettings initial={hostSettings(h)} templateReschedule={tpl?.reschedule ?? null} />
     </div>
   );

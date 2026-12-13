@@ -22,8 +22,8 @@ export function Toggle({ label, sub, on, set, disabled }: { label: string; sub?:
         <span className="block text-[15px] font-medium">{label}</span>
         {sub && <span className="block text-[13px] text-muted">{sub}</span>}
       </span>
-      <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", on ? "bg-brand" : "bg-[#cfd8d6]")}>
-        <span className={cn("absolute top-[3px] size-[18px] rounded-full bg-white transition-[left]", on ? "left-[19px]" : "left-[3px]")} />
+      <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", on ? "bg-brand" : "bg-line-strong")}>
+        <span className={cn("absolute top-[3px] size-[20px] rounded-full bg-surface transition-[left]", on ? "left-[19px]" : "left-[3px]")} />
       </span>
     </button>
   );
@@ -35,7 +35,7 @@ export function Seg<T extends string>({ value, onChange, options, label, size = 
       {label && <span className="text-sm font-semibold">{label}</span>}
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
         {options.map(([v, l]) => (
-          <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cn("rounded-full border font-semibold", size === "sm" ? "h-9 px-3 text-[13px]" : "h-10 px-4 text-sm", value === v ? "border-brand bg-brand text-white" : "border-line-strong bg-surface")}>
+          <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={cn("rounded-full border font-semibold", size === "sm" ? "h-9 px-3 text-[13px]" : "h-10 px-4 text-sm", value === v ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface")}>
             {l}
           </button>
         ))}

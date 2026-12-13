@@ -3,6 +3,7 @@ import type { Booking } from "@/contracts";
 import { repo } from "@/repositories";
 import type { PaymentRecord } from "@/repositories/types";
 import { config } from "@/lib/config";
+import { SITE_NAME } from "@/lib/utils";
 import { newId, randomCode } from "@/lib/crypto";
 import { razorpay, razorpayKeys } from "@/lib/providers/razorpay";
 import { fromPaise, toPaise } from "@/db/mappers";
@@ -48,7 +49,7 @@ export async function startCheckout(userId: string, id: string, now = new Date()
     orderId: order.id,
     amount,
     currency: "INR",
-    name: "local.",
+    name: SITE_NAME,
     description: b.title.slice(0, 120),
     prefill: { contact: user ? `+91${user.phone}` : undefined, name: user?.name ?? undefined },
   };

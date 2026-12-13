@@ -73,7 +73,7 @@ export default async function BrandCityPage({ params }: { params: Params }) {
           <Crumbs crumbs={crumbs} />
           <div className="flex items-start justify-between gap-3 px-5 md:px-0">
             <div className="min-w-0">
-              <h1 className="font-display text-2xl font-extrabold md:text-4xl">
+              <h1 className="font-display text-2xl font-medium md:text-4xl">
                 {brand.name} in {city.name}
               </h1>
               <p className="mt-1 text-muted">

@@ -10,7 +10,7 @@ export default async function LocationsPage() {
   const rows = await hostPlaces(ctx);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-      <PageHead title="Locations" sub="Your places as people see them on local.: name, hours, phone, website, photos, price range and what you serve. Changes go live straight away." />
+      <PageHead title="Locations" sub="Your places as people see them on tonite: name, hours, phone, website, photos, price range and what you serve. Changes go live straight away." />
       <LocationsEditor rows={rows} />
     </div>
   );

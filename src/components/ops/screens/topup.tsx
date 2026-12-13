@@ -85,7 +85,7 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
   if (done)
     return wrap(
       <ResultPanel tone="ok" title={`${rupees(done.added)} added`} sub={`${done.method === "complimentary" ? "Complimentary" : `Paid by ${methodLabel(done.method).toLowerCase()}`} · new balance`} big={rupees(done.card.cash)}>
-        <p className="text-base"><span className="font-mono font-bold">{done.card.card.uid}</span>{done.card.card.holderName ? ` · ${done.card.card.holderName}` : ""}</p>
+        <p className="text-base"><span className="font-mono font-semibold">{done.card.card.uid}</span>{done.card.card.holderName ? ` · ${done.card.card.holderName}` : ""}</p>
         <MemberTags tags={done.card.memberTags} onDark />
         <PanelButton autoFocus onClick={() => restart()}>Next card</PanelButton>
       </ResultPanel>,
@@ -111,13 +111,13 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
     <>
       <Card className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-lg font-bold">{card.card.holderName ?? card.booking?.name ?? "Card"}</p>
+          <p className="truncate text-lg font-semibold">{card.card.holderName ?? card.booking?.name ?? "Card"}</p>
           <p className="font-mono text-sm text-muted">{card.card.uid}</p>
           <MemberTags tags={card.memberTags} className="mt-1" />
         </div>
         <div className="text-right">
-          <p className="text-xs font-bold uppercase tracking-wide text-muted">Balance</p>
-          <p className="font-display text-3xl font-extrabold tabular-nums">{rupees(card.cash)}</p>
+          <p className="text-xs font-medium text-muted">Balance</p>
+          <p className="text-3xl font-semibold tabular-nums">{rupees(card.cash)}</p>
         </div>
       </Card>
       {!usable ? (

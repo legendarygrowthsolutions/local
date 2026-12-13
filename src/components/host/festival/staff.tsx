@@ -84,7 +84,7 @@ Event staff and outside vendors sign in at <b>/ops</b> with their phone number a
 
       <section className="rounded-[20px] border border-line bg-surface">
         <div className="flex items-center justify-between gap-3 px-4 py-3.5 md:px-5">
-          <h2 className="font-display text-lg font-bold">Staff {setup.staff.length > 0 && <span className="text-muted">({setup.staff.length})</span>}</h2>
+          <h2 className="text-lg font-semibold">Staff {setup.staff.length > 0 && <span className="text-muted">({setup.staff.length})</span>}</h2>
           <Button size="sm" onClick={() => open()}>
             <UserPlus className="size-4" /> Add staff
           </Button>
@@ -95,7 +95,7 @@ Event staff and outside vendors sign in at <b>/ops</b> with their phone number a
           <ul className="divide-y divide-line border-t border-line">
             {setup.staff.map((s) => (
               <li key={s.id} className="flex items-center gap-3 px-4 py-3.5 md:px-5">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-display font-bold text-brand-ink">{(s.name ?? "?")[0]?.toUpperCase()}</span>
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-semibold text-brand-ink">{(s.name ?? "?")[0]?.toUpperCase()}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{s.name || "No name yet"}</p>
                   <p className="truncate text-sm text-muted">
@@ -103,7 +103,7 @@ Event staff and outside vendors sign in at <b>/ops</b> with their phone number a
                   </p>
                   <p className="truncate text-xs text-muted">{presetOf(s.permissions) ?? s.permissions.map((p) => OPS_PERMISSION_LABELS[p]).join(", ")}</p>
                 </div>
-                {!s.userId && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-bold text-warn max-sm:hidden">Not signed in yet</span>}
+                {!s.userId && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-semibold text-warn max-sm:hidden">Not signed in yet</span>}
                 <button type="button" onClick={() => copyInvite(s)} className="grid size-10 place-items-center rounded-lg hover:bg-field" aria-label={`Copy invite for ${s.name ?? s.phone}`} title="Copy invite message">
                   <Link2 className="size-4" />
                 </button>
@@ -141,7 +141,7 @@ Event staff and outside vendors sign in at <b>/ops</b> with their phone number a
             <div className="grid gap-3 sm:grid-cols-2">
               {!editing.id && (
                 <div className="flex h-12 items-center rounded-xl border border-line-strong bg-surface focus-within:border-brand">
-                  <span className="border-r border-line px-3 text-sm font-semibold text-muted">+91</span>
+                  <span className="border-r border-line px-3 text-sm font-medium text-muted">+91</span>
                   <input value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} inputMode="numeric" placeholder="Mobile number" className="h-full min-w-0 flex-1 bg-transparent px-3 outline-none" aria-label="Mobile number" autoFocus />
                 </div>
               )}
@@ -154,7 +154,7 @@ Event staff and outside vendors sign in at <b>/ops</b> with their phone number a
                 {STAFF_PRESETS.map((p) => {
                   const on = samePermissions(p.permissions, editing.permissions);
                   return (
-                    <button key={p.label} type="button" aria-pressed={on} onClick={() => setEditing({ ...editing, permissions: [...p.permissions] })} className={cn("h-9 rounded-full border px-3 text-[13px] font-semibold", on ? "border-brand bg-brand text-white" : "border-line-strong bg-surface")}>
+                    <button key={p.label} type="button" aria-pressed={on} onClick={() => setEditing({ ...editing, permissions: [...p.permissions] })} className={cn("h-9 rounded-full border px-3 text-[13px] font-semibold", on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface")}>
                       {p.label}
                     </button>
                   );

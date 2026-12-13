@@ -17,12 +17,12 @@ export function NotificationSettings() {
   const update = useUpdateMe();
   const prefs = me?.notifications;
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-[20px]">
       <div className="flex h-11 items-center gap-1.5">
         <Link href="/me" aria-label="Back to profile" className="-ml-2.5 grid size-11 place-items-center">
-          <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+          <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
         </Link>
-        <h1 className="font-display text-2xl font-extrabold">Notifications</h1>
+        <h1 className="font-display text-2xl font-medium">Notifications</h1>
       </div>
       <p className="text-sm text-muted">Booking confirmations and OTPs always come by SMS.</p>
       <ul className="overflow-hidden rounded-[20px] border border-line bg-surface">
@@ -41,9 +41,9 @@ export function NotificationSettings() {
                 aria-label={r.label}
                 disabled={!prefs || update.isPending}
                 onClick={() => prefs && update.mutate({ notifications: { ...prefs, [r.key]: !on } })}
-                className={cn("relative h-6 w-10 flex-none rounded-full transition-colors", on ? "bg-brand" : "bg-[#cfd8d6]")}
+                className={cn("relative h-6 w-10 flex-none rounded-full transition-colors", on ? "bg-brand" : "bg-ink/25")}
               >
-                <span className={cn("absolute top-[3px] size-[18px] rounded-full bg-white transition-[left]", on ? "left-[19px]" : "left-[3px]")} />
+                <span className={cn("absolute top-[3px] size-[20px] rounded-full bg-surface transition-[left]", on ? "left-[19px]" : "left-[3px]")} />
               </button>
             </li>
           );

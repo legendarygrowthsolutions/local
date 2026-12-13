@@ -52,7 +52,7 @@ type Method = "bank_transfer" | "upi" | "cheque" | "other";
 type Draft = { row: DueRow; deductions: string; adjustment: string; method: Method; reference: string; paidOn: string; notes: string };
 
 const input = "h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[15px] outline-none focus:border-brand";
-const th = "border-b border-[#e6e6e1] px-4 py-2.5 font-semibold";
+const th = "border-b border-line px-4 py-2.5 font-semibold";
 const td = "px-4 py-3 align-top";
 const toNum = (s: string) => (s.trim() === "" ? 0 : Number(s));
 
@@ -118,7 +118,7 @@ export function DuePayouts({ rows, today }: { rows: DueRow[]; today: string }) {
                     {r.city}
                     {r.gstin ? ` · GSTIN ${r.gstin}` : ""}
                   </span>
-                  <span className={cn("mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold", r.kycStatus === "verified" ? "bg-free-tint text-free" : "bg-warn-tint text-warn")}>
+                  <span className={cn("mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold", r.kycStatus === "verified" ? "bg-free-tint text-free" : "bg-warn-tint text-warn")}>
                     {r.kycStatus === "verified" ? "KYC verified" : "KYC not verified"}
                   </span>
                 </td>
@@ -178,7 +178,7 @@ export function DuePayouts({ rows, today }: { rows: DueRow[]; today: string }) {
               </div>
             </div>
             <div className="rounded-xl border border-line p-3">
-              <p className="mb-1 text-xs font-semibold text-muted">Pay to</p>
+              <p className="mb-1 text-xs font-medium text-muted">Pay to</p>
               <AccountDetails account={draft.row.account} />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -227,7 +227,7 @@ export function PayoutHistory({ rows }: { rows: HistoryRow[] }) {
   return (
     <>
       <div className="flex items-center justify-between px-5 pb-1 pt-4">
-        <h2 className="font-display text-lg font-bold">Payout records</h2>
+        <h2 className="text-lg font-semibold">Payout records</h2>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a CSV download, not a page */}
         <a download href="/api/admin/payouts/export" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-semibold hover:border-ink/30">
           <Download className="size-4" /> Export CSV

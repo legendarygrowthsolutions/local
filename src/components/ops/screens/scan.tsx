@@ -185,31 +185,31 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
             <ResultPanel tone={VERDICT[result.verdict].tone} title={VERDICT[result.verdict].title} sub={result.message}>
               {guest && (
                 <div>
-                  <p className="font-display text-3xl font-extrabold leading-tight">{guest.name}</p>
+                  <p className="font-display text-3xl font-medium leading-tight">{guest.name}</p>
                   <p className="text-base opacity-95">{guest.phone ? `${guest.phone} · ` : ""}<span className="font-mono">{guest.code}</span></p>
                   <MemberTags tags={guest.memberTags} onDark className="mt-1.5" />
                 </div>
               )}
               {entry && (
-                <p className="text-lg font-bold">
+                <p className="text-lg font-semibold">
                   Entry · {entry.dayLabel ?? today}: {entry.remaining} of {entry.qty} still to enter
                 </p>
               )}
               {guest && guest.amountDue > 0 && (
-                <p className="rounded-xl bg-white px-3 py-2 text-lg font-extrabold text-danger">
+                <p className="rounded-xl bg-surface px-3 py-2 text-lg font-semibold text-danger">
                   {result.verdict === "ok" ? `${rupees(guest.amountDue)} unpaid on another booking of this guest. This entry is fine.` : `${rupees(guest.amountDue)} still to pay across this guest's bookings. Collect it at the desk.`}
                 </p>
               )}
-              {admit.error && <p role="alert" className="rounded-xl bg-white px-3 py-2 text-base font-bold text-danger">{describeOpsError(admit.error, "scan")}</p>}
+              {admit.error && <p role="alert" className="rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">{describeOpsError(admit.error, "scan")}</p>}
               {canAdmit && entry && (
                 <>
                   {entry.remaining > 1 && (
-                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-2 pl-4 text-ink">
-                      <span className="text-lg font-bold">How many now?</span>
+                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface p-2 pl-4 text-ink">
+                      <span className="text-lg font-semibold">How many now?</span>
                       <BigStepper value={Math.min(qty, entry.remaining)} min={1} max={entry.remaining} onChange={setQty} label="people to admit" />
                     </div>
                   )}
-                  <PanelButton className="h-20 text-2xl font-extrabold" autoFocus loading={admit.pending} onClick={doAdmit}>
+                  <PanelButton className="h-20 text-2xl font-semibold" autoFocus loading={admit.pending} onClick={doAdmit}>
                     Admit {Math.min(qty, entry.remaining)}
                   </PanelButton>
                 </>
@@ -244,8 +244,8 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
                       {guest.cards.map((c) => (
                         <li key={c.id}>
                           <button type="button" disabled={!can("lookup")} onClick={() => nav.go({ tab: "lookup", uid: c.uid })} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-field px-3 py-2 text-left text-base">
-                            <span className="font-mono font-bold">{c.uid}{c.status !== "active" && <span className="ml-2 font-sans text-sm font-bold uppercase text-danger">{c.status}</span>}</span>
-                            <span className="font-bold tabular-nums">{rupees(c.cash)}</span>
+                            <span className="font-mono font-semibold">{c.uid}{c.status !== "active" && <span className="ml-2 font-sans text-sm font-semibold uppercase text-danger">{c.status}</span>}</span>
+                            <span className="font-semibold tabular-nums">{rupees(c.cash)}</span>
                           </button>
                         </li>
                       ))}
@@ -268,7 +268,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
         ) : (
           <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">
             <ScanLine className="size-10 text-brand" aria-hidden />
-            <p className="font-display text-2xl font-bold">Ready to scan</p>
+            <p className="font-display text-2xl font-medium">Ready to scan</p>
             <p className="text-base text-muted">Scan a ticket QR or tap the guest&apos;s card</p>
           </Card>
         )}

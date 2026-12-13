@@ -52,7 +52,7 @@ export function FestivalStatsDashboard({ endpoint, exportBase, auditEndpoint }: 
           {s.days.map((d) => (
             <Chip key={d.day} active={day === d.day} onClick={() => setDay(d.day)}>
               {d.label}
-              {d.day === todayIST() && <span className={cn("rounded px-1 text-[10px] font-bold", day === d.day ? "bg-white/20" : "bg-tint text-brand-ink")}>TODAY</span>}
+              {d.day === todayIST() && <span className={cn("rounded px-1 text-[11px] font-semibold", day === d.day ? "bg-on-brand/20" : "bg-tint text-brand-ink")}>Today</span>}
             </Chip>
           ))}
         </div>
@@ -103,7 +103,7 @@ function Tiles({ s, money }: { s: Stats; money: boolean }) {
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       {money && <Tile dark label="Ticket revenue" value={inr(s.sales.revenue)} sub={`${inr(s.sales.online)} online · ${inr(s.sales.counter)} counter`} />}
-      <Tile label={gateLabel} value={<>{gate.admitted}<span className="text-base font-semibold text-muted"> / {gate.expected}</span></>} progress={pct(gate.admitted, gate.expected)} sub={gate.expected ? `${pct(gate.admitted, gate.expected)}% of those expected` : "No one expected yet"} />
+      <Tile label={gateLabel} value={<>{gate.admitted}<span className="text-base font-medium text-muted"> / {gate.expected}</span></>} progress={pct(gate.admitted, gate.expected)} sub={gate.expected ? `${pct(gate.admitted, gate.expected)}% of those expected` : "No one expected yet"} />
       {!money && <Tile label="Orders" value={s.sales.orders} sub="Confirmed bookings" />}
       {money && <Tile label="Wallet loaded" value={inr(s.wallet.loaded)} sub={s.wallet.complimentary ? `+ ${inr(s.wallet.complimentary)} complimentary` : "Paid top-ups"} />}
       {money && <Tile label="Wallet spent" value={inr(s.wallet.spent - s.wallet.refunded)} sub={s.wallet.refunded ? `after ${inr(s.wallet.refunded)} refunded` : "At the stalls"} />}
@@ -133,7 +133,7 @@ function Sales({ s, money }: { s: Stats; money: boolean }) {
               {s.sales.byItem.map((i) => (
                 <tr key={`${i.kind}:${i.itemKey}`} className="border-t border-line">
                   <td className={td}>
-                    <b>{i.name}</b> <span className="ml-1 rounded bg-field px-1.5 py-0.5 text-[11px] font-semibold text-muted">{KIND_LABEL[i.kind]}</span>
+                    <b>{i.name}</b> <span className="ml-1 rounded bg-field px-1.5 py-0.5 text-[11px] font-medium text-muted">{KIND_LABEL[i.kind]}</span>
                   </td>
                   <td className={cn(td, num)}>{i.qty}</td>
                   {money && <td className={cn(td, num, "font-semibold")}>{inr(i.revenue)}</td>}
@@ -144,7 +144,7 @@ function Sales({ s, money }: { s: Stats; money: boolean }) {
             </tbody>
             {money && (
               <tfoot>
-                <tr className="border-t border-line-strong font-bold">
+                <tr className="border-t border-line-strong font-semibold">
                   <td className={td}>Total</td>
                   <td className={cn(td, num)}>{s.sales.byItem.reduce((n, i) => n + i.qty, 0)}</td>
                   <td className={cn(td, num)}>{inr(s.sales.revenue)}</td>
@@ -198,7 +198,7 @@ function Gate({ s }: { s: Stats }) {
       <ul className="flex flex-col gap-3 px-4 py-4 md:px-5">
         {s.gate.byDay.map((d) => (
           <li key={d.day} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-x-3 text-sm">
-            <span className={cn("truncate", d.day === s.day ? "font-bold" : "text-muted")}>{d.label}</span>
+            <span className={cn("truncate", d.day === s.day ? "font-semibold" : "text-muted")}>{d.label}</span>
             <Meter value={pct(d.admitted, d.expected)} />
             <span className="tabular-nums">
               <b>{d.admitted}</b> <span className="text-muted">/ {d.expected}</span>
@@ -232,7 +232,7 @@ function Addons({ s }: { s: Stats }) {
                     <b>{a.sold}</b> <span className="text-muted">sold</span>
                   </span>
                 </p>
-                <SplitBar parts={[{ label: "Moved to cards", value: a.loadedToCards, cls: "bg-brand" }, { label: "Used from the ticket", value: a.used, cls: "bg-brand-soft" }, { label: "Not used yet", value: a.unused, cls: "bg-[#9AA7A5]" }]} />
+                <SplitBar parts={[{ label: "Moved to cards", value: a.loadedToCards, cls: "bg-brand" }, { label: "Used from the ticket", value: a.used, cls: "bg-brand-soft" }, { label: "Not used yet", value: a.unused, cls: "bg-ink/40" }]} />
                 {c && (c.used > 0 || c.left > 0) && (
                   <p className="text-xs text-muted">
                     On cards: <b className="text-ink">{c.used}</b> used at the booth, <b className="text-ink">{c.left}</b> still on cards.
@@ -276,7 +276,7 @@ function Wallet({ s }: { s: Stats }) {
                       <td className={cn(td, num, "font-semibold")}>{inr(m.amount)}</td>
                     </tr>
                   ))}
-                  <tr className="border-t border-line-strong font-bold">
+                  <tr className="border-t border-line-strong font-semibold">
                     <td className={td}>Money loaded</td>
                     <td className={cn(td, num)}>{paid.reduce((n, m) => n + m.count, 0)}</td>
                     <td className={cn(td, num)}>{inr(w.loaded)}</td>
@@ -377,7 +377,7 @@ function BoothRows({ children, open, items, cols, money }: { children: React.Rea
       {open && (
         <tr className="bg-field/50">
           <td colSpan={cols} className="px-4 py-3 md:px-5">
-            <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted">Top items</p>
+            <p className="mb-1.5 text-xs font-medium text-muted">Top items</p>
             <ul className="flex flex-col gap-1 text-sm">
               {items.map((i) => (
                 <li key={i.name} className="flex justify-between gap-3">
@@ -421,7 +421,7 @@ function Handover({ s }: { s: Stats }) {
                     <b>{o.operatorName ?? "Unnamed staff"}</b>
                     <span className="block text-xs text-muted">{o.boothName ?? "No booth"} · {o.count} transaction{o.count === 1 ? "" : "s"}</span>
                   </td>
-                  <td className={cn(td, num, "font-bold")}>{inr(o.cash)}</td>
+                  <td className={cn(td, num, "font-semibold")}>{inr(o.cash)}</td>
                   <td className={cn(td, num)}>{inr(o.upi)}</td>
                   <td className={cn(td, num)}>{inr(o.card)}</td>
                   <td className={cn(td, num, "font-semibold")}>{inr(Math.round((o.cash + o.upi + o.card) * 100) / 100)}</td>
@@ -431,7 +431,7 @@ function Handover({ s }: { s: Stats }) {
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t border-line-strong font-bold">
+              <tr className="border-t border-line-strong font-semibold">
                 <td className={td}>Total</td>
                 <td className={cn(td, num)}>{inr(total((o) => o.cash))}</td>
                 <td className={cn(td, num)}>{inr(total((o) => o.upi))}</td>

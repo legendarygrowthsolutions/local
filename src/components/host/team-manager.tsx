@@ -126,7 +126,7 @@ export function TeamManager({ initial }: { initial: Team }) {
           <AnimatePresence initial={false}>
             {data.items.map((member) => (
               <m.li key={member.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, height: 0 }} className="flex items-center gap-3 px-4 py-3.5 md:px-5">
-                <span className={cn("grid size-10 shrink-0 place-items-center rounded-full font-display font-bold", member.role === "owner" ? "bg-brand text-white" : "bg-tint text-brand-ink")}>{(member.name ?? "?")[0]}</span>
+                <span className={cn("grid size-10 shrink-0 place-items-center rounded-full font-semibold", member.role === "owner" ? "bg-brand text-on-brand" : "bg-tint text-brand-ink")}>{(member.name ?? "?")[0]}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{member.name ?? "Invited"}</p>
                   <p className="truncate text-sm text-muted">
@@ -139,8 +139,8 @@ export function TeamManager({ initial }: { initial: Team }) {
                     )}
                   </p>
                 </div>
-                {member.status === "invited" && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-bold text-warn">Invite pending</span>}
-                <span className="rounded-md bg-field px-2 py-1 text-xs font-bold uppercase tracking-wide text-muted">{member.role}</span>
+                {member.status === "invited" && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-semibold text-warn">Invite pending</span>}
+                <span className="rounded-md bg-field px-2 py-1 text-xs font-medium text-muted">{member.role}</span>
                 {member.role !== "owner" && (
                   <button
                     type="button"
@@ -158,10 +158,10 @@ export function TeamManager({ initial }: { initial: Team }) {
       </section>
 
       <form onSubmit={submit} className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4 md:p-5">
-        <h2 className="font-display text-lg font-bold">Invite a manager</h2>
+        <h2 className="text-lg font-semibold">Invite a manager</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex h-12 items-center rounded-xl border border-line-strong bg-surface focus-within:border-brand">
-            <span className="border-r border-line px-3 text-sm font-semibold text-muted">+91</span>
+            <span className="border-r border-line px-3 text-sm font-medium text-muted">+91</span>
             <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" placeholder="Mobile number" className="h-full min-w-0 flex-1 bg-transparent px-3 outline-none" aria-label="Mobile number" />
           </div>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" className="h-12 rounded-xl border border-line-strong px-3 outline-none focus:border-brand" aria-label="Name" />

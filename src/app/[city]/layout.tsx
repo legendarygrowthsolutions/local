@@ -10,13 +10,15 @@ export default async function CityLayout({ children, params }: { children: React
   const city = await getCity(slug);
   if (!city) notFound();
   const [cities, categories] = await Promise.all([getCities(), getCategories()]);
+  // While one city is live, the site's front page is that city's home (src/app/page.tsx renders it at "/").
+  const home = cities.length > 1 ? `/${city.slug}` : "/";
   return (
     <>
       <RememberCity slug={city.slug} />
-      <SiteHeader city={city.slug} cityName={city.name} />
+      <SiteHeader city={city.slug} cityName={city.name} home={home} pickCity={cities.length > 1} />
       <div className="min-h-dvh pb-24 md:pb-0">{children}</div>
       <SiteFooter cities={cities} categories={categories} current={city.slug} />
-      <BottomTabs city={city.slug} />
+      <BottomTabs city={city.slug} home={home} />
     </>
   );
 }

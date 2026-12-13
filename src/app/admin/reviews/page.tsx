@@ -50,7 +50,7 @@ export default async function ReviewsAdminPage({ searchParams }: { searchParams:
         ]}
       />
 
-      <form method="get" action="/admin/reviews" className="flex flex-wrap items-end gap-2 rounded-2xl border border-[#e6e6e1] bg-surface p-3">
+      <form method="get" action="/admin/reviews" className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-3">
         <input type="hidden" name="tab" value={query.tab ?? "unpublished"} />
         {!sources && <input name="q" defaultValue={query.q ?? ""} placeholder="Search author or text" className={cn(sel, "min-w-[14rem] flex-1")} />}
         <select name="kind" defaultValue={query.kind ?? ""} className={sel} aria-label="Reviewed thing">

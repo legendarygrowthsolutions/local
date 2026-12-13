@@ -80,7 +80,7 @@ export default function HostFeatures() {
       />
       <main className="mx-auto flex max-w-[1280px] flex-col gap-14 pb-10 md:gap-20 md:px-8 md:pt-8">
         {/* Hero */}
-        <section className="relative overflow-hidden bg-feature px-5 pb-10 pt-8 text-white md:rounded-[32px] md:px-12 md:py-14">
+        <section className="relative overflow-hidden bg-feature px-5 pb-10 pt-8 text-white md:rounded-[28px] md:px-12 md:py-14">
           <span aria-hidden className="fh-float-slow absolute -right-28 -top-28 size-[440px] rounded-full bg-feature-2" />
           <span aria-hidden className="fh-float absolute right-[30%] top-10 size-16 rounded-full bg-spark/90 max-lg:hidden" />
           <div className="relative max-w-3xl">
@@ -99,7 +99,7 @@ export default function HostFeatures() {
                 </li>
               </ol>
             </nav>
-            <h1 style={{ ["--i" as string]: 1 }} className="fh-rise mt-5 font-display text-[38px] font-bold leading-[1.04] md:text-6xl">
+            <h1 style={{ ["--i" as string]: 1 }} className="fh-rise mt-5 text-[40px] font-medium leading-[1.04] font-display-hero md:text-6xl">
               Every feature for event organisers and sports{" "}
               <span className="whitespace-nowrap">
                 venues<span className="fh-dot text-spark">.</span>
@@ -115,7 +115,7 @@ export default function HostFeatures() {
                   Start hosting, it&apos;s free <ArrowRight className="fh-arrow size-5" aria-hidden />
                 </Link>
               </Button>
-              <Button asChild size="lg" className="bg-feature-3 hover:bg-feature-2">
+              <Button asChild size="lg" className="bg-feature-3 text-white hover:bg-feature-2">
                 <a href={CONTACT_HREF}>Contact us</a>
               </Button>
             </div>
@@ -124,7 +124,7 @@ export default function HostFeatures() {
 
         {/* Jump links */}
         <nav aria-labelledby="areas-h" className="px-5 md:px-0">
-          <h2 id="areas-h" className="text-xs font-bold uppercase tracking-[0.12em] text-brand">
+          <h2 id="areas-h" className="text-xs font-semibold text-brand">
             Browse features by area
           </h2>
           <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
@@ -156,13 +156,13 @@ export default function HostFeatures() {
                 <span className="grid size-12 place-items-center rounded-2xl bg-tint text-brand">
                   <Icon className="size-6" aria-hidden />
                 </span>
-                <p className="mt-4 text-xs font-bold uppercase tracking-[0.12em] text-brand">
+                <p className="mt-4 text-xs font-semibold text-brand">
                   {String(i + 1).padStart(2, "0")} · {g.features.length} features
                 </p>
-                <h2 id={`${g.id}-h`} className="mt-2 font-display text-3xl font-bold leading-tight md:text-[36px]">
+                <h2 id={`${g.id}-h`} className="mt-2 font-display text-3xl font-medium leading-tight md:text-[36px]">
                   {g.title}
                 </h2>
-                <p className="mt-3 max-w-md text-[17px] text-muted">{g.lede}</p>
+                <p className="mt-3 max-w-md text-[18px] text-muted">{g.lede}</p>
               </div>
               <ul className="mt-6 grid gap-x-8 sm:grid-cols-2 lg:mt-0">
                 {g.features.map((f) => (
@@ -181,7 +181,7 @@ export default function HostFeatures() {
           <span aria-hidden className="fh-float-slow absolute -left-20 -top-24 size-72 rounded-full bg-feature-2" />
           <span aria-hidden className="fh-float absolute -bottom-10 right-10 size-24 rounded-full bg-spark/90" />
           <div className="relative mx-auto max-w-xl">
-            <h2 id="custom-h" className="font-display text-3xl font-bold leading-tight md:text-5xl">
+            <h2 id="custom-h" className="text-3xl font-medium leading-tight font-display-hero md:text-5xl">
               Looking for a custom solution?
             </h2>
             <p className="mt-3 text-feature-muted">
@@ -194,7 +194,7 @@ export default function HostFeatures() {
                   <Mail className="size-5" aria-hidden /> Contact us
                 </a>
               </Button>
-              <Button asChild size="lg" className="bg-feature-3 hover:bg-feature-2">
+              <Button asChild size="lg" className="bg-feature-3 text-white hover:bg-feature-2">
                 <Link href="/for-hosts">How hosting works</Link>
               </Button>
             </div>

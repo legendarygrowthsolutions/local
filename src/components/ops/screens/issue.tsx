@@ -137,7 +137,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
           <GuestStrip guest={guest} onClear={() => adopt(null)} />
         ) : (
           <Card className="text-base">
-            <p className="font-bold">Walk-in card (no booking)</p>
+            <p className="font-semibold">Walk-in card (no booking)</p>
             <p className="text-muted">To link the card to a guest and load what they bought, scan their ticket first.</p>
             <div className="mt-2">
               <ManualEntry label="Type booking code" placeholder="Booking code" button="Find" disabled={findGuest.isPending} onSubmit={(v) => findGuest.mutate(v.replace(/^LOCAL:/i, ""))} />
@@ -164,8 +164,8 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
       {guest && <GuestStrip guest={guest} />}
       <Card className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-muted">New card</p>
-          <p className="font-mono text-xl font-bold">{uid}</p>
+          <p className="text-xs font-medium text-muted">New card</p>
+          <p className="font-mono text-xl font-semibold">{uid}</p>
         </div>
         <Button variant="secondary" className="h-12" disabled={issue.pending} onClick={() => { setUid(null); issue.reset(); }}>Different card</Button>
       </Card>
@@ -196,12 +196,12 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
       <Card className="flex flex-col gap-3">
         <SectionTitle>Starting money (optional)</SectionTitle>
         <div className="flex h-14 items-center rounded-2xl border border-line-strong px-4 focus-within:border-brand">
-          <span className="text-2xl font-bold text-muted">₹</span>
-          <input aria-label="Starting top-up" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 6))} placeholder="0" className="w-full bg-transparent pl-2 text-2xl font-bold tabular-nums outline-none" />
+          <span className="text-2xl font-medium text-muted">₹</span>
+          <input aria-label="Starting top-up" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 6))} placeholder="0" className="w-full bg-transparent pl-2 text-2xl font-semibold tabular-nums outline-none" />
         </div>
         <div className="grid grid-cols-4 gap-2">
           {[0, 200, 500, 1000].map((c) => (
-            <button key={c} type="button" onClick={() => setAmount(c ? String(c) : "")} className={`h-12 rounded-xl border-2 text-base font-bold ${topup === c ? "border-brand bg-tint text-brand-ink" : "border-line-strong"}`}>{c ? `₹${c}` : "None"}</button>
+            <button key={c} type="button" onClick={() => setAmount(c ? String(c) : "")} className={`h-12 rounded-xl border-2 text-base font-semibold ${topup === c ? "border-brand bg-tint text-brand-ink" : "border-line-strong"}`}>{c ? `₹${c}` : "None"}</button>
           ))}
         </div>
         {fee > 0 && <p className="flex justify-between text-base"><span>Card fee</span><b>{rupees(fee)}</b></p>}

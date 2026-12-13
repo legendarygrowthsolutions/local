@@ -46,7 +46,7 @@ export function Passes({ setup, draft, setDraft }: Props) {
         return (
           <section key={p.key} className="rounded-[20px] border border-line bg-surface">
             <div className="flex items-center gap-2 border-b border-line px-4 py-3 md:px-5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-tint font-display text-sm font-bold text-brand-ink">{i + 1}</span>
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-tint text-sm font-semibold text-brand-ink">{i + 1}</span>
               <p className="min-w-0 flex-1 text-sm">
                 <span className="font-semibold">Tier {i + 1}</span>
                 <span className="text-muted">

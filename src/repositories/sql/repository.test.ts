@@ -359,11 +359,15 @@ describe("auth tables", () => {
     const rec = { codeHash: "h1", expiresAt: "2030-01-01T00:00:00.000Z", attempts: 0, sentAt: "2026-01-01T00:00:00.000Z" };
     await repo.otps.put("9111111111", rec);
     await repo.otps.put("9111111111", { ...rec, codeHash: "h2" });
-    expect(await repo.otps.get("9111111111")).toEqual({ ...rec, codeHash: "h2" });
+    expect(await repo.otps.get("9111111111")).toEqual({ ...rec, codeHash: "h2", channel: null, deliveryRef: null });
     // Concurrent reservations never exceed the budget.
     const ok = await Promise.all([1, 2, 3, 4, 5].map(() => repo.otps.reserveAttempt("9111111111", 3)));
     expect(ok.filter(Boolean)).toHaveLength(3);
     expect((await repo.otps.get("9111111111"))!.attempts).toBe(3);
+    // Delivery details are recorded without resetting attempts, and findable by the provider's id.
+    await repo.otps.setDelivery("9111111111", { channel: "whatsapp", deliveryRef: "wamid.A1", expiresAt: "2030-01-02T00:00:00.000Z" });
+    expect(await repo.otps.byDeliveryRef("wamid.A1")).toEqual({ phone: "9111111111", rec: { ...rec, codeHash: "h2", attempts: 3, channel: "whatsapp", deliveryRef: "wamid.A1", expiresAt: "2030-01-02T00:00:00.000Z" } });
+    expect(await repo.otps.byDeliveryRef("wamid.nope")).toBeNull();
     expect(await repo.otps.reserveAttempt("9000009999", 3)).toBe(false); // no record
     await repo.otps.remove("9111111111");
     expect(await repo.otps.get("9111111111")).toBeNull();

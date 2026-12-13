@@ -58,15 +58,15 @@ export function DummyGateway({ initial }: { initial: BookingView }) {
     <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-4 px-5 pb-7 pt-4">
       <div className="flex h-11 items-center gap-1.5">
         <button type="button" onClick={() => router.back()} className="-ml-2.5 grid size-11 flex-none place-items-center" aria-label="Back">
-          <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+          <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
         </button>
-        <h1 className="flex-1 font-display text-2xl font-extrabold">Payment</h1>
-        <span className="rounded-lg bg-warn-tint px-2.5 py-1.5 text-[11px] font-bold tracking-[0.06em] text-warn">TEST MODE</span>
+        <h1 className="flex-1 font-display text-2xl font-medium">Payment</h1>
+        <span className="rounded-lg bg-warn-tint px-2.5 py-1.5 text-[11px] font-semibold text-warn">Test mode</span>
       </div>
 
-      <section className="flex flex-col items-start gap-1 rounded-[22px] bg-feature p-5 text-white" aria-label="Amount payable">
+      <section className="flex flex-col items-start gap-1 rounded-3xl bg-feature p-5 text-white" aria-label="Amount payable">
         <span className="text-[13px] text-feature-muted">Amount payable</span>
-        <span className="font-display text-4xl font-extrabold">{total}</span>
+        <span className="text-4xl font-semibold">{total}</span>
         <span className="flex w-full justify-between gap-3 text-xs text-feature-muted">
           <span>Order #{booking.code}</span>
           {left !== null && left > 0 && (
@@ -80,7 +80,7 @@ export function DummyGateway({ initial }: { initial: BookingView }) {
       <AnimatePresence>
         {failed && (
           <m.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden" role="alert">
-            <div className="flex gap-3 rounded-2xl border border-[#f1c6bc] bg-danger-tint p-4">
+            <div className="flex gap-3 rounded-2xl border border-danger-line bg-danger-tint p-4">
               <CircleX className="size-5 shrink-0 text-danger" aria-hidden />
               <div className="text-sm">
                 <p className="font-semibold text-danger">Payment failed</p>
@@ -106,16 +106,16 @@ export function DummyGateway({ initial }: { initial: BookingView }) {
                   setMethod(mt.id);
                   setOption(null);
                 }}
-                className="flex min-h-[62px] w-full items-center gap-3 px-3.5 text-left"
+                className="flex min-h-[64px] w-full items-center gap-3 px-3.5 text-left"
               >
-                <span className={cn("grid size-[38px] flex-none place-items-center rounded-xl", on ? "bg-tint text-brand" : "bg-field text-ink-2")}>
+                <span className={cn("grid size-[40px] flex-none place-items-center rounded-xl", on ? "bg-tint text-brand" : "bg-field text-ink-2")}>
                   <Icon className="size-5" strokeWidth={1.8} aria-hidden />
                 </span>
-                <span className="flex-1 text-[15px] font-bold">
+                <span className="flex-1 text-[15px] font-semibold">
                   {mt.label}
                   <small className="block text-xs font-medium text-muted">{mt.hint}</small>
                 </span>
-                <span className={cn("size-[22px] flex-none rounded-full border-2", on ? "border-[7px] border-brand" : "border-line-strong")} aria-hidden />
+                <span className={cn("size-[24px] flex-none rounded-full border-2", on ? "border-[7px] border-brand" : "border-line-strong")} aria-hidden />
               </button>
               {on && mt.id === "upi" && (
                 <div className="px-3.5 pb-3.5">
@@ -128,7 +128,7 @@ export function DummyGateway({ initial }: { initial: BookingView }) {
                     onChange={(e) => setUpiId(e.target.value)}
                     placeholder="yourname@okbank"
                     autoComplete="off"
-                    className="h-[46px] w-full rounded-xl border-[1.5px] border-line-strong px-3 text-[15px] font-medium outline-none focus:border-brand"
+                    className="h-[48px] w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-3 text-[15px] font-medium outline-none focus:border-brand"
                   />
                 </div>
               )}
@@ -157,14 +157,14 @@ export function DummyGateway({ initial }: { initial: BookingView }) {
           </div>
         ) : (
           <>
-            <Button size="lg" block className="font-bold" loading={pay.isPending && pay.variables?.outcome === "success"} disabled={pay.isPending} onClick={() => run("success")}>
+            <Button size="lg" block className="font-semibold" loading={pay.isPending && pay.variables?.outcome === "success"} disabled={pay.isPending} onClick={() => run("success")}>
               <Lock className="size-4" aria-hidden /> Pay {total}
             </Button>
             <div className="flex gap-2">
-              <button type="button" disabled={pay.isPending} onClick={() => run("success")} className="h-11 flex-1 rounded-xl border border-dashed border-[#a3aeac] text-[13px] font-bold text-free disabled:opacity-50">
+              <button type="button" disabled={pay.isPending} onClick={() => run("success")} className="h-11 flex-1 rounded-xl border border-dashed border-line-strong text-[13px] font-semibold text-free disabled:opacity-50">
                 Simulate success
               </button>
-              <button type="button" disabled={pay.isPending} onClick={() => run("failure")} className="h-11 flex-1 rounded-xl border border-dashed border-[#a3aeac] text-[13px] font-bold text-danger disabled:opacity-50">
+              <button type="button" disabled={pay.isPending} onClick={() => run("failure")} className="h-11 flex-1 rounded-xl border border-dashed border-line-strong text-[13px] font-semibold text-danger disabled:opacity-50">
                 Simulate failure
               </button>
             </div>

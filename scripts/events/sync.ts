@@ -3,7 +3,7 @@
  * The same sync runs from Superadmin → Event sync (/admin/events).
  *
  *   npm run events:sync -- --from 2026-12-06 --to 2027-01-31 --dry     plan only: what would be added, updated, merged, removed
- *   npm run events:sync -- --from 2026-12-06 --to 2027-01-31           write to the database (DATABASE_URL, default ./data/local.db)
+ *   npm run events:sync -- --from 2026-12-06 --to 2027-01-31           write to the database (DATABASE_URL, default ./data/tonite.db)
  *   npm run events:sync -- --from … --to … --prune                     also remove imported events a source no longer lists
  *   … --only district,ticketwings                                      limit sources
  *   … --dir path/to/exports                                            where bookmyshow.json / sortmyscene.json are (default data/events)

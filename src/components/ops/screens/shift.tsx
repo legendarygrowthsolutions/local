@@ -62,7 +62,7 @@ export function ShiftScreen() {
       <div className="mx-auto flex max-w-md flex-col gap-4">
         <Card>
           <SectionTitle>Refund to the card</SectionTitle>
-          <p className="font-display text-3xl font-extrabold">{refunding.amount !== null ? rupees(Math.abs(refunding.amount)) : "Credit"}</p>
+          <p className="text-3xl font-semibold">{refunding.amount !== null ? rupees(Math.abs(refunding.amount)) : "Credit"}</p>
           <p className="text-base text-muted">{refunding.summary} · card <span className="font-mono">{refunding.cardUid ?? "?"}</span> · {clock(refunding.at)}</p>
           <p className="mt-2 text-base">It goes back onto the card. No cash is handed over.</p>
         </Card>
@@ -101,7 +101,7 @@ export function ShiftScreen() {
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       {kot.node}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-bold">My shift{today ? ` · ${today.label}` : ""}</h2>
+        <h2 className="font-display text-2xl font-medium">My shift{today ? ` · ${today.label}` : ""}</h2>
         <Button variant="secondary" className="h-12" onClick={reload} loading={handover.isFetching || activity.isFetching}><RefreshCw className="size-4" /> Refresh</Button>
       </div>
 
@@ -109,13 +109,13 @@ export function ShiftScreen() {
         <SectionTitle>To hand over</SectionTitle>
         {handover.error ? <ErrorNote error={handover.error} /> : (
           <>
-            <p className="text-sm font-bold uppercase tracking-wide text-muted">Cash in my drawer</p>
-            <p className="font-display text-6xl font-extrabold tabular-nums">{rupees(sum(mine, "cash"))}</p>
+            <p className="text-sm font-medium text-muted">Cash in my drawer</p>
+            <p className="text-6xl font-semibold tabular-nums">{rupees(sum(mine, "cash"))}</p>
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
               {([["UPI", "upi"], ["Card", "card"], ["Complimentary", "complimentary"]] as const).map(([label, k]) => (
                 <div key={k} className="rounded-xl bg-field px-2 py-3">
-                  <dt className="text-xs font-bold uppercase tracking-wide text-muted">{label}</dt>
-                  <dd className="text-xl font-bold tabular-nums">{rupees(sum(mine, k))}</dd>
+                  <dt className="text-xs font-medium text-muted">{label}</dt>
+                  <dd className="text-xl font-semibold tabular-nums">{rupees(sum(mine, k))}</dd>
                 </div>
               ))}
             </dl>
@@ -154,10 +154,10 @@ export function ShiftScreen() {
                   <p className="text-sm text-muted">
                     {clock(r.at)}{r.boothName ? ` · ${r.boothName}` : ""}{r.method ? ` · ${r.method}` : ""}{r.bookingCode ? ` · ${r.bookingCode}` : ""}{r.note ? ` · “${r.note}”` : ""}
                   </p>
-                  {r.cardUid && can("lookup") && <button type="button" onClick={() => nav.go({ tab: "lookup", uid: r.cardUid! })} className="mt-1 inline-flex h-12 items-center font-mono text-sm font-bold text-brand underline-offset-4 hover:underline">Card {r.cardUid}</button>}
+                  {r.cardUid && can("lookup") && <button type="button" onClick={() => nav.go({ tab: "lookup", uid: r.cardUid! })} className="mt-1 inline-flex h-12 items-center font-mono text-sm font-semibold text-brand underline-offset-4 hover:underline">Card {r.cardUid}</button>}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
-                  {r.amount !== null && <span className="text-lg font-bold tabular-nums">{r.amount < 0 ? "−" : ""}{rupees(Math.abs(r.amount))}</span>}
+                  {r.amount !== null && <span className="text-lg font-semibold tabular-nums">{r.amount < 0 ? "−" : ""}{rupees(Math.abs(r.amount))}</span>}
                   {anyKot && r.orderNo != null && <Button variant="ghost" className="h-12" loading={reprinting === r.id} onClick={() => void reprint(r.id)} aria-label={`Print ticket for order ${r.orderNo}`}><Printer className="size-4" /> {r.kind === "refund" ? "VOID slip" : "Reprint"}</Button>}
                   {can("refund") && REFUNDABLE.has(r.kind) && (alreadyRefunded.has(r.id) ? <span className="text-sm font-semibold text-warn">Refunded</span> : <Button variant="secondary" className="h-12" onClick={() => { setNote(""); setRefunding(r); }}><Undo2 className="size-4" /> Refund</Button>)}
                 </div>

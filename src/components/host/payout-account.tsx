@@ -38,7 +38,7 @@ export function PayoutAccountCard({ label, holderName, kycStatus }: { label: str
 
   return (
     <div className="flex flex-col gap-1 rounded-[20px] border border-line bg-surface p-5">
-      <p className="text-xs font-semibold text-muted">Paid to</p>
+      <p className="text-xs font-medium text-muted">Paid to</p>
       <p className="flex items-center gap-2 font-semibold">
         <Landmark className="size-4 text-brand" /> {label ?? "No payout details yet"}
       </p>
@@ -72,7 +72,7 @@ export function PayoutAccountCard({ label, holderName, kycStatus }: { label: str
                   role="radio"
                   aria-checked={draft.method === m}
                   onClick={() => setDraft({ ...draft, method: m })}
-                  className={cn("h-10 rounded-lg text-sm font-semibold", draft.method === m ? "bg-surface shadow-[0_1px_2px_rgba(20,18,31,.08)]" : "text-muted")}
+                  className={cn("h-10 rounded-lg text-sm font-semibold", draft.method === m ? "bg-surface shadow-soft" : "text-muted")}
                 >
                   {m === "bank" ? "Bank account" : "UPI"}
                 </button>

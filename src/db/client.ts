@@ -9,16 +9,16 @@ export type DialectName = "sqlite" | "postgres" | "mysql";
 
 /**
  * One SQL backend, chosen by DATABASE_URL:
- *   file:./data/local.db (default) → SQLite via better-sqlite3
+ *   file:./data/tonite.db (default) → SQLite via better-sqlite3
  *   postgres://… / postgresql://…  → Postgres via `pg` (install it)
  *   mysql://…                      → MySQL via `mysql2` (install it)
  *   libsql://… (Turso)             → via `@libsql/kysely-libsql` + `@libsql/client` (install them)
- *   libsql+file:./data/local.db    → libSQL's embedded engine on a local file (same drivers)
+ *   libsql+file:./data/tonite.db    → libSQL's embedded engine on a local file (same drivers)
  *   pglite:memory | pglite:./dir   → in-process Postgres (WASM) — used to run the test suite on Postgres
  * Services never see the dialect; repositories only use portable query-builder SQL.
  */
 export function databaseUrl() {
-  return process.env.DATABASE_URL || "file:./data/local.db";
+  return process.env.DATABASE_URL || "file:./data/tonite.db";
 }
 
 export function dialectName(url = databaseUrl()): DialectName {

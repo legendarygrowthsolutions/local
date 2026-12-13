@@ -4,7 +4,7 @@ import { repo } from "@/repositories";
 import { hostTargets } from "@/services/host";
 import { HostShell } from "@/components/host/host-shell";
 
-export const metadata: Metadata = { title: { default: "Host console", template: "%s · Host console | local." }, robots: { index: false } };
+export const metadata: Metadata = { title: { default: "Host console", template: "%s · Host console | tonite" }, robots: { index: false } };
 
 export default async function HostConsoleLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireHostPage("/host");

@@ -41,14 +41,14 @@ export function HomeSkeleton() {
       <div className="flex flex-col gap-5 px-5 pt-4 md:hidden">
         <div className="flex h-11 items-center justify-between">
           <Bar className="h-9 w-32" />
-          <div className="skeleton size-[42px] rounded-full" />
+          <div className="skeleton size-[44px] rounded-full" />
         </div>
-        <div className="skeleton h-[50px] rounded-2xl" />
+        <div className="skeleton h-[52px] rounded-2xl" />
       </div>
       <div className="no-scrollbar -mt-1 flex gap-1.5 overflow-hidden px-5 md:hidden">
         {Array.from({ length: 5 }, (_, i) => (
           <div key={i} className="flex min-w-[60px] flex-none flex-col items-center gap-1.5">
-            <div className="skeleton size-14 rounded-[18px]" />
+            <div className="skeleton size-14 rounded-2xl" />
             <Bar className="h-3 w-12" />
           </div>
         ))}
@@ -56,7 +56,7 @@ export function HomeSkeleton() {
       <div className="mx-5 skeleton h-[220px] rounded-[28px] md:mx-0 md:h-[400px]" />
       <div className="grid grid-cols-6 gap-3 max-md:hidden">
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="skeleton h-[62px] rounded-2xl" />
+          <div key={i} className="skeleton h-[64px] rounded-2xl" />
         ))}
       </div>
       <RailSkeleton />
@@ -93,13 +93,13 @@ export function DetailSkeleton({ short }: { short?: boolean }) {
     <Loading className="pb-28 md:pb-10">
       <div className="mx-auto grid max-w-[1280px] md:grid-cols-[minmax(0,1fr)_380px] md:gap-10 md:px-8 md:pt-8">
         <div className="flex min-w-0 flex-col">
-          <div className={`skeleton w-full ${short ? "h-[230px]" : "h-[300px]"} md:h-auto md:aspect-[16/8] md:rounded-[28px]`} />
-          <div className="relative -mt-7 flex flex-col gap-[18px] rounded-t-[28px] bg-ground px-5 pt-[22px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
+          <div className={`skeleton w-full ${short ? "h-[232px]" : "h-[300px]"} md:h-auto md:aspect-[16/8] md:rounded-[28px]`} />
+          <div className="relative -mt-7 flex flex-col gap-[20px] rounded-t-[28px] bg-ground px-5 md:bg-transparent pt-[24px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
             <div className="flex flex-col gap-2.5">
               <div className="flex gap-1.5">
-                <div className="skeleton h-[30px] w-16 rounded-[10px]" />
-                <div className="skeleton h-[30px] w-20 rounded-[10px]" />
-                <div className="skeleton h-[30px] w-12 rounded-[10px]" />
+                <div className="skeleton h-[32px] w-16 rounded-lg" />
+                <div className="skeleton h-[32px] w-20 rounded-lg" />
+                <div className="skeleton h-[32px] w-12 rounded-lg" />
               </div>
               <Bar className="h-8 w-4/5 md:h-12" />
               <Bar className="h-4 w-3/5 max-md:hidden" />
@@ -122,11 +122,11 @@ export function DetailSkeleton({ short }: { short?: boolean }) {
           </div>
         </div>
         <aside className="hidden md:block">
-          <div className="flex flex-col gap-4 rounded-[24px] border border-line bg-surface p-6">
+          <div className="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-6">
             <Bar className="h-3 w-20" />
             <Bar className="h-9 w-32" />
             <Bar className="h-4 w-40" />
-            <div className="skeleton h-[54px] rounded-2xl" />
+            <div className="skeleton h-[56px] rounded-2xl" />
           </div>
         </aside>
       </div>

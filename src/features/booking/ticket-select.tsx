@@ -64,10 +64,10 @@ export function TicketSelect({ d, draft, patch, policy }: { d: ListingDetail; dr
   const heading = passMode ? "Passes" : tpl.schedule === "multi_day" && session ? `Tickets · ${formatDate(fromISO(session.startsAt).ymd)}` : "Tickets";
 
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-[20px]">
       {dayRow ? (
         <section className="flex flex-col gap-2.5" aria-labelledby="day-h">
-          <h2 id="day-h" className="font-display text-[19px] font-extrabold">
+          <h2 id="day-h" className="text-[20px] font-semibold">
             Choose a day
           </h2>
           <div className="flex gap-2" role="radiogroup" aria-labelledby="day-h">
@@ -93,7 +93,7 @@ export function TicketSelect({ d, draft, patch, policy }: { d: ListingDetail; dr
                 { id: true, label: "Season pass" },
               ].map((o) => (
                 <button key={String(o.id)} role="tab" aria-selected={passMode === o.id} onClick={() => patch({ passMode: o.id, tickets: {} })} className="relative h-11 rounded-xl text-[15px] font-semibold">
-                  {passMode === o.id && <m.span layoutId="pass-tab" className="absolute inset-0 rounded-xl bg-surface shadow-[0_1px_2px_rgba(20,18,31,.08)]" />}
+                  {passMode === o.id && <m.span layoutId="pass-tab" className="absolute inset-0 rounded-xl bg-surface shadow-soft" />}
                   <span className={cn("relative", passMode === o.id ? "text-ink" : "text-muted")}>{o.label}</span>
                 </button>
               ))}
@@ -111,7 +111,7 @@ export function TicketSelect({ d, draft, patch, policy }: { d: ListingDetail; dr
       ) : (
         <section className="flex flex-col gap-2.5" aria-labelledby="tiers">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="tiers" className="font-display text-[19px] font-extrabold">
+            <h2 id="tiers" className="text-[20px] font-semibold">
               {heading}
             </h2>
             <span className="flex-none text-xs text-muted">Max {tpl.rules.maxPerOrder} / order</span>
@@ -127,25 +127,25 @@ export function TicketSelect({ d, draft, patch, policy }: { d: ListingDetail; dr
                   layout
                   key={t.id}
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-[18px] border-[1.5px] p-4 transition-[border-color,box-shadow]",
+                    "flex items-center justify-between gap-3 rounded-2xl border-[1.5px] p-4 transition-[border-color,box-shadow]",
                     soldOut ? "border-field bg-field" : q > 0 ? "border-brand bg-surface shadow-[0_0_0_3px_var(--color-tint)]" : "border-line bg-surface",
                   )}
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <p className={cn("font-bold", soldOut && "text-subtle line-through")}>
+                    <p className={cn("font-semibold", soldOut && "text-subtle line-through")}>
                       {t.name}
-                      {few && <span className="ml-1.5 rounded-md bg-urgent-tint px-[7px] py-0.5 align-middle text-[11px] font-bold text-urgent no-underline">Only {t.remaining} left</span>}
+                      {few && <span className="ml-1.5 rounded-md bg-urgent-tint px-[8px] py-0.5 align-middle text-[11px] font-semibold text-urgent no-underline">Only {t.remaining} left</span>}
                     </p>
                     {soldOut ? (
                       <p className="text-[13px] text-subtle">{formatINR(t.price, { free: "Free" })}</p>
                     ) : (
                       <>
                         {t.description && <p className="text-[13px] text-muted">{t.description}</p>}
-                        <p className="font-display text-lg font-extrabold">{formatINR(t.price, { free: "Free" })}</p>
+                        <p className="text-lg font-semibold">{formatINR(t.price, { free: "Free" })}</p>
                       </>
                     )}
                   </div>
-                  {soldOut ? <span className="text-xs font-bold text-muted">Sold out</span> : <Stepper value={q} max={max} onChange={(v) => setQty(t, v)} label={t.name} />}
+                  {soldOut ? <span className="text-xs font-medium text-muted">Sold out</span> : <Stepper value={q} max={max} onChange={(v) => setQty(t, v)} label={t.name} />}
                 </m.li>
               );
             })}
@@ -155,7 +155,7 @@ export function TicketSelect({ d, draft, patch, policy }: { d: ListingDetail; dr
 
       {policy && (
         <details className="border-t border-line pt-3 text-[13px] text-ink-2">
-          <summary className="min-h-8 cursor-pointer font-bold text-ink">Cancellation &amp; entry policy</summary>
+          <summary className="min-h-8 cursor-pointer font-semibold text-ink">Cancellation &amp; entry policy</summary>
           <p className="mt-1">{policy}</p>
           {d.listing.thingsToKnow.length > 0 && (
             <ul className="mt-2 list-disc pl-4">
@@ -181,11 +181,11 @@ function DayCard({ on, disabled, onClick, top, bottom, wide }: { on: boolean; di
       className={cn(
         "flex min-w-0 flex-col items-center gap-0.5 rounded-2xl border-[1.5px] px-2 py-2.5 transition-colors disabled:opacity-40",
         wide ? "flex-[1.6]" : "flex-1",
-        on ? "border-brand bg-brand text-white" : "border-line-strong bg-surface hover:border-ink/30",
+        on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface hover:border-ink/30",
       )}
     >
-      <small className={cn("truncate text-[11px] font-semibold", on ? "text-white/90" : "text-muted")}>{top}</small>
-      <b className={cn("truncate font-display", wide ? "text-sm" : "text-[19px]")}>{bottom}</b>
+      <small className={cn("truncate text-[11px] font-semibold", on ? "text-on-brand/90" : "text-muted")}>{top}</small>
+      <b className={cn("truncate", wide ? "text-sm" : "text-[20px]")}>{bottom}</b>
     </button>
   );
 }
@@ -195,13 +195,13 @@ function SessionCard({ d, s }: { d: ListingDetail; s: S }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-4 text-[15px]">
       <p className="flex items-center gap-2.5">
-        <CalendarDays className="size-[18px] text-muted" /> <b>{formatDate(p.ymd)}</b>
+        <CalendarDays className="size-[20px] text-muted" /> <b>{formatDate(p.ymd)}</b>
       </p>
       <p className="flex items-center gap-2.5">
-        <Clock className="size-[18px] text-muted" /> {formatRange(s.startsAt, s.endsAt)}
+        <Clock className="size-[20px] text-muted" /> {formatRange(s.startsAt, s.endsAt)}
       </p>
       <p className="flex items-center gap-2.5">
-        <MapPin className="size-[18px] text-muted" /> {locationLine(d.listing.venueName, d.area?.name, d.listing.address)}
+        <MapPin className="size-[20px] text-muted" /> {locationLine(d.listing.venueName, d.area?.name, d.listing.address)}
       </p>
     </div>
   );
@@ -223,7 +223,7 @@ function SessionPicker({ d, selected, onPick }: { d: ListingDetail; selected: S 
     const windows = byDate.find(([k]) => k === selectedDate)?.[1] ?? [];
     return (
       <section className="flex flex-col gap-4" aria-label="Choose a date and entry window">
-        <h2 className="font-display text-xl font-bold">When are you visiting?</h2>
+        <h2 className="font-display text-xl font-medium">When are you visiting?</h2>
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0" role="radiogroup">
           {byDate.map(([ymd, list]) => {
             const active = ymd === selectedDate;
@@ -238,13 +238,13 @@ function SessionPicker({ d, selected, onPick }: { d: ListingDetail; selected: S 
                 onClick={() => onPick(list.find((s) => s.remaining > 0) ?? list[0])}
                 className={cn(
                   "flex h-[68px] w-16 shrink-0 flex-col items-center justify-center rounded-2xl border transition-colors",
-                  active ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-line-strong",
+                  active ? "border-brand bg-brand text-on-brand" : "border-line bg-surface hover:border-line-strong",
                   full && "opacity-40",
                 )}
               >
-                <span className={cn("text-[11px] font-semibold uppercase", active ? "text-white/90" : "text-muted")}>{wd}</span>
-                <span className="text-lg font-bold leading-tight">{rest.split(" ")[0]}</span>
-                <span className={cn("text-[10px]", active ? "text-white/90" : "text-muted")}>{rest.split(" ")[1]}</span>
+                <span className={cn("text-[11px] font-semibold", active ? "text-on-brand/90" : "text-muted")}>{wd}</span>
+                <span className="text-lg font-semibold leading-tight">{rest.split(" ")[0]}</span>
+                <span className={cn("text-[11px]", active ? "text-on-brand/90" : "text-muted")}>{rest.split(" ")[1]}</span>
               </button>
             );
           })}
@@ -280,7 +280,7 @@ function SessionPicker({ d, selected, onPick }: { d: ListingDetail; selected: S 
   // multi_day + recurring: cards
   return (
     <section className="flex flex-col gap-3" aria-label="Choose a date">
-      <h2 className="font-display text-xl font-bold">{tpl.schedule === "recurring" ? (d.category.slug === "workshops" ? "Pick a batch" : "Pick a date") : "Pick a day"}</h2>
+      <h2 className="font-display text-xl font-medium">{tpl.schedule === "recurring" ? (d.category.slug === "workshops" ? "Pick a batch" : "Pick a date") : "Pick a day"}</h2>
       <div className={cn("grid gap-2", tpl.schedule === "multi_day" ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2")} role="radiogroup">
         {/* Daily runs (water parks, arcades) list a month of dates. */}
         {d.sessions.slice(0, 31).map((s) => {
@@ -300,7 +300,7 @@ function SessionPicker({ d, selected, onPick }: { d: ListingDetail; selected: S 
               )}
             >
               <div className="min-w-0 flex-1">
-                <p className={cn("text-xs font-bold uppercase tracking-wide", active ? "text-brand" : "text-muted")}>{s.label}</p>
+                <p className={cn("text-xs font-semibold", active ? "text-brand" : "text-muted")}>{s.label}</p>
                 <p className="font-semibold">{formatDate(p.ymd)}</p>
                 <p className="text-sm text-muted">
                   {formatMins(p.mins, { compact: true })}
@@ -311,7 +311,7 @@ function SessionPicker({ d, selected, onPick }: { d: ListingDetail; selected: S 
               </div>
               <AnimatePresence>
                 {active && (
-                  <m.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} className="grid size-6 place-items-center rounded-full bg-brand text-white">
+                  <m.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} className="grid size-6 place-items-center rounded-full bg-brand text-on-brand">
                     <Check className="size-3.5" />
                   </m.span>
                 )}
@@ -335,9 +335,9 @@ function RsvpQty({ d, draft, patch }: { d: ListingDetail; draft: Draft; patch: (
   const opts = Array.from({ length: Math.max(1, Math.min(t.perOrderMax, t.remaining)) }, (_, i) => i + 1);
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-display text-xl font-bold">How many people?</h2>
+      <h2 className="font-display text-xl font-medium">How many people?</h2>
       {t.remaining === 0 ? (
-        <p className="rounded-2xl bg-field p-4 text-sm text-muted">This one is full. Check back later, as spots open up when people cancel.</p>
+        <p className="rounded-2xl bg-field p-4 text-sm text-muted">Every spot is taken. Check back later, as spots open up when people cancel.</p>
       ) : (
         <div className="flex gap-2" role="radiogroup">
           {opts.map((n) => (
@@ -361,7 +361,7 @@ function RsvpQty({ d, draft, patch }: { d: ListingDetail; draft: Draft; patch: (
 function Divisions({ tickets, draft, patch }: { tickets: T[]; draft: Draft; patch: (p: Partial<Draft>) => void }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-display text-xl font-bold">Choose a division</h2>
+      <h2 className="font-display text-xl font-medium">Choose a division</h2>
       <div className="flex flex-col gap-2" role="radiogroup">
         {tickets.map((t) => {
           const active = (draft.tickets[t.id] ?? 0) > 0;
@@ -383,7 +383,7 @@ function Divisions({ tickets, draft, patch }: { tickets: T[]; draft: Draft; patc
                   {t.description} · {t.remaining === 0 ? "Full" : `${t.remaining} team slots left`}
                 </span>
               </span>
-              <span className="font-bold">{formatINR(t.price, { free: "Free" })}</span>
+              <span className="font-semibold">{formatINR(t.price, { free: "Free" })}</span>
             </button>
           );
         })}

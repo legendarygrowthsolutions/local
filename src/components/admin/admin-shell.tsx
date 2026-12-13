@@ -6,7 +6,9 @@ import { useState } from "react";
 import { m } from "motion/react";
 import { BookOpenCheck, ExternalLink, Menu } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { Wordmark } from "@/components/ui/logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { cn, SITE_NAME } from "@/lib/utils";
 
 // Wireframes 21–22 order and labels.
 const NAV: { href: string; label: string; badge?: "hosts" | "listings" | "reviews"; exact?: boolean }[] = [
@@ -45,12 +47,12 @@ function AdminNav({ badges, pathname, onNav }: { badges: Badges; pathname: strin
             href={n.href}
             onClick={onNav}
             aria-current={on ? "page" : undefined}
-            className={cn("relative flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-sm font-medium transition-colors", on ? "text-white" : "text-[#c8c8ce] hover:bg-white/6 hover:text-white")}
+            className={cn("relative flex h-10 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors", on ? "text-spark-ink" : "text-feature-muted hover:bg-white/6 hover:text-white")}
           >
-            {on && <m.span layoutId="admin-nav" className="absolute inset-0 rounded-[10px] bg-brand" />}
+            {on && <m.span layoutId="admin-nav" className="absolute inset-0 rounded-lg bg-spark" />}
             <span className="relative flex-1">{n.label}</span>
             {count > 0 && (
-              <span className={cn("relative rounded-full px-2 py-0.5 text-[11px] font-bold text-white", n.badge === "hosts" ? "bg-[#d9381e]" : "bg-[#3a3a42]")}>
+              <span className={cn("relative rounded-full px-2 py-0.5 text-[11px] font-semibold", n.badge === "hosts" ? "bg-cream text-plum" : on ? "bg-plum/15 text-spark-ink" : "bg-white/12 text-white")}>
                 {count}
                 <span className="sr-only"> waiting</span>
               </span>
@@ -66,18 +68,19 @@ export function AdminShell({ badges, userName, children }: { badges: Badges; use
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   return (
-    <div className="min-h-dvh bg-[#fafaf7] md:grid md:grid-cols-[250px_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-0.5 overflow-y-auto bg-[#15151a] px-3.5 py-5 text-white md:flex">
-        <Link href="/admin" className="px-3 pb-1 font-display text-[22px] font-bold">
-          local<span className="text-spark">.</span>
+    <div className="min-h-dvh bg-ground md:grid md:grid-cols-[250px_1fr]">
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-0.5 overflow-y-auto bg-feature px-3.5 py-5 text-white md:flex">
+        <Link href="/admin" className="flex px-3 pb-2 text-spark" aria-label={`${SITE_NAME} superadmin`}>
+          <Wordmark label="" />
         </Link>
-        <p className="px-3 pb-3.5 text-[11px] font-bold tracking-[0.08em] text-[#a0a0a8]">SUPERADMIN</p>
+        <p className="px-3 pb-3.5 text-[11px] font-medium text-feature-muted">Superadmin</p>
         <AdminNav badges={badges} pathname={pathname} />
         <div className="mt-auto flex flex-col gap-2 pt-6">
-          <Link href="/" className="flex items-center gap-2 px-3 text-sm text-[#a0a0a8] hover:text-white">
-            <ExternalLink className="size-4" /> Open local.
+          <Link href="/" className="flex items-center gap-2 px-3 text-sm text-feature-muted hover:text-white">
+            <ExternalLink className="size-4" /> Open {SITE_NAME}
           </Link>
-          <p className="flex items-center gap-1.5 px-3 text-xs text-[#a0a0a8]">
+          <ThemeToggle withLabel className="h-10 justify-start px-3 font-medium text-feature-muted hover:bg-white/6 hover:text-white" />
+          <p className="flex items-center gap-1.5 px-3 text-xs text-feature-muted">
             <BookOpenCheck className="size-3.5" /> {userName}
           </p>
         </div>
@@ -86,14 +89,15 @@ export function AdminShell({ badges, userName, children }: { badges: Badges; use
         <button type="button" onClick={() => setOpen(true)} className="-ml-2 grid size-10 place-items-center rounded-full hover:bg-field" aria-label="Menu">
           <Menu className="size-5" />
         </button>
-        <span className="font-display text-xl font-extrabold">
-          local<span className="text-brand">.</span>
-        </span>
-        <span className="rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">ADMIN</span>
-        {badges.hosts + badges.listings > 0 && <span className="ml-auto rounded-full bg-[#D9381E] px-2 py-0.5 text-xs font-bold text-white">{badges.hosts + badges.listings}</span>}
+        <Wordmark className="text-brand" />
+        <span className="rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-semibold text-surface">Admin</span>
+        <div className="-mr-2 ml-auto flex items-center gap-1">
+          {badges.hosts + badges.listings > 0 && <span className="rounded-full bg-urgent px-2 py-0.5 text-xs font-semibold text-surface">{badges.hosts + badges.listings}</span>}
+          <ThemeToggle />
+        </div>
       </header>
       <main className="min-w-0 pb-16">{children}</main>
-      <Sheet open={open} onOpenChange={setOpen} title="Superadmin" className="bg-[#15151a] text-white">
+      <Sheet open={open} onOpenChange={setOpen} title="Superadmin" className="bg-feature text-white">
         <div className="pb-6">
           <AdminNav badges={badges} pathname={pathname} onNav={() => setOpen(false)} />
         </div>

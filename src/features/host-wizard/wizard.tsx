@@ -46,7 +46,7 @@ const STEP_FIELDS: Record<StepId, string[]> = {
   tickets: ["tickets"],
   courts: ["courts", "openMins", "closeMins", "advanceDays", "maxMins", "bufferMins"],
   pricing: [],
-  policies: ["thingsToKnow", "formFields", "externalUrl"],
+  policies: ["thingsToKnow", "formFields", "externalUrl", "terms"],
   review: [],
 };
 
@@ -75,7 +75,7 @@ function extraErrors(input: ListingInput, catalog: WizardCatalog): Record<string
   return e;
 }
 
-const DRAFT_KEY = "lcl-host-listing-draft";
+const DRAFT_KEY = "tonite-host-listing-draft";
 
 export function ListingWizard({
   catalog,
@@ -191,7 +191,7 @@ export function ListingWizard({
   return (
     <div ref={top} className="min-h-dvh">
       {/* Editor bar (wireframe 20) */}
-      <header className="sticky top-0 z-30 border-b border-[#e6e6e1] bg-surface">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 md:px-8">
           <Link href="/host/listings" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
             <ChevronLeft className="size-4" aria-hidden /> Listings
@@ -202,7 +202,7 @@ export function ListingWizard({
               {save.isPending && !save.variables?.submit ? "Saving…" : savedAt ? `Draft saved · ${new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : "Save draft"}
             </button>
           )}
-          <Button variant="secondary" size="sm" className="h-10 rounded-[10px] px-4" onClick={() => go(steps.indexOf("review"))}>
+          <Button variant="secondary" size="sm" className="h-10 rounded-lg px-4" onClick={() => go(steps.indexOf("review"))}>
             Preview
           </Button>
         </div>
@@ -255,9 +255,9 @@ export function ListingWizard({
                   disabled={i > stepIdx}
                   onClick={() => go(i)}
                   aria-current={cur ? "step" : undefined}
-                  className={cn("flex min-h-[42px] items-center gap-2.5 rounded-xl text-left text-sm", cur ? "font-bold text-ink" : done ? "font-medium text-ink hover:bg-field" : "font-medium text-muted")}
+                  className={cn("flex min-h-[44px] items-center gap-2.5 rounded-xl text-left text-sm", cur ? "font-semibold text-ink" : done ? "font-medium text-ink hover:bg-field" : "font-medium text-muted")}
                 >
-                  <span className={cn("grid size-[26px] shrink-0 place-items-center rounded-full border-[1.5px] text-xs font-semibold", done ? "border-brand bg-brand text-white" : cur ? "border-ink text-ink" : "border-line-strong")}>
+                  <span className={cn("grid size-[28px] shrink-0 place-items-center rounded-full border-[1.5px] text-xs font-semibold", done ? "border-brand bg-brand text-on-brand" : cur ? "border-ink text-ink" : "border-line-strong")}>
                     {done ? <Check className="size-3.5" aria-hidden /> : i + 1}
                   </span>
                   {STEP_LABEL[s]}
@@ -271,7 +271,7 @@ export function ListingWizard({
               <p className="text-sm font-semibold text-brand lg:hidden">
                 Step {stepIdx + 1} of {steps.length} · {STEP_LABEL[step]}
               </p>
-              <h1 className="font-display text-[28px] font-bold leading-tight">{heading.title}</h1>
+              <h1 className="font-display text-[28px] font-medium leading-tight">{heading.title}</h1>
               {heading.sub && <p className="text-sm text-muted">{heading.sub}</p>}
               <div className="mt-3 flex gap-1 lg:hidden" aria-hidden>
                 {steps.map((s, i) => (
@@ -310,18 +310,18 @@ export function ListingWizard({
 
             <div className="sticky bottom-0 z-10 -mx-4 flex justify-between gap-3 border-t border-line bg-ground/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0">
               {stepIdx > 0 ? (
-                <Button variant="secondary" size="lg" className="h-[46px] rounded-xl px-5" onClick={() => go(stepIdx - 1)}>
+                <Button variant="secondary" size="lg" className="h-[48px] rounded-xl px-5" onClick={() => go(stepIdx - 1)}>
                   Back
                 </Button>
               ) : (
                 <span />
               )}
               {step === "review" ? (
-                <Button size="lg" className="h-[46px] rounded-xl px-6 font-bold" onClick={() => submit(true)} loading={save.isPending && !!save.variables?.submit}>
+                <Button size="lg" className="h-[48px] rounded-xl px-6 font-semibold" onClick={() => submit(true)} loading={save.isPending && !!save.variables?.submit}>
                   {isLive ? "Save changes" : privateMode ? "Create event" : status === "review" ? "Update submission" : "Submit for review"}
                 </Button>
               ) : (
-                <Button size="lg" className="h-[46px] rounded-xl px-6 font-bold" onClick={next}>
+                <Button size="lg" className="h-[48px] rounded-xl px-6 font-semibold" onClick={next}>
                   <span className="md:hidden">Continue →</span>
                   <span className="hidden md:inline">Continue to {nextLabel?.toLowerCase()} →</span>
                 </Button>
@@ -418,6 +418,7 @@ function Review({ input, catalog, errors, onJump, isLive }: { input: ListingInpu
       ...(tpl && (tpl.bookingMode === "ticketed" || tpl.bookingMode === "registration") ? ([["Tickets", input.tickets.map((t) => `${t.name} ${formatINR(t.price, { free: "Free" })}`).join(", ") || "-", "tickets"]] as [string, string, StepId][]) : []),
       ["Things to know", `${input.thingsToKnow.length} points`, "policies"],
       ["Questions", `${input.formFields.length}`, "policies"],
+      ["Terms & conditions", input.terms ? (input.terms.requireAccept ? "Added · guests must agree" : "Added") : "None", "policies"],
     ];
   } else {
     cardTitle = input.name || "Untitled venue";
@@ -435,7 +436,7 @@ function Review({ input, catalog, errors, onJump, isLive }: { input: ListingInpu
   return (
     <>
       {errKeys.length > 0 && (
-        <div role="alert" className="flex flex-col gap-2 rounded-2xl border border-[#f1c6bc] bg-danger-tint p-4">
+        <div role="alert" className="flex flex-col gap-2 rounded-2xl border border-danger-line bg-danger-tint p-4">
           <p className="flex items-center gap-2 font-semibold text-danger">
             <CircleAlert className="size-4" /> Fix these before submitting
           </p>
@@ -463,11 +464,11 @@ function Review({ input, catalog, errors, onJump, isLive }: { input: ListingInpu
           ))}
         </dl>
         <div className="flex flex-col gap-3">
-          <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted">Card preview</p>
+          <p className="text-xs font-medium text-muted">Card preview</p>
           <div className="flex flex-col gap-3">
             <Cover media={input.media} tone={2} icon={cardIcon} alt="" className="aspect-[4/3] rounded-[20px]" sizes="280px" />
             <div className="flex flex-col gap-1 px-0.5">
-              <p className="line-clamp-2 text-[17px] font-semibold leading-snug">{cardTitle}</p>
+              <p className="line-clamp-2 text-[18px] font-semibold leading-snug">{cardTitle}</p>
               <p className="truncate text-sm text-muted">
                 {cardWhen} · {area?.name ?? "Area"}
               </p>
@@ -479,7 +480,7 @@ function Review({ input, catalog, errors, onJump, isLive }: { input: ListingInpu
       <p className="text-sm text-muted">
         {isLive
           ? "New dates, capacity, hours and notes apply straight away. Changes to what guests book (title, details, photos, location, prices, tickets or courts) are reviewed first; the live version stays up meanwhile."
-          : "The local. team reviews new listings, usually within a day. You'll get a text when it's live."}
+          : "The tonite team reviews new listings, usually within a day. You'll get a text when it's live."}
       </p>
     </>
   );

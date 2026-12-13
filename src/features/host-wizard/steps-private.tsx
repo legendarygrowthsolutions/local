@@ -4,7 +4,7 @@ import { Lock } from "lucide-react";
 import type { EventListingInput } from "@/contracts";
 import { cn } from "@/lib/utils";
 import { Card, Field, inputCls } from "./fields";
-import { ChipSelect, LinesEditor, MediaPicker, QuestionsEditor } from "./steps-shared";
+import { ChipSelect, LinesEditor, MediaPicker, QuestionsEditor, TermsEditor } from "./steps-shared";
 import { SessionsEditor } from "./steps-event";
 import { PRIVATE_FREE_TEMPLATE, PRIVATE_PAID_TEMPLATE, withPrivatePricing } from "./private";
 import type { WizardCatalog, WizardHost } from "./types";
@@ -72,11 +72,11 @@ export function PrivatePricing({ v, set, host }: P) {
   const locked = host.kycStatus !== "verified";
   return (
     <Card title="Free or paid?" sub="Free events need nothing else. Paid tickets carry a convenience fee plus GST, added at checkout.">
-      <div className="flex flex-wrap gap-[3px] rounded-[10px] bg-[#efefea] p-[3px]" role="radiogroup" aria-label="Price">
-        <button type="button" role="radio" aria-checked={!paid} onClick={() => set(withPrivatePricing(v, false))} className={cn("h-9 flex-1 rounded-lg px-3 text-[13px] font-semibold", !paid ? "bg-surface shadow-[0_1px_2px_rgba(20,18,31,.08)]" : "text-muted")}>
+      <div className="flex flex-wrap gap-[3px] rounded-lg bg-field p-[3px]" role="radiogroup" aria-label="Price">
+        <button type="button" role="radio" aria-checked={!paid} onClick={() => set(withPrivatePricing(v, false))} className={cn("h-9 flex-1 rounded-lg px-3 text-[13px] font-semibold", !paid ? "bg-surface shadow-soft" : "text-muted")}>
           Free RSVP
         </button>
-        <button type="button" role="radio" aria-checked={paid} disabled={locked} onClick={() => set(withPrivatePricing(v, true))} className={cn("inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold disabled:opacity-50", paid ? "bg-surface shadow-[0_1px_2px_rgba(20,18,31,.08)]" : "text-muted")}>
+        <button type="button" role="radio" aria-checked={paid} disabled={locked} onClick={() => set(withPrivatePricing(v, true))} className={cn("inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold disabled:opacity-50", paid ? "bg-surface shadow-soft" : "text-muted")}>
           Paid tickets
           {locked && <Lock className="size-3" aria-hidden />}
         </button>
@@ -105,7 +105,7 @@ export function PrivateTickets(p: P) {
   );
 }
 
-export function PrivateQuestions({ v, set }: P) {
+export function PrivateQuestions({ v, set, errors }: P) {
   return (
     <>
       <Card title="Things to know" sub="Short notes shown to invited guests.">
@@ -114,6 +114,7 @@ export function PrivateQuestions({ v, set }: P) {
       <Card title="Questions for guests" sub="Asked when they RSVP or book. Keep it short.">
         <QuestionsEditor fields={v.formFields} onChange={(formFields) => set({ formFields })} />
       </Card>
+      <TermsEditor terms={v.terms} onChange={(terms) => set({ terms })} error={errors.terms} sub="House rules, what to bring, photo consent… Shown to guests when they RSVP or book." />
     </>
   );
 }

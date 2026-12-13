@@ -14,8 +14,8 @@ import { ApplyLayout, HOST_POINTS } from "@/components/host/apply-layout";
 import { requestUpgradeAction } from "./upgrade-actions";
 
 export const metadata: Metadata = {
-  title: "Host on local.",
-  description: "List events, workshops and sports courts on local. Free listings, paid ticketing after verification.",
+  title: "Host on tonite",
+  description: "List events, workshops and sports courts on tonite. Free listings, paid ticketing after verification.",
 };
 
 export default async function HostApply({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
@@ -28,14 +28,14 @@ export default async function HostApply({ searchParams }: { searchParams: Promis
     return (
       <Shell>
         <div>
-          <h1 className="font-display text-4xl font-bold leading-[1.05] md:text-5xl">
-            Go public<span className="text-brand">.</span>
+          <h1 className="font-display text-4xl font-medium leading-[1.05] md:text-5xl">
+            Go public
           </h1>
-          <p className="mt-3 text-lg text-muted">Ask us to review {organiser.brandName} for a public listing on local. Your private events keep working while we review.</p>
+          <p className="mt-3 text-lg text-muted">Ask us to review {organiser.brandName} for a public listing on tonite. Your private events keep working while we review.</p>
         </div>
         {organiser.reviewNote && (
           <div className="rounded-2xl bg-warn-tint p-4 text-sm text-warn">
-            <b>Note from the local. team:</b> {organiser.reviewNote}
+            <b>Note from the tonite team:</b> {organiser.reviewNote}
           </div>
         )}
         <form action={requestUpgradeAction}>
@@ -74,9 +74,9 @@ export default async function HostApply({ searchParams }: { searchParams: Promis
   return (
     <Shell>
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">For organisers & venues</p>
-        <h1 className="mt-2 font-display text-4xl font-bold leading-[1.05] md:text-5xl">
-          Host on local<span className="text-brand">.</span>
+        <p className="text-xs font-semibold text-brand">For organisers & venues</p>
+        <h1 className="mt-2 font-display text-4xl font-medium leading-[1.05] md:text-5xl">
+          Host on tonite
         </h1>
         <p className="mt-3 text-lg text-muted lg:hidden">Reach people looking for something to do this weekend.</p>
         <p className="mt-3 hidden text-lg text-muted lg:block">Tell us who you are and what you run. Our team reviews every host, usually within a day.</p>

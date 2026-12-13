@@ -2,7 +2,7 @@
  * Import Foursquare OS Places (Apache 2.0) for one city as unclaimed brands + unverified places.
  *
  *   npm run places:import -- --city nagpur --dry-run      plan only: counts by type, multi-location brands, rejects
- *   npm run places:import -- --city nagpur                write to the database (DATABASE_URL, default ./data/local.db)
+ *   npm run places:import -- --city nagpur                write to the database (DATABASE_URL, default ./data/tonite.db)
  *   npm run places:import -- --city nagpur --file other.csv
  *
  * Reads data/places/<city>-fsq.csv by default (made by scripts/places/fsq_nagpur.py). Idempotent on

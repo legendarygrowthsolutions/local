@@ -18,7 +18,7 @@ export function LogoutButton() {
           },
         })
       }
-      className="flex min-h-[54px] w-full items-center px-4 text-left text-[15px] font-medium text-danger hover:bg-danger-tint/50"
+      className="flex min-h-[56px] w-full items-center px-4 text-left text-[15px] font-medium text-danger hover:bg-danger-tint/50"
     >
       {logout.isPending ? "Logging out…" : "Log out"}
     </button>

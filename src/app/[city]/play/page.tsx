@@ -29,8 +29,8 @@ export default async function Page({ params }: { params: Params }) {
   return (
     <main className="mx-auto flex max-w-[960px] flex-col gap-5 px-5 pb-10 pt-6 md:px-8 md:pt-10">
       <header>
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">Open games · {city.name}</p>
-        <h1 className="mt-1 font-display text-[28px] font-bold leading-tight md:text-4xl">Find players</h1>
+        <p className="text-[11px] font-semibold text-brand">Open games · {city.name}</p>
+        <h1 className="mt-1 font-display text-[28px] font-medium leading-tight md:text-4xl">Find players</h1>
         <p className="mt-1.5 text-[15px] text-muted">Pick your sport. Join a game that needs players, or post your own.</p>
       </header>
       {groups.length ? (
@@ -40,14 +40,14 @@ export default async function Page({ params }: { params: Params }) {
             return (
               <li key={g.slug}>
                 <Link href={`/${city.slug}/play/${g.slug}`} className="flex items-center gap-3.5 rounded-[var(--radius-card)] border border-line bg-surface p-4 transition-colors hover:border-ink/30">
-                  <span className="grid size-11 flex-none place-items-center rounded-full font-display text-lg font-bold" style={{ background: theme?.colors.bg ?? "var(--color-tint)", color: theme?.colors.ink ?? "var(--color-brand-ink)" }} aria-hidden>
+                  <span className="grid size-11 flex-none place-items-center rounded-full text-lg font-semibold" style={{ background: theme?.colors.bg ?? "var(--color-tint)", color: theme?.colors.ink ?? "var(--color-brand-ink)" }} aria-hidden>
                     {g.name[0]}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-display text-[17px] font-bold">{g.name}</span>
+                    <span className="block truncate text-[18px] font-semibold">{g.name}</span>
                     <span className="block truncate text-[13px] text-muted">{count(g.venues, "venue")}</span>
                   </span>
-                  <span className={g.games ? "flex-none rounded-full bg-free-tint px-2.5 py-1 text-[12px] font-bold text-free" : "flex-none text-[13px] text-muted"}>{g.games ? count(g.games, "open game") : "Post the first"}</span>
+                  <span className={g.games ? "flex-none rounded-full bg-free-tint px-2.5 py-1 text-xs font-semibold text-free" : "flex-none text-[13px] text-muted"}>{g.games ? count(g.games, "open game") : "Post the first"}</span>
                   <ChevronRight className="size-4 flex-none text-subtle" aria-hidden />
                 </Link>
               </li>

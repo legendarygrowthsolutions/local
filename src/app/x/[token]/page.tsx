@@ -13,9 +13,9 @@ export default async function PrivateEventPage({ params }: { params: Promise<{ t
   const { listing } = detail;
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-10">
-      <h1 className="text-[28px] font-bold text-ink">{listing.title}</h1>
-      <p className="text-[15px] text-ink-muted">{listing.summary}</p>
-      <Link href={`/book/e/${listing.id}?t=${token}`} className="w-fit rounded-full bg-brand px-5 py-2.5 text-[15px] font-bold text-white">
+      <h1 className="text-[28px] font-semibold text-ink">{listing.title}</h1>
+      <p className="text-[15px] text-muted">{listing.summary}</p>
+      <Link href={`/book/e/${listing.id}?t=${token}`} className="w-fit rounded-full bg-action px-5 py-2.5 text-[15px] font-semibold text-on-action hover:bg-action-hover">
         Book
       </Link>
     </main>

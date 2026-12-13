@@ -2,7 +2,7 @@ import "server-only";
 import { storeDocument, storeImages } from "./media";
 import { newId } from "@/lib/crypto";
 import {
-  isPayAtVenue, STANDARD_TICKET,
+  isPayAtVenue, richTextIsEmpty, STANDARD_TICKET,
   type Booking, type EventListingInput, type Host, type HostApplicationInput, type HostMember, type JourneyTemplate, type Listing, type ListingInput, type Resource,
   type Session, type SlotRule, type TicketType, type User, type Venue, type VenueInput,
 } from "@/contracts";
@@ -529,7 +529,8 @@ function materialFingerprint(i: ListingInput) {
     const { sessions: _s, thingsToKnow: _t, tickets, ...rest } = i;
     void _s;
     void _t;
-    return JSON.stringify({ ...rest, tickets: tickets.map((t) => ({ id: t.id ?? null, name: t.name, description: t.description, price: t.price, isPass: t.isPass })) });
+    // `terms` may be missing on older drafts; treat that the same as none.
+    return JSON.stringify({ ...rest, terms: rest.terms ?? null, tickets: tickets.map((t) => ({ id: t.id ?? null, name: t.name, description: t.description, price: t.price, isPass: t.isPass })) });
   }
   const { openMins: _o, closeMins: _c, advanceDays: _a, maxMins: _m, bufferMins: _b, thingsToKnow: _t, ...rest } = i;
   void [_o, _c, _a, _m, _b, _t];
@@ -582,6 +583,8 @@ async function saveEvent(ctx: HostContext, input: EventListingInput, submit: boo
     tags: [],
     thingsToKnow: input.thingsToKnow,
     externalUrl: input.externalUrl || null,
+    // Empty terms are stored as none, so the event page and checkout don't show an empty box.
+    terms: input.terms && !richTextIsEmpty(input.terms.doc) ? input.terms : null,
     status: isPrivate && submit ? "live" : nextStatus(existing?.status ?? null, submit),
     formFields,
     reviewNote: submit ? null : existing?.reviewNote ?? null,
@@ -722,6 +725,7 @@ export async function listingInputFor(id: string, hostId: string): Promise<{ inp
         thingsToKnow: l.thingsToKnow,
         formFields: l.formFields.filter((f) => !(tpl.bookingMode === "registration" && TEAM_FIELDS.some((x) => x.id === f.id))),
         externalUrl: l.externalUrl,
+        terms: l.terms ?? null,
       },
     };
   }

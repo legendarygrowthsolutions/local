@@ -101,7 +101,7 @@ export default async function BrandPage({ params }: { params: Params }) {
           ]}
         />
 
-        <header className="relative overflow-hidden bg-surface md:rounded-[32px] md:border md:border-line">
+        <header className="relative overflow-hidden bg-surface md:rounded-[28px] md:border md:border-line">
           <div className="relative h-[120px] bg-tone-0 md:h-[160px]" aria-hidden>
             <div className="absolute -left-10 -top-20 size-56 rounded-full bg-brand/15 blur-3xl" />
             <div className="absolute -right-6 -top-10 size-48 rounded-full bg-spark/25 blur-3xl" />
@@ -109,7 +109,7 @@ export default async function BrandPage({ params }: { params: Params }) {
 
           <div className="flex flex-col gap-5 px-5 pb-6 md:px-10 md:pb-9">
             <div className="relative z-10 -mt-12 flex items-end justify-between gap-3 md:-mt-14">
-              <span className="grid size-24 shrink-0 place-items-center rounded-full border-4 border-surface bg-brand font-display text-3xl font-extrabold text-white md:size-28 md:text-4xl" aria-hidden>
+              <span className="grid size-24 shrink-0 place-items-center rounded-full border-4 border-surface bg-brand text-3xl font-semibold text-on-brand md:size-28 md:text-4xl" aria-hidden>
                 {initials(brand.name)}
               </span>
               <div className="flex items-center gap-2 pb-1">
@@ -119,8 +119,8 @@ export default async function BrandPage({ params }: { params: Params }) {
             </div>
 
             <div className="flex flex-col gap-2">
-              {cities.length > 0 && <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">{cities.map((c) => c.city.name).join(" & ")}</p>}
-              <h1 className="font-display text-[30px] font-extrabold leading-[1.05] md:text-[44px]">{brand.name}</h1>
+              {cities.length > 0 && <p className="text-xs font-semibold text-brand">{cities.map((c) => c.city.name).join(" & ")}</p>}
+              <h1 className="font-display text-[30px] font-medium leading-[1.05] md:text-[44px]">{brand.name}</h1>
               {brand.bio && <p className="max-w-2xl text-[15px] leading-relaxed text-ink-2">{brand.bio}</p>}
             </div>
 
@@ -128,7 +128,7 @@ export default async function BrandPage({ params }: { params: Params }) {
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
                 {stats.map((s) => (
                   <span key={s.label} className="text-muted">
-                    <b className="font-display text-base font-extrabold text-ink">{s.n}</b> {s.label}
+                    <b className="text-base font-semibold text-ink">{s.n}</b> {s.label}
                   </span>
                 ))}
               </div>
@@ -164,7 +164,7 @@ export default async function BrandPage({ params }: { params: Params }) {
         {sections.length > 1 && (
           <nav aria-label="On this page" className="no-scrollbar -mt-2 flex gap-2 overflow-x-auto px-5 md:px-0">
             {sections.map((s) => (
-              <a key={s.id} href={`#${s.id}`} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-bold hover:border-line-strong">
+              <a key={s.id} href={`#${s.id}`} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold hover:border-line-strong">
                 <s.icon className="size-4 text-brand" aria-hidden /> {s.title} <span className="text-muted">{s.count}</span>
               </a>
             ))}
@@ -193,17 +193,17 @@ export default async function BrandPage({ params }: { params: Params }) {
 
         {locations > 0 && (
           <section id="locations" aria-labelledby="locations-h" className="flex scroll-mt-24 flex-col gap-6">
-            <h2 id="locations-h" className="px-5 font-display text-xl font-extrabold leading-tight md:px-0 md:text-[28px]">
+            <h2 id="locations-h" className="px-5 font-display text-xl font-medium leading-tight md:px-0 md:text-[28px]">
               Locations
             </h2>
             {cities.map(({ city, places }) => (
               <div key={city.id} className="flex flex-col gap-3">
                 <div className="flex items-baseline justify-between gap-3 px-5 md:px-0">
-                  <h3 className="font-display text-lg font-extrabold">
+                  <h3 className="text-lg font-semibold">
                     {city.name} <span className="font-sans text-sm font-medium text-muted">{plural(places.length, "location", "locations")}</span>
                   </h3>
                   {places.length >= BRAND_CITY_MIN_PLACES && (
-                    <Link href={brandCityPath(brand.slug, city.slug)} className="inline-flex items-center gap-1 text-sm font-bold text-brand hover:underline">
+                    <Link href={brandCityPath(brand.slug, city.slug)} className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline">
                       All in {city.name} <ArrowRight className="size-3.5" aria-hidden />
                     </Link>
                   )}
@@ -219,9 +219,9 @@ export default async function BrandPage({ params }: { params: Params }) {
         )}
 
         {sections.length === 0 && (
-          <div className="mx-5 flex flex-col items-center gap-3 rounded-[24px] border border-dashed border-line-strong bg-surface px-6 py-12 text-center md:mx-0">
+          <div className="mx-5 flex flex-col items-center gap-3 rounded-3xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center md:mx-0">
             <CalendarDays className="size-8 text-muted" aria-hidden />
-            <p className="font-display text-xl font-extrabold">Nothing on sale right now</p>
+            <p className="font-display text-xl font-medium">Nothing on sale right now</p>
             <p className="max-w-sm text-sm text-muted">Follow {brand.name} and we&apos;ll let you know the moment they put something up.</p>
             {brand.claimed && <FollowButton hostId={brand.id} hostName={brand.name} />}
           </div>
@@ -230,7 +230,7 @@ export default async function BrandPage({ params }: { params: Params }) {
         {brand.claimed && (
           <p className="px-5 text-center text-[13px] text-muted md:px-0">
             {brand.name} takes bookings through {SITE_NAME}{" "}
-            <Link href="/for-hosts" className="inline-flex items-center gap-1 font-bold text-brand hover:underline">
+            <Link href="/for-hosts" className="inline-flex items-center gap-1 font-semibold text-brand hover:underline">
               Run something people love? Host with us <ArrowRight className="size-3.5" aria-hidden />
             </Link>
           </p>

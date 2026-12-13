@@ -14,7 +14,7 @@ export function ShareButton({ title, text, url, className }: { title: string; te
     <button
       type="button"
       aria-label="Share"
-      className={cn("grid size-11 place-items-center rounded-full border border-line bg-white/90 text-ink backdrop-blur hover:bg-white", className)}
+      className={cn("grid size-11 place-items-center rounded-full border border-line bg-surface/90 text-ink backdrop-blur hover:bg-surface", className)}
       onClick={async () => {
         const link = url ?? window.location.href;
         const touch = window.matchMedia?.("(pointer: coarse)").matches;
@@ -36,7 +36,7 @@ export function ShareButton({ title, text, url, className }: { title: string; te
         }
       }}
     >
-      <Share2 className="size-[18px]" />
+      <Share2 className="size-[20px]" />
     </button>
   );
 }

@@ -33,13 +33,13 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
           <div className="flex flex-wrap items-center gap-2">
             <ListingStatus status={row.status} />
             {row.featured && (
-              <span className="inline-flex h-6 items-center gap-1 rounded-full bg-tint px-2.5 text-xs font-bold text-brand-ink">
+              <span className="inline-flex h-6 items-center gap-1 rounded-full bg-tint px-2.5 text-xs font-semibold text-brand-ink">
                 <Star className="size-3 fill-brand text-brand" /> Featured
               </span>
             )}
-            <span className="text-xs font-bold uppercase tracking-[0.08em] text-brand">{row.categoryLabel}</span>
+            <span className="text-xs font-semibold text-brand">{row.categoryLabel}</span>
           </div>
-          <h2 className="font-display text-2xl font-bold leading-tight">{row.title}</h2>
+          <h2 className="font-display text-2xl font-medium leading-tight">{row.title}</h2>
           <p className="text-[15px] text-ink-2">{row.summary}</p>
           <p className="text-sm text-muted">
             {row.whenLabel} · {row.areaName}, {row.cityName} · {row.priceLabel}
@@ -49,7 +49,7 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
           </p>
           {row.publicHref && (
             <Link href={row.publicHref} target="_blank" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand">
-              View on local. <ExternalLink className="size-3.5" />
+              View on tonite <ExternalLink className="size-3.5" />
             </Link>
           )}
         </div>
@@ -90,10 +90,10 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
 
       {rev && (
         <div className="flex flex-col gap-3 rounded-2xl border border-warn/30 bg-warn-tint/50 p-4">
-          <p className="text-sm font-bold">Edit to a live listing · guests see the current version until you approve</p>
+          <p className="text-sm font-semibold">Edit to a live listing · guests see the current version until you approve</p>
           {rev.changes.length ? (
             <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase tracking-wide text-muted">
+              <thead className="text-xs text-muted">
                 <tr>
                   <th className="py-1 pr-3 font-semibold">Field</th>
                   <th className="py-1 pr-3 font-semibold">Now</th>
@@ -118,7 +118,7 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
             <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Required when declining the edit" className="resize-y rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-[15px] outline-none focus:border-brand" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button className="bg-free hover:bg-[#095a31]" disabled={decideEdit.isPending} loading={decideEdit.isPending && decideEdit.variables?.decision === "approve"} onClick={() => decideEdit.mutate({ decision: "approve" })}>
+            <Button className="bg-free text-surface hover:bg-free/90" disabled={decideEdit.isPending} loading={decideEdit.isPending && decideEdit.variables?.decision === "approve"} onClick={() => decideEdit.mutate({ decision: "approve" })}>
               <Check className="size-4" /> Approve edit
             </Button>
             <Button variant="danger" disabled={decideEdit.isPending || !note.trim()} loading={decideEdit.isPending && decideEdit.variables?.decision === "reject"} onClick={() => decideEdit.mutate({ decision: "reject" })}>
@@ -145,7 +145,7 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
         </label>
         <div className="flex flex-wrap gap-2">
           {row.status !== "live" && (
-            <Button className="bg-free hover:bg-[#095a31]" disabled={decide.isPending || blockers.length > 0} loading={decide.isPending && decide.variables?.decision === "approve"} onClick={() => decide.mutate({ decision: "approve" })}>
+            <Button className="bg-free text-surface hover:bg-free/90" disabled={decide.isPending || blockers.length > 0} loading={decide.isPending && decide.variables?.decision === "approve"} onClick={() => decide.mutate({ decision: "approve" })}>
               <Check className="size-4" /> Approve & publish
             </Button>
           )}

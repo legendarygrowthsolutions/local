@@ -36,38 +36,38 @@ export function HostDetail({ host }: { host: Row }) {
   ];
   const busy = decide.isPending;
   return (
-    <section className="flex flex-col gap-[18px] rounded-2xl border border-[#e6e6e1] bg-surface p-[22px]">
+    <section className="flex flex-col gap-[20px] rounded-2xl border border-line bg-surface p-[24px]">
       <div className="flex flex-wrap items-center gap-3.5">
-        <span className="grid size-[52px] shrink-0 place-items-center rounded-full bg-tone-0 font-display text-xl font-bold text-brand-ink" aria-hidden>
+        <span className="grid size-[52px] shrink-0 place-items-center rounded-full bg-tone-0 text-xl font-semibold text-brand-ink" aria-hidden>
           {host.brandName[0]}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="font-display text-[22px] font-bold">{host.brandName}</h2>
+          <h2 className="font-display text-[24px] font-medium">{host.brandName}</h2>
           <p className="text-[13px] text-muted">
             Applied by {host.contactName} · +91 {host.contactPhone.slice(0, 5)} {host.contactPhone.slice(5)} · {formatDate(fromISO(host.submittedAt).ymd)}
           </p>
         </div>
-        {host.status !== "pending" && <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", s.cls)}>{s.label}</span>}
+        {host.status !== "pending" && <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", s.cls)}>{s.label}</span>}
       </div>
 
       <dl className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
         {facts.map(([k, v]) => (
           <div key={k} className="flex min-w-0 flex-col gap-0.5">
             <dt className="text-xs text-muted">{k}</dt>
-            <dd className="truncate text-sm font-bold">{v}</dd>
+            <dd className="truncate text-sm font-semibold">{v}</dd>
           </div>
         ))}
       </dl>
 
       <div>
-        <p className="mb-1.5 text-xs font-semibold text-muted">About</p>
+        <p className="mb-1.5 text-xs font-medium text-muted">About</p>
         <p className="text-[15px] leading-relaxed text-ink-2">{host.bio}</p>
       </div>
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <p className="text-[13px] font-semibold">Documents</p>
-          <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", host.kycStatus === "verified" ? "bg-free-tint text-free" : host.kycStatus === "pending" ? "bg-warn-tint text-warn" : "bg-field text-muted")}>
+          <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", host.kycStatus === "verified" ? "bg-free-tint text-free" : host.kycStatus === "pending" ? "bg-warn-tint text-warn" : "bg-field text-muted")}>
             KYC {host.kycStatus === "none" ? "not needed" : host.kycStatus}
           </span>
         </div>
@@ -76,7 +76,7 @@ export function HostDetail({ host }: { host: Row }) {
         ) : (
           <ul className="grid gap-2 xl:grid-cols-2">
             {host.documents.map((d) => (
-              <li key={d.id} className="flex items-center gap-2.5 rounded-[10px] border border-[#e6e6e1] px-3 py-2.5 text-[13px]">
+              <li key={d.id} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2.5 text-[13px]">
                 <FileText className="size-4 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block">{DOC[d.kind]}</span>
@@ -90,7 +90,7 @@ export function HostDetail({ host }: { host: Row }) {
                 </span>
                 {d.status === "uploaded" ? (
                   <span className="flex items-center gap-1">
-                    <span className="mr-1 font-semibold text-[#7a4a00]">Review</span>
+                    <span className="mr-1 font-semibold text-warn">Review</span>
                     <button type="button" onClick={() => doc.mutate({ id: d.id, status: "verified" })} className="grid size-8 place-items-center rounded-lg bg-free-tint text-free hover:brightness-95" aria-label={`Verify ${DOC[d.kind]}`}>
                       <Check className="size-4" />
                     </button>
@@ -99,7 +99,7 @@ export function HostDetail({ host }: { host: Row }) {
                     </button>
                   </span>
                 ) : (
-                  <button type="button" onClick={() => doc.mutate({ id: d.id, status: "uploaded" })} className={cn("font-semibold underline-offset-2 hover:underline", d.status === "verified" ? "text-[#1e6b3e]" : "text-danger")} title="Undo">
+                  <button type="button" onClick={() => doc.mutate({ id: d.id, status: "uploaded" })} className={cn("font-semibold underline-offset-2 hover:underline", d.status === "verified" ? "text-free" : "text-danger")} title="Undo">
                     {d.status === "verified" ? "Verified" : "Rejected"}
                   </button>
                 )}
@@ -125,11 +125,11 @@ export function HostDetail({ host }: { host: Row }) {
               onChange={(e) => setNote(e.target.value)}
               rows={2}
               placeholder="Required when requesting changes or rejecting"
-              className="resize-y rounded-[10px] border-[1.5px] border-[#dcdcd6] p-2.5 text-sm outline-none focus:border-brand"
+              className="resize-y rounded-lg border-[1.5px] border-line-strong p-2.5 text-sm outline-none focus:border-brand"
             />
           </label>
-          <div className="flex flex-wrap gap-2.5 [&>button]:h-[46px] [&>button]:rounded-xl [&>button]:text-[15px]">
-            <Button className="bg-[#1e6b3e] px-[22px] hover:bg-[#175632]" loading={busy && decide.variables?.decision === "approved"} disabled={busy} onClick={() => decide.mutate({ decision: "approved" })}>
+          <div className="flex flex-wrap gap-2.5 [&>button]:h-[48px] [&>button]:rounded-xl [&>button]:text-[15px]">
+            <Button className="bg-free px-[24px] text-surface hover:bg-free/90" loading={busy && decide.variables?.decision === "approved"} disabled={busy} onClick={() => decide.mutate({ decision: "approved" })}>
               Approve host
             </Button>
             <Button variant="secondary" loading={busy && decide.variables?.decision === "changes"} disabled={busy || !note.trim()} onClick={() => decide.mutate({ decision: "changes" })}>

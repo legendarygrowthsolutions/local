@@ -27,6 +27,10 @@ export interface OtpRecord {
   expiresAt: string;
   attempts: number;
   sentAt: string;
+  /** How the code went out; null/absent before delivery finished. */
+  channel?: "sms" | "whatsapp" | null;
+  /** The provider's message id (WhatsApp `wamid…`), for matching delivery-status webhooks. */
+  deliveryRef?: string | null;
 }
 
 export interface ListingRevision {
@@ -92,7 +96,7 @@ export interface NotificationRecord {
   dedupeKey: string;
   recipient: string;
   audience: "guest" | "host";
-  channel: "sms" | "whatsapp";
+  channel: "sms" | "whatsapp" | "email";
   status: "sent" | "failed" | "skipped";
   provider: string;
   providerRef: string | null;
@@ -509,6 +513,10 @@ export interface Repository {
     /** Atomically use up one attempt if fewer than `max` were used; false when none are left. */
     reserveAttempt(phone: string, max: number): Promise<boolean>;
     remove(phone: string): Promise<void>;
+    /** Record how a stored code was delivered (and its final expiry) without touching attempts. */
+    setDelivery(phone: string, d: { channel: "sms" | "whatsapp"; deliveryRef: string | null; expiresAt: string }): Promise<void>;
+    /** The code a provider message id belongs to. */
+    byDeliveryRef(ref: string): Promise<{ phone: string; rec: OtpRecord } | null>;
   };
   authSessions: {
     create(s: { id: string; userId: string; createdAt: string; expiresAt: string }): Promise<void>;

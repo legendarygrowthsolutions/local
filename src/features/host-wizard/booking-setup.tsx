@@ -75,8 +75,8 @@ export function BookingModes({
               disabled={unavailable}
               onClick={() => pick(m.mode)}
               className={cn(
-                "flex flex-col gap-1.5 rounded-[14px] border-[1.5px] bg-surface p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-                on ? "border-brand bg-tint" : "border-[#e6e6e1] hover:border-line-strong",
+                "flex flex-col gap-1.5 rounded-xl border-[1.5px] bg-surface p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+                on ? "border-brand bg-tint" : "border-line hover:border-line-strong",
               )}
             >
               <b className={cn("flex items-center gap-1 text-sm", on && "text-brand-ink")}>

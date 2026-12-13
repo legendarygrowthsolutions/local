@@ -53,7 +53,7 @@ export default async function PlacesIndexPage({ params }: { params: Params }) {
       <div className="flex flex-col gap-1">
         <Crumbs crumbs={crumbs} />
         <div className="px-5 md:px-0">
-          <h1 className="font-display text-2xl font-extrabold md:text-4xl">Places in {city.name}</h1>
+          <h1 className="font-display text-2xl font-medium md:text-4xl">Places in {city.name}</h1>
           <p className="mt-1 text-muted">Restaurants, cafes, hotels, gyms and more, with addresses, maps and hours.</p>
         </div>
       </div>
@@ -71,11 +71,11 @@ export default async function PlacesIndexPage({ params }: { params: Params }) {
             {types.map((t) => (
               <li key={t.info.id}>
                 <Link href={placeTypePath(city.slug, t.info.id)} className="flex items-center gap-3.5 rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-strong">
-                  <span className="grid size-[46px] shrink-0 place-items-center rounded-[14px] bg-tint text-brand">
+                  <span className="grid size-[48px] shrink-0 place-items-center rounded-xl bg-tint text-brand">
                     <PlaceTypeIcon type={t.info.id} className="size-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-bold">{t.info.plural}</span>
+                    <span className="block text-[15px] font-semibold">{t.info.plural}</span>
                     <span className="block text-[13px] text-muted">
                       {t.total} {t.total === 1 ? "place" : "places"}
                     </span>

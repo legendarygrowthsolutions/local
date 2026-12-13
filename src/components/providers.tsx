@@ -35,7 +35,7 @@ export function Providers({ children, initialUser }: { children: React.ReactNode
         <Toaster
           position="top-center"
           toastOptions={{
-            style: { borderRadius: 14, border: "1px solid var(--color-line)", fontFamily: "var(--font-sans)", color: "var(--color-ink)" },
+            style: { borderRadius: 14, background: "var(--color-surface)", border: "1px solid var(--color-line)", fontFamily: "var(--font-sans)", color: "var(--color-ink)" },
           }}
         />
       </MotionConfig>

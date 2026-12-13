@@ -50,9 +50,9 @@ export function RescheduleSheet({ booking, open, onOpenChange }: { booking: Book
             {data.dates.map((d) => {
               const on = d.date === data.date;
               return (
-                <button key={d.date} role="radio" aria-checked={on} onClick={() => (setDate(d.date), setPick(null))} className={cn("flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl border text-center", on ? "border-brand bg-brand text-white" : "border-line bg-surface")}>
-                  <span className={cn("text-[10px] font-semibold uppercase", on ? "text-white/90" : "text-muted")}>{d.weekday}</span>
-                  <span className="text-sm font-bold">{d.day}</span>
+                <button key={d.date} role="radio" aria-checked={on} onClick={() => (setDate(d.date), setPick(null))} className={cn("flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl border text-center", on ? "border-brand bg-brand text-on-brand" : "border-line bg-surface")}>
+                  <span className={cn("text-[11px] font-semibold", on ? "text-on-brand/90" : "text-muted")}>{d.weekday}</span>
+                  <span className="text-sm font-semibold">{d.day}</span>
                 </button>
               );
             })}
@@ -68,12 +68,12 @@ export function RescheduleSheet({ booking, open, onOpenChange }: { booking: Book
                   const o = data.slots.find((x) => x.startMins === s.startMins)!;
                   const on = pick && "startMins" in pick && pick.startMins === s.startMins;
                   return (
-                    <button key={s.startMins} type="button" disabled={!o.ok} title={o.why ?? undefined} aria-pressed={!!on} onClick={() => setPick({ startMins: s.startMins })} className={cn("flex h-12 flex-col items-center justify-center rounded-xl border text-sm font-semibold disabled:opacity-35", on ? "border-brand bg-brand text-white" : o.current ? "border-brand border-dashed" : "border-line-strong")}>
+                    <button key={s.startMins} type="button" disabled={!o.ok} title={o.why ?? undefined} aria-pressed={!!on} onClick={() => setPick({ startMins: s.startMins })} className={cn("flex h-12 flex-col items-center justify-center rounded-xl border text-sm font-semibold disabled:opacity-35", on ? "border-brand bg-brand text-on-brand" : o.current ? "border-brand border-dashed" : "border-line-strong")}>
                       <span className="flex items-center gap-1">
                         {formatMins(s.startMins, { compact: true })}
                         {o.peak && <Zap className="size-3" />}
                       </span>
-                      <span className={cn("text-[11px]", on ? "text-white/80" : "text-muted")}>{o.current ? "Current" : o.ok ? formatINR(o.price) : o.why}</span>
+                      <span className={cn("text-[11px]", on ? "text-on-brand/80" : "text-muted")}>{o.current ? "Current" : o.ok ? formatINR(o.price) : o.why}</span>
                     </button>
                   );
                 })}

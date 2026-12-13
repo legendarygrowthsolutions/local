@@ -100,7 +100,7 @@ test.describe("organiser private events", () => {
         await testInfo.attach("guest-aria", { body: await g.locator("body").ariaSnapshot(), contentType: "text/plain" });
         throw err;
       });
-      await expect(g.getByRole("heading", { name: /You.re in!|Request sent!/ })).toBeVisible();
+      await expect(g.getByRole("heading", { name: /You.re in!|Request sent[.!]/ })).toBeVisible();
 
       // 7. Prod re-probe: the guest's booking links to the private page, which opens for them
       await g.goto("/me/bookings");

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { markdownResponse } from "@/lib/markdown";
+import { estimateTokens, markdownHeaders } from "@/lib/markdown/routes";
 
 /**
  * Markdown twins of public pages. Not linked anywhere: src/proxy.ts rewrites `Accept: text/markdown`,
@@ -18,9 +19,10 @@ async function handle(req: NextRequest, { params }: Ctx) {
     return await markdownResponse(pathname, sp, req.method);
   } catch (e) {
     console.error(e);
-    return new Response("# Something went wrong\n\nPlease try again shortly.\n", {
+    const body = "# Something went wrong\n\nPlease try again shortly.\n";
+    return new Response(req.method === "HEAD" ? null : body, {
       status: 500,
-      headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store", vary: "Accept" },
+      headers: { ...markdownHeaders("no-store"), "x-markdown-tokens": String(estimateTokens(body)) },
     });
   }
 }

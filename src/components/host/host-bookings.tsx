@@ -115,12 +115,12 @@ export function HostBookings({ isOwner, settings }: { isOwner: boolean; settings
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{b.customer}</p>
                   {(b.source === "host" || b.payAtVenue || (b.amountDue ?? 0) > 0 || b.rescheduledCount > 0) && (
-                    <p className="flex flex-wrap gap-1 py-0.5 text-[10px] font-bold leading-4 [&>span]:whitespace-nowrap [&>span]:rounded [&>span]:px-1">
+                    <p className="flex flex-wrap gap-1 py-0.5 text-[11px] font-semibold leading-4 [&>span]:whitespace-nowrap [&>span]:rounded [&>span]:px-1">
                       {b.source === "host" && <span className="bg-field text-muted">DESK</span>}
                       {b.dueAtVenue && <span className="bg-urgent-tint text-urgent">CASH AT VENUE{b.amountDue !== null ? ` ${formatINR(b.amountDue)}` : ""}</span>}
-                      {b.payAtVenue && !b.dueAtVenue && b.status !== "no_show" && <span className="bg-free-tint text-free">PAID AT VENUE</span>}
+                      {b.payAtVenue && !b.dueAtVenue && b.status !== "no_show" && <span className="bg-free-tint text-free">Paid at venue</span>}
                       {!b.payAtVenue && b.amountDue !== null && b.amountDue > 0 && <span className="bg-warn-tint text-warn">DUE {formatINR(b.amountDue)}</span>}
-                      {b.rescheduledCount > 0 && <span className="bg-field text-muted">MOVED</span>}
+                      {b.rescheduledCount > 0 && <span className="bg-field text-muted">Moved</span>}
                     </p>
                   )}
                   <p className="truncate text-xs text-muted">

@@ -19,8 +19,8 @@ export function ApplicationStatus({ host }: { host: { brandName: string; status:
     <div className="flex flex-col gap-6">
       <div>
         <p className="text-sm font-semibold text-brand">{host.brandName}</p>
-        <h1 className="mt-1 font-display text-[32px] font-bold leading-tight">{changes ? "A small fix needed" : rejected ? "Application not approved" : "Thanks, we're reviewing it"}</h1>
-        <p className="mt-2 text-muted">{changes ? "The local. team asked for a change before approving." : "We check every host so attendees can book with confidence. You get the host console once you're approved."}</p>
+        <h1 className="mt-1 font-display text-[32px] font-medium leading-tight">{changes ? "A small fix needed" : rejected ? "Application not approved" : "Thanks, we're reviewing it"}</h1>
+        <p className="mt-2 text-muted">{changes ? "The tonite team asked for a change before approving." : "We check every host so attendees can book with confidence. You get the host console once you're approved."}</p>
       </div>
       <ol className="flex flex-col gap-0 rounded-2xl border border-line bg-surface p-5">
         {steps.map((s, i) => (
@@ -29,7 +29,7 @@ export function ApplicationStatus({ host }: { host: { brandName: string; status:
               <m.span
                 initial={{ scale: 0.6, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1, transition: { delay: i * 0.12 } }}
-                className={cn("grid size-8 place-items-center rounded-full text-sm font-bold", s.warn ? "bg-warn-tint text-warn" : s.done ? "bg-brand text-white" : "bg-field text-muted")}
+                className={cn("grid size-8 place-items-center rounded-full text-sm font-semibold", s.warn ? "bg-warn-tint text-warn" : s.done ? "bg-brand text-on-brand" : "bg-field text-muted")}
               >
                 {s.warn ? <CircleAlert className="size-4" /> : s.done ? <Check className="size-4" /> : i + 1}
               </m.span>
@@ -44,7 +44,7 @@ export function ApplicationStatus({ host }: { host: { brandName: string; status:
       </ol>
       {host.reviewNote && (
         <div className="rounded-2xl bg-warn-tint p-4 text-sm text-warn">
-          <b>Note from the local. team:</b> {host.reviewNote}
+          <b>Note from the tonite team:</b> {host.reviewNote}
         </div>
       )}
       {changes && (

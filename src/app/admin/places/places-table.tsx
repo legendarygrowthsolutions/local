@@ -36,7 +36,7 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
   return (
     <>
       {ids.length > 0 && (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-ink px-4 py-2.5 text-sm text-white shadow-lg">
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-feature px-4 py-2.5 text-sm text-white shadow-lg">
           <b>{ids.length} selected</b>
           <Button size="sm" variant="onDark" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "hide", ids })}>
             Hide
@@ -64,15 +64,15 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
           </button>
         </div>
       )}
-      <section className="overflow-x-auto rounded-2xl border border-[#e6e6e1] bg-surface">
+      <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[1100px] text-sm">
           <thead>
             <tr className="text-left text-xs text-muted">
-              <th className="border-b border-[#e6e6e1] px-3 py-2.5">
+              <th className="border-b border-line px-3 py-2.5">
                 <input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(rows.map((r) => r.place.id)))} className="accent-brand" />
               </th>
               {["Place", "Brand", "Type / Foursquare categories", "Status", "Contact", ""].map((h, i) => (
-                <th key={i} className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">
+                <th key={i} className="border-b border-line px-3 py-2.5 font-semibold">
                   {h}
                 </th>
               ))}
@@ -99,8 +99,8 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
                           {r.brand.name}
                         </Link>
                         <span className="mt-0.5 flex flex-wrap gap-1 text-[11px]">
-                          <span className={cn("rounded-full px-1.5 py-px font-bold", r.brand.claimed ? "bg-free-tint text-free" : "bg-field text-muted")}>{r.brand.claimed ? "Claimed" : "Unclaimed"}</span>
-                          {r.brand.status === "rejected" && <span className="rounded-full bg-danger-tint px-1.5 py-px font-bold text-danger">Retired</span>}
+                          <span className={cn("rounded-full px-1.5 py-px font-semibold", r.brand.claimed ? "bg-free-tint text-free" : "bg-field text-muted")}>{r.brand.claimed ? "Claimed" : "Unclaimed"}</span>
+                          {r.brand.status === "rejected" && <span className="rounded-full bg-danger-tint px-1.5 py-px font-semibold text-danger">Retired</span>}
                           {r.siblings > 0 && <span className="text-muted">+{r.siblings} more</span>}
                         </span>
                       </>
@@ -131,7 +131,7 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
                     )}
                   </td>
                   <td className="px-3 py-3">
-                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", STATUS[p.status])}>{p.status}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", STATUS[p.status])}>{p.status}</span>
                     <span className="mt-1 block text-[11px] text-muted">
                       {p.source === "fsq" ? "Foursquare" : p.source === "khelomore" ? "KheloMore" : "Manual"}
                       {p.googlePlaceId ? ` · Google${p.googleBusinessStatus ? ` ${p.googleBusinessStatus.toLowerCase().replace(/_/g, " ")}` : ""}` : " · no Google id"}
@@ -255,7 +255,7 @@ function BrandPicker({ exclude, busy, cta, onPick }: { exclude?: string; busy: b
           <li key={b.slug} className="flex items-center gap-2 px-3 py-2 text-sm">
             <span className="min-w-0 flex-1">
               <b>{b.name}</b> <span className="font-mono text-xs text-muted">{b.slug}</span>
-              {b.claimed && <span className="ml-1.5 rounded-full bg-free-tint px-1.5 py-px text-[11px] font-bold text-free">Claimed</span>}
+              {b.claimed && <span className="ml-1.5 rounded-full bg-free-tint px-1.5 py-px text-[11px] font-semibold text-free">Claimed</span>}
             </span>
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => onPick(b.slug)}>
               {cta}

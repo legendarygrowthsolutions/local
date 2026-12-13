@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronLeft, Info, MessageCircleMore } from "lucide-react";
 import { PhoneSchema } from "@/contracts";
-import { useSendOtp, useVerifyOtp } from "@/lib/api/hooks";
+import { otherOtpChannel, useSendOtp, useVerifyOtp } from "@/lib/api/hooks";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { Mosaic } from "./mosaic";
@@ -39,6 +39,9 @@ export function LoginFlow() {
   // Only present when the server delivers OTPs in development mode (no SMS provider).
   const [devCode, setDevCode] = useState<string | null>(null);
   const [channel, setChannel] = useState<"sms" | "whatsapp">("sms");
+  /** The other channel the person can switch to, when it's set up. */
+  const [alt, setAlt] = useState<"sms" | "whatsapp" | null>(null);
+  const [expiresIn, setExpiresIn] = useState(5);
   const send = useSendOtp();
   const verify = useVerifyOtp();
 
@@ -48,14 +51,17 @@ export function LoginFlow() {
     return () => clearTimeout(t);
   }, [timer]);
 
-  const submitPhone = (e?: React.FormEvent, via: "sms" | "whatsapp" = "sms") => {
+  const submitPhone = (e?: React.FormEvent, via?: "sms" | "whatsapp") => {
     e?.preventDefault();
     const parsed = PhoneSchema.safeParse(phone);
     if (!parsed.success) return setPhoneError(parsed.error.issues[0].message);
     setPhoneError(null);
     send.mutate({ phone, channel: via }, {
       onSuccess: (r) => {
+        verify.reset();
         setChannel(r.channel);
+        setAlt(otherOtpChannel(r));
+        setExpiresIn(r.expiresInMin ?? 5);
         setStep("otp");
         setCode("");
         setTimer(r.resendInSec);
@@ -101,22 +107,22 @@ export function LoginFlow() {
             <div className="flex flex-col gap-5 lg:gap-8">
             <Mosaic />
             <div className="mt-1 flex flex-col gap-2">
-              <h1 className="font-display text-[36px] font-extrabold leading-[1.02] lg:text-[56px]">
-                Everything to do
+              <h1 className="font-display text-[36px] font-medium leading-[1.02] lg:text-[56px] lg:font-display-hero">
+                See you
                 <br />
-                in <span className="text-brand">your city.</span>
+                <span className="italic text-brand">out there.</span>
               </h1>
               <p className="text-[15px] leading-[1.45] text-muted lg:text-lg">Events, meetups, workshops and courts. Find something and book it in a tap.</p>
             </div>
             </div>
-            <div className="mt-auto flex flex-col gap-5 lg:mt-0 lg:rounded-[28px] lg:border lg:border-line lg:bg-surface lg:p-8 lg:shadow-[0_24px_64px_-32px_rgb(12_35_38/0.25)]">
-            <h2 className="hidden font-display text-2xl font-bold lg:block">Log in or sign up</h2>
+            <div className="mt-auto flex flex-col gap-5 lg:mt-0 lg:rounded-[28px] lg:border lg:border-line lg:bg-surface lg:p-8 lg:shadow-lift">
+            <h2 className="hidden font-display text-2xl font-medium lg:block">Log in or sign up</h2>
             <div className="flex flex-col gap-2.5">
-              <label htmlFor="phone" className="text-[13px] font-bold">
+              <label htmlFor="phone" className="text-[13px] font-semibold">
                 Mobile number
               </label>
               <div className={`flex h-14 items-center gap-2.5 rounded-2xl border-2 bg-surface px-4 transition-[border-color,box-shadow] focus-within:border-brand focus-within:shadow-[0_0_0_4px_var(--color-tint)] ${phoneError ? "border-danger" : "border-line-strong"}`}>
-                <span className="text-base font-bold">+91</span>
+                <span className="text-base font-semibold">+91</span>
                 <span className="h-6 w-px bg-line-strong" aria-hidden />
                 <input
                   id="phone"
@@ -137,7 +143,7 @@ export function LoginFlow() {
                 </p>
               )}
               {send.error && <p className="text-sm text-danger">{send.error.message}</p>}
-              <Button type="submit" size="lg" block loading={send.isPending} disabled={phone.length < 10} className="font-bold">
+              <Button type="submit" size="lg" block loading={send.isPending} disabled={phone.length < 10} className="font-semibold">
                 Get OTP
               </Button>
               <p className="mt-0.5 text-center text-xs leading-normal text-muted">
@@ -154,26 +160,26 @@ export function LoginFlow() {
             </div>
             <p className="flex flex-wrap justify-center gap-1.5 border-t border-line pt-4 text-[13px] text-muted">
               Host events or run a venue?{" "}
-              <Link href="/host/apply" className="font-bold text-brand">
+              <Link href="/host/apply" className="font-semibold text-brand">
                 Apply as host →
               </Link>
             </p>
             </div>
           </m.form>
         ) : (
-          <m.div key="otp" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="mt-6 flex flex-1 flex-col gap-[26px] lg:mx-auto lg:my-auto lg:w-full lg:max-w-md lg:flex-none">
-            <span className="grid size-[72px] place-items-center rounded-[22px] bg-tint text-brand" aria-hidden>
-              <MessageCircleMore className="size-[34px]" strokeWidth={1.8} />
+          <m.div key="otp" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="mt-6 flex flex-1 flex-col gap-[28px] lg:mx-auto lg:my-auto lg:w-full lg:max-w-md lg:flex-none">
+            <span className="grid size-[72px] place-items-center rounded-3xl bg-tint text-brand" aria-hidden>
+              <MessageCircleMore className="size-[36px]" strokeWidth={1.8} />
             </span>
             <div className="flex flex-col gap-2">
-              <h1 className="font-display text-[32px] font-extrabold leading-tight">Enter the code</h1>
+              <h1 className="font-display text-[32px] font-medium leading-tight">Enter the code</h1>
               <p className="text-[15px] text-muted">
                 Sent via {channel === "whatsapp" ? "WhatsApp" : "SMS"} to{" "}
                 <strong className="text-ink">
                   +91 {phone.slice(0, 5)} {phone.slice(5)}
                 </strong>{" "}
                 ·{" "}
-                <button type="button" onClick={() => setStep("phone")} className="font-bold text-brand">
+                <button type="button" onClick={() => setStep("phone")} className="font-semibold text-brand">
                   Edit
                 </button>
               </p>
@@ -193,33 +199,39 @@ export function LoginFlow() {
                     Resend in <strong className="text-ink">0:{String(timer).padStart(2, "0")}</strong>
                   </span>
                 ) : (
-                  <button type="button" onClick={() => submitPhone()} className="font-semibold text-brand">
+                  <button type="button" onClick={() => submitPhone(undefined, channel)} className="font-semibold text-brand">
                     Resend code
                   </button>
                 )}
-                <button type="button" disabled={timer > 0} onClick={() => submitPhone(undefined, "whatsapp")} className="font-semibold text-brand disabled:text-subtle">
-                  Get code on WhatsApp
-                </button>
+                {alt && (
+                  <button type="button" disabled={timer > 0} onClick={() => submitPhone(undefined, alt)} className="font-semibold text-brand disabled:text-subtle">
+                    {alt === "whatsapp" ? "Get code on WhatsApp" : "Get code by SMS"}
+                  </button>
+                )}
               </div>
             </div>
-            <div className="flex items-start gap-2.5 rounded-[14px] bg-field p-3.5 text-[13px] leading-[1.45] text-ink-2">
-              <Info className="mt-px size-[18px] flex-none" strokeWidth={1.8} aria-hidden />
+            <div className="flex items-start gap-2.5 rounded-xl bg-field p-3.5 text-[13px] leading-[1.45] text-ink-2">
+              <Info className="mt-px size-[20px] flex-none" strokeWidth={1.8} aria-hidden />
               {devCode ? (
                 <span>
                   Development mode: no SMS is sent. Your code is{" "}
                   <button type="button" onClick={() => {
                       setCode(devCode);
                       submitCode(devCode);
-                    }} className="font-mono font-bold tracking-widest text-brand underline-offset-2 hover:underline" aria-label={`Use code ${devCode.split("").join(" ")}`}>
+                    }} className="font-mono font-semibold tracking-widest text-brand underline-offset-2 hover:underline" aria-label={`Use code ${devCode.split("").join(" ")}`}>
                     {devCode}
                   </button>
                   .
                 </span>
               ) : (
-                <span>The code expires in 5 minutes. On Android it fills in automatically.</span>
+                <span>
+                  {channel === "whatsapp"
+                    ? `Tap “Copy code” in WhatsApp, then paste it here. It expires in ${expiresIn} minutes.${alt === "sms" ? " If WhatsApp can't reach your number, we'll text you a new code." : ""}`
+                    : `The code expires in ${expiresIn} minutes. On Android it fills in automatically.`}
+                </span>
               )}
             </div>
-            <Button size="lg" block loading={verify.isPending} disabled={code.length !== 6} onClick={() => submitCode()} className="mt-auto font-bold">
+            <Button size="lg" block loading={verify.isPending} disabled={code.length !== 6} onClick={() => submitCode()} className="mt-auto font-semibold">
               Verify &amp; continue
             </Button>
           </m.div>

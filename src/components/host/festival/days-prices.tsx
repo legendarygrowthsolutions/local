@@ -107,7 +107,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs text-muted">
-                <th className="sticky left-0 z-10 w-[250px] min-w-[250px] bg-surface px-5 py-3 font-semibold">Item</th>
+                <th className="sticky left-0 z-10 w-[252px] min-w-[252px] bg-surface px-5 py-3 font-semibold">Item</th>
                 {days.map((d) => (
                   <th key={d.id} className="min-w-[176px] px-3 py-3 font-semibold">
                     <span className="block text-sm text-ink">{d.label}</span>
@@ -183,7 +183,7 @@ function ItemHead({ item, sold, firstDay, multiDay, onPatch, onCopy, onRemove }:
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide", item.kind === "entry" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{item.kind === "entry" ? "Entry" : "Add-on"}</span>
+        <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-semibold", item.kind === "entry" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{item.kind === "entry" ? "Entry" : "Add-on"}</span>
         {sold > 0 && <span className="text-xs text-muted">{sold} sold</span>}
       </div>
       <input value={item.name} onChange={(e) => onPatch({ name: e.target.value.slice(0, 60) })} aria-label="Name" placeholder="Name" className="h-10 w-full rounded-lg border border-line-strong px-2.5 font-semibold outline-none focus:border-brand" />
@@ -249,7 +249,7 @@ function Cell({ cell, sold, what, title, onPatch, onToggle }: { cell: DraftCell;
 function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-1 md:flex-row md:items-center md:gap-2">
-      <span className="text-[11px] font-semibold text-muted md:w-14 md:shrink-0">{label}</span>
+      <span className="text-[11px] font-medium text-muted md:w-14 md:shrink-0">{label}</span>
       {children}
     </label>
   );

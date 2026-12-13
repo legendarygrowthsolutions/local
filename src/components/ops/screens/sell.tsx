@@ -139,9 +139,9 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         <ResultPanel tone="ok" title="Sold" sub={`${done.booking.name} · booking ${done.code}`} big={done.total > 0 ? rupees(done.total) : "Free"}>
           <p className="text-base font-semibold">{done.total > 0 ? `Collected by ${methodLabel(method).toLowerCase()}` : "Complimentary: nothing collected"}</p>
           {done.askedCard && !done.card && (
-            <p className="rounded-xl bg-white px-3 py-2 text-base font-bold text-danger">Card {done.askedCard} isn&apos;t issued for this event, so the add-ons were NOT put on it. Issue a card for this guest now and load them.</p>
+            <p className="rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">Card {done.askedCard} isn&apos;t issued for this event, so the add-ons were NOT put on it. Issue a card for this guest now and load them.</p>
           )}
-          {done.card && <p className="text-base">Add-ons are on card <span className="font-mono font-bold">{done.card.card.uid}</span></p>}
+          {done.card && <p className="text-base">Add-ons are on card <span className="font-mono font-semibold">{done.card.card.uid}</span></p>}
           {can("issue_card") && state.wallet.enabled && !done.card && <PanelButton onClick={() => nav.go({ tab: "issue", guest: done.booking })}>Issue a card for this guest</PanelButton>}
           {nav.tabs.includes("scan") && <PanelButton onClick={() => nav.go({ tab: "scan", code: done.code })}>Admit this guest</PanelButton>}
           <PanelButton autoFocus onClick={() => restart(null)}>New sale</PanelButton>
@@ -161,9 +161,9 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
     return (
       <li key={i.ticketTypeId} className={cn("flex min-w-0 items-center justify-between gap-2 rounded-2xl border-2 p-3", n ? "border-brand bg-tint" : "border-line bg-surface", soldOut && "opacity-60")}>
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wide text-muted">{KIND[i.kind]}</p>
-          <p className="text-lg font-bold leading-tight [overflow-wrap:anywhere]">{t.name}</p>
-          <p className="text-lg font-extrabold tabular-nums">{rupees(t.price)} {soldOut ? <span className="text-sm font-bold text-danger">Sold out</span> : t.max < 10 ? <span className="text-sm font-semibold text-warn">{t.max} left</span> : null}</p>
+          <p className="text-xs font-medium text-muted">{KIND[i.kind]}</p>
+          <p className="text-lg font-semibold leading-tight [overflow-wrap:anywhere]">{t.name}</p>
+          <p className="text-lg font-semibold tabular-nums">{rupees(t.price)} {soldOut ? <span className="text-sm font-semibold text-danger">Sold out</span> : t.max < 10 ? <span className="text-sm font-semibold text-warn">{t.max} left</span> : null}</p>
         </div>
         <BigStepper value={n} max={t.max} onChange={(v) => cart.set(t, v)} label={t.name} />
       </li>
@@ -187,7 +187,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{todays.map(renderItem)}</ul>
         {others.length > 0 && (
           <>
-            <button type="button" aria-expanded={otherDays} onClick={() => setOtherDays((o) => !o)} className="flex h-12 items-center justify-between rounded-xl bg-field px-4 text-base font-bold">
+            <button type="button" aria-expanded={otherDays} onClick={() => setOtherDays((o) => !o)} className="flex h-12 items-center justify-between rounded-xl bg-field px-4 text-base font-semibold">
               Other days ({others.length}) <ChevronDown className={cn("size-5 transition-transform", otherDays && "rotate-180")} />
             </button>
             {otherDays && <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{others.map(renderItem)}</ul>}
@@ -224,14 +224,14 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
           {!comp && discount && (
             <p className="mt-2 flex justify-between gap-3 border-t border-line pt-2 text-base font-semibold text-free"><span className="min-w-0 [overflow-wrap:anywhere]">{discount.name}</span><span className="tabular-nums">−{rupees(discount.amount)}</span></p>
           )}
-          <p className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><span className="text-base font-bold">To collect</span><span className="font-display text-4xl font-extrabold tabular-nums">{rupees(collect)}</span></p>
+          <p className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><span className="text-base font-semibold">To collect</span><span className="text-4xl font-semibold tabular-nums">{rupees(collect)}</span></p>
           {comp && priced.total > 0 && <p className="text-sm text-warn">Complimentary: worth {rupees(priced.total)}, nothing collected.</p>}
           {!comp && !member && memberRules.map((r) => <p key={r.id} className="text-sm text-muted">{audienceLabel(r)}: {ruleValueLabel(r)}. Enter their mobile number; you confirm the new total before the sale.</p>)}
         </Card>
         {member && (
           <div role="alert" className="flex flex-col gap-1 rounded-2xl bg-feature p-4 text-white">
-            <p className="text-sm font-bold uppercase tracking-wide text-feature-muted">{member.tags.length ? `Member: ${member.tags.join(", ")}` : "Member discount"}</p>
-            <p className="font-display text-xl font-extrabold [overflow-wrap:anywhere]">{member.name}: {rupees(member.amount)} off</p>
+            <p className="text-sm font-medium text-feature-muted">{member.tags.length ? `Member: ${member.tags.join(", ")}` : "Member discount"}</p>
+            <p className="font-display text-xl font-medium [overflow-wrap:anywhere]">{member.name}: {rupees(member.amount)} off</p>
             <p className="text-base">Was <span className="tabular-nums line-through">{rupees(member.was)}</span>, now <b className="tabular-nums">{rupees(member.total)}</b>. Nothing is sold yet: tell the customer, then confirm below.</p>
           </div>
         )}

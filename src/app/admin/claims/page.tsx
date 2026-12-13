@@ -12,7 +12,7 @@ export const metadata = { title: "Business claims" };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: "Documents to check", cls: "bg-warn-tint text-warn" },
-  verified: { label: "Code verified", cls: "bg-[#e7f0fb] text-[#1f4e8c]" },
+  verified: { label: "Code verified", cls: "bg-tint text-brand-ink" },
   approved: { label: "Approved", cls: "bg-free-tint text-free" },
   rejected: { label: "Rejected", cls: "bg-danger-tint text-danger" },
 };
@@ -45,13 +45,13 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
           {items.map((c) => {
             const s = STATUS[c.status];
             return (
-              <li key={c.id} className="flex flex-col gap-4 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
+              <li key={c.id} className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <h2 className="flex flex-wrap items-center gap-2 font-display text-xl font-bold">
+                    <h2 className="flex flex-wrap items-center gap-2 font-display text-xl font-medium">
                       {c.brand?.name ?? "Deleted brand"}
-                      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", s.cls)}>{s.label}</span>
-                      {c.competing > 0 && <span className="rounded-full bg-danger-tint px-2.5 py-0.5 text-xs font-bold text-danger">{c.competing} other open claim{c.competing === 1 ? "" : "s"}</span>}
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", s.cls)}>{s.label}</span>
+                      {c.competing > 0 && <span className="rounded-full bg-danger-tint px-2.5 py-0.5 text-xs font-semibold text-danger">{c.competing} other open claim{c.competing === 1 ? "" : "s"}</span>}
                     </h2>
                     <p className="text-[13px] text-muted">
                       {c.user ? `${c.user.name ?? "No name"} · +91 ${c.user.phone}` : "Unknown user"} · {c.method === "otp" ? `OTP to ${c.phoneUsed}` : "Documents"} · {formatDate(fromISO(c.createdAt).ymd)}
@@ -61,7 +61,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
                         <Link href={`/admin/places?brand=${c.brand.slug}`} className="font-semibold text-brand hover:underline">
                           Places of this brand
                         </Link>
-                        <Link href={`/claim/${c.brand.slug}`} target="_blank" className="inline-flex items-center gap-1 font-semibold text-muted hover:underline">
+                        <Link href={`/claim/${c.brand.slug}`} target="_blank" className="inline-flex items-center gap-1 font-medium text-muted hover:underline">
                           Claim page <ExternalLink className="size-3" />
                         </Link>
                       </p>

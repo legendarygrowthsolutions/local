@@ -73,7 +73,7 @@ export function Booths({ setup, onSetup }: Props) {
           <section key={t.type} className="rounded-[20px] border border-line bg-surface">
             <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 md:px-5">
               <div className="min-w-0 flex-1 basis-60">
-                <h2 className="font-display text-lg font-bold">{t.plural}</h2>
+                <h2 className="text-lg font-semibold">{t.plural}</h2>
                 <p className="text-sm text-muted">{t.about}</p>
               </div>
               <Button size="sm" variant="secondary" onClick={() => setEditing({ name: "", type: t.type, itemKey: addons.length === 1 ? addons[0].itemKey : null, allowCustomAmount: t.type === "fnb", active: true, gst: "", gstInclusive: true, vendor: NO_VENDOR, kotMode: "off", kotCopies: 1 })}>
@@ -89,7 +89,7 @@ export function Booths({ setup, onSetup }: Props) {
                         <p className={cn("truncate font-semibold", !b.active && "text-muted")}>{b.name}</p>
                         <p className="truncate text-sm text-muted">{boothSummary(b, addons)}</p>
                       </div>
-                      {!b.active && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-bold text-muted">Off</span>}
+                      {!b.active && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">Off</span>}
                       <Switch on={b.active} set={(active) => run(() => festivalApi.updateBooth(id, b.id, { active }), active ? `${b.name} is on` : `${b.name} is off: staff no longer see it`)} label={`${b.name} is open`} disabled={busy} />
                       <button type="button" onClick={() => setEditing({ id: b.id, name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gst: b.gstRate > 0 ? String(b.gstRate) : "", gstInclusive: b.gstInclusive, vendor: { businessName: b.vendor?.businessName ?? "", gstin: b.vendor?.gstin ?? "", fssai: b.vendor?.fssai ?? "", contactName: b.vendor?.contactName ?? "", phone: b.vendor?.phone ?? "" }, kotMode: b.kotMode, kotCopies: b.kotCopies })} className="grid size-10 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${b.name}`}>
                         <Pencil className="size-4" />

@@ -7,7 +7,7 @@ import { unauthorized } from "@/services/errors";
 import { ServiceError } from "@/services/errors";
 import { canOperate } from "@/services/organiser";
 
-export const HOST_COOKIE = "lcl_host";
+export const HOST_COOKIE = "tonite_host";
 
 export async function getHostContext(): Promise<HostContext | null> {
   const user = await getSessionUser();

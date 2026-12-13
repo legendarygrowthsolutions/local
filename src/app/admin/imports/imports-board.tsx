@@ -9,11 +9,11 @@ import type { ImportRun } from "@/repositories/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const card = "rounded-2xl border border-[#e6e6e1] bg-surface";
+const card = "rounded-2xl border border-line bg-surface";
 
 export const RUN_STATUS: Record<ImportRun["status"], { label: string; cls: string }> = {
-  queued: { label: "Queued", cls: "bg-[#efefea] text-muted" },
-  running: { label: "Fetching", cls: "bg-[#e7f0fb] text-[#1f4e8c]" },
+  queued: { label: "Queued", cls: "bg-field text-muted" },
+  running: { label: "Fetching", cls: "bg-tint text-brand-ink" },
   done: { label: "Ready to review", cls: "bg-free-tint text-free" },
   failed: { label: "Failed", cls: "bg-danger-tint text-danger" },
 };
@@ -64,7 +64,7 @@ export function ImportsBoard({
     <div className="flex flex-col gap-6">
       <section className={cn(card, "flex flex-col gap-3 p-5")}>
         <div>
-          <h2 className="font-display text-lg font-bold">KheloMore sports venues</h2>
+          <h2 className="text-lg font-semibold">KheloMore sports venues</h2>
           <p className="text-sm text-muted">Venues, courts, opening hours and hourly prices (weekday and weekend slot grids), plus tournaments. Nothing changes until you apply rows from a finished fetch.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -82,7 +82,7 @@ export function ImportsBoard({
 
       <section className={cn(card, "overflow-x-auto")}>
         <table className="w-full min-w-[720px] text-sm">
-          <thead className="border-b border-line text-left text-xs font-bold uppercase tracking-wide text-muted">
+          <thead className="border-b border-line text-left text-xs font-medium text-muted">
             <tr>
               <th className="px-4 py-3">Started</th>
               <th className="px-4 py-3">Source · city</th>
@@ -106,7 +106,7 @@ export function ImportsBoard({
                   </td>
                   <td className="px-4 py-3">KheloMore · {cityNames[r.cityId] ?? r.cityId}</td>
                   <td className="px-4 py-3">
-                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", s.cls)}>{s.label}</span>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", s.cls)}>{s.label}</span>
                     {prog && <span className="mt-1 block text-xs text-muted">{prog}</span>}
                     {r.error && <span className="mt-1 block max-w-xs text-xs text-danger">{r.error}</span>}
                   </td>

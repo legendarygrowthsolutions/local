@@ -26,7 +26,7 @@ export function SpotlightRail({ filters, cityName }: { filters: HomePayload["qui
               onClick={() => setActive(f.id)}
               className={cn(
                 "h-9 shrink-0 rounded-full border px-3.5 text-[13px] font-semibold transition-colors",
-                f.id === current.id ? "border-ink bg-ink text-white" : "border-line-strong bg-surface hover:border-ink/30",
+                f.id === current.id ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface hover:border-ink/30",
               )}
             >
               {i === 0 ? (

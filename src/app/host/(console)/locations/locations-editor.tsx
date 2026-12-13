@@ -29,7 +29,7 @@ export function LocationsEditor({ rows }: { rows: HostPlaceRow[] }) {
       <EmptyState
         icon={<MapPin className="size-8 text-brand" />}
         title="No locations yet"
-        body="Locations come from claiming a business that's already listed on local. Search for yours and claim it, or ask us to add it."
+        body="Locations come from claiming a business that's already listed on tonite. Search for yours and claim it, or ask us to add it."
       />
     );
   return (
@@ -48,7 +48,7 @@ export function LocationsEditor({ rows }: { rows: HostPlaceRow[] }) {
             <div className="min-w-0 flex-1">
               <b className="block">{r.place.name}</b>
               <span className="block text-xs text-muted">{[r.type, r.area, r.city].filter(Boolean).join(" · ")}</span>
-              {r.place.status === "hidden" && <span className="mt-1 inline-block rounded-full bg-danger-tint px-2 py-0.5 text-[11px] font-bold text-danger">Hidden by local.</span>}
+              {r.place.status === "hidden" && <span className="mt-1 inline-block rounded-full bg-danger-tint px-2 py-0.5 text-[11px] font-semibold text-danger">Hidden by tonite</span>}
             </div>
             <div className="flex shrink-0 gap-1">
               {r.publicHref && (

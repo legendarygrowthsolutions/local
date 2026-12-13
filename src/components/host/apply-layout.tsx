@@ -25,8 +25,8 @@ export function ApplyLayout({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
         <div className="relative mt-auto max-w-md">
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand-soft">For organisers & venues</p>
-          <p className="mt-3 font-display text-5xl font-bold leading-[1.05]">Reach people looking for something to do this weekend.</p>
+          <p className="text-xs font-semibold text-brand-soft">For organisers & venues</p>
+          <p className="mt-3 text-5xl font-medium leading-[1.05] font-display-hero">Reach people looking for something to do this weekend.</p>
           <ul className="mt-10 flex flex-col gap-6">
             {HOST_POINTS.map((p) => (
               <li key={p.title} className="flex gap-4">

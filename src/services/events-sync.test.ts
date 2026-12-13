@@ -12,7 +12,7 @@ import { syncEvents } from "./events-sync";
  * listing, and which platforms that listing then links to.
  */
 setupTestDb();
-const dir = mkdtempSync(join(tmpdir(), "local-events-"));
+const dir = mkdtempSync(join(tmpdir(), "tonite-events-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const DAY = 86_400_000;

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { closeDb, rootDb } from "@/db/client";
 import { migrateToLatest, migrations } from "@/db/migrate";
 
-const dir = mkdtempSync(join(tmpdir(), "local-mode-"));
+const dir = mkdtempSync(join(tmpdir(), "tonite-mode-"));
 process.env.DATABASE_URL ??= "file:" + join(dir, "mode.db");
 process.env.OTP_PROVIDER ??= "dev";
 

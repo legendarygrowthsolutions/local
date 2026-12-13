@@ -27,12 +27,12 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 md:px-8 md:py-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-[28px] font-bold leading-tight md:text-[30px]">
+          <h1 className="font-display text-[28px] font-medium leading-tight md:text-[30px]">
             {greeting()}, {first ?? "there"}
           </h1>
           <p className="text-sm text-muted">Here&apos;s how your listings are doing this week.</p>
         </div>
-        <Button asChild size="md" className="h-[46px] px-5">
+        <Button asChild size="md" className="h-[48px] px-5">
           <Link href="/host/listings/new">
             <Plus className="size-4" aria-hidden /> Create listing
           </Link>
@@ -66,13 +66,13 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
         {ctx.isOwner ? (
           <Kpi dark label="Next payout · owner only" value={<CountUp value={d.kpis.nextPayout?.amount ?? 0} format="inr" />} sub={d.kpis.nextPayout ? formatDate(d.kpis.nextPayout.date) : "No payout scheduled"} />
         ) : (
-          <Kpi dark label="Waiting for review" value={d.pendingReview} sub="Listings sent to the local. team" />
+          <Kpi dark label="Waiting for review" value={d.pendingReview} sub="Listings sent to the tonite team" />
         )}
       </div>
 
-      <section className="overflow-x-auto rounded-2xl border border-[#e6e6e1] bg-surface px-2 pt-2">
+      <section className="overflow-x-auto rounded-2xl border border-line bg-surface px-2 pt-2">
         <div className="flex items-center justify-between px-3 py-2.5">
-          <h2 className="font-display text-lg font-bold">Your listings</h2>
+          <h2 className="text-lg font-semibold">Your listings</h2>
           <Link href="/host/listings" className="text-[13px] font-semibold underline-offset-2 hover:underline">
             View all
           </Link>
@@ -87,12 +87,12 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
         ) : (
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <thead>
-              <tr className="text-left text-xs font-semibold text-muted">
-                <th className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">Listing</th>
-                <th className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">Type</th>
-                <th className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">Date</th>
-                <th className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">Sold</th>
-                <th className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">Status</th>
+              <tr className="text-left text-xs font-medium text-muted">
+                <th className="border-b border-line px-3 py-2.5 font-semibold">Listing</th>
+                <th className="border-b border-line px-3 py-2.5 font-semibold">Type</th>
+                <th className="border-b border-line px-3 py-2.5 font-semibold">Date</th>
+                <th className="border-b border-line px-3 py-2.5 font-semibold">Sold</th>
+                <th className="border-b border-line px-3 py-2.5 font-semibold">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -110,7 +110,7 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
                     <td className="px-3 py-3.5">
                       {pctSold !== null ? (
                         <span className="flex items-center gap-2 tabular-nums">
-                          <span className="h-1.5 w-[120px] overflow-hidden rounded-full bg-[#eeeee9]" aria-hidden>
+                          <span className="h-1.5 w-[120px] overflow-hidden rounded-full bg-field" aria-hidden>
                             <span className="block h-full bg-brand" style={{ width: `${pctSold}%` }} />
                           </span>
                           {l.soldLabel.replace(" / ", "/")}

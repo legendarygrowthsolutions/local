@@ -14,7 +14,7 @@ import { Stepper } from "@/components/ui/stepper";
 import { formatKm } from "./use-near-me";
 
 const field = "h-12 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] outline-none transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_3px_var(--color-tint)]";
-const label = "mb-1.5 block text-[13px] font-bold";
+const label = "mb-1.5 block text-[13px] font-semibold";
 const DURATIONS = [60, 90, 120];
 const FIRST_MINS = 5 * 60;
 const LAST_MINS = 23 * 60 + 30;
@@ -108,10 +108,10 @@ function Form({ venues, venueId, busy, onSubmit }: { venues: (PlayVenueView & { 
                 role="radio"
                 aria-checked={on}
                 onClick={() => setDay(d)}
-                className={cn("flex h-[58px] w-[58px] flex-none flex-col items-center justify-center rounded-2xl border text-center transition-colors", on ? "border-brand bg-brand text-white" : "border-line-strong bg-surface hover:border-ink/30")}
+                className={cn("flex h-[60px] w-[60px] flex-none flex-col items-center justify-center rounded-2xl border text-center transition-colors", on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface hover:border-ink/30")}
               >
-                <span className={cn("text-[11px] font-semibold", on ? "text-white/85" : "text-muted")}>{d === now.ymd ? "Today" : i === (firstDay === now.ymd ? 1 : 0) ? "Tmrw" : p.weekday}</span>
-                <span className="font-display text-[17px] font-bold leading-none">{p.day}</span>
+                <span className={cn("text-[11px] font-semibold", on ? "text-on-brand/85" : "text-muted")}>{d === now.ymd ? "Today" : i === (firstDay === now.ymd ? 1 : 0) ? "Tmrw" : p.weekday}</span>
+                <span className="text-[18px] font-semibold leading-none">{p.day}</span>
               </button>
             );
           })}
@@ -139,7 +139,7 @@ function Form({ venues, venueId, busy, onSubmit }: { venues: (PlayVenueView & { 
 
       <div className="flex items-center justify-between gap-4">
         <div>
-          <p className="text-[15px] font-bold">Spots available</p>
+          <p className="text-[15px] font-semibold">Spots available</p>
           <p className="text-[13px] text-muted">Players you need, besides you</p>
         </div>
         <Stepper value={spots} min={1} max={PLAY_LIMITS.maxSpots} onChange={setSpots} label="spot" />
@@ -148,7 +148,7 @@ function Form({ venues, venueId, busy, onSubmit }: { venues: (PlayVenueView & { 
       {cost && (
         <div className="flex items-center justify-between gap-4 rounded-2xl bg-field px-4 py-3.5">
           <div>
-            <p className="text-[15px] font-bold">{formatINR(splitBill(cost.total, spots + 1))} each</p>
+            <p className="text-[15px] font-semibold">{formatINR(splitBill(cost.total, spots + 1))} each</p>
             <p className="text-[13px] text-muted">when all {spots + 1} of you play</p>
           </div>
           <p className="text-right text-[13px] text-muted">
@@ -170,7 +170,7 @@ function Form({ venues, venueId, busy, onSubmit }: { venues: (PlayVenueView & { 
         <Button type="submit" size="lg" block loading={busy} disabled={!venue || start == null}>
           Post game
         </Button>
-        <p className="text-center text-[12px] text-muted">Players who join see your number, and you see theirs.</p>
+        <p className="text-center text-xs text-muted">Players who join see your number, and you see theirs.</p>
       </div>
     </form>
   );

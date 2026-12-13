@@ -8,7 +8,7 @@ import { closeDb, rootDb } from "@/db/client";
 import { migrateToLatest, migrations } from "@/db/migrate";
 import { seedDemo } from "@/db/seed";
 
-const dir = mkdtempSync(join(tmpdir(), "local-festival-mig-"));
+const dir = mkdtempSync(join(tmpdir(), "tonite-festival-mig-"));
 process.env.DATABASE_URL ??= "file:" + join(dir, "festival.db");
 process.env.OTP_PROVIDER ??= "dev";
 
@@ -59,7 +59,7 @@ describe("migration 0017 festival", () => {
     expect(Number((await db.selectFrom("ticketTypes").select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n)).toBe(before);
 
     // Everything after 0017 comes back with it (0018 adds GST to booths and the ledger).
-    expect(await migrateToLatest(db)).toEqual(["0017_festival", "0018_booth_gst", "0019_booth_vendor", "0020_listing_offers", "0021_play_sessions", "0022_discounts", "0023_booth_kot"]);
+    expect(await migrateToLatest(db)).toEqual(["0017_festival", "0018_booth_gst", "0019_booth_vendor", "0020_listing_offers", "0021_play_sessions", "0022_discounts", "0023_booth_kot", "0024_listing_terms", "0025_otp_delivery"]);
     expect(await columns("booths")).toEqual(expect.arrayContaining(["gst_rate", "gst_inclusive"]));
     expect(await columns("wallet_ledger")).toContain("tax");
     expect(await columns("ticket_types")).toEqual(expect.arrayContaining(["kind", "item_key", "counter_price", "channel", "includes"]));

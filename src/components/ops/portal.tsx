@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { BarChart3, ClipboardList, CreditCard, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
 import { OPS_PERMISSION_LABELS, type BoothType } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { describeOpsError, isOpsError } from "@/lib/ops/api";
 import { OpsProvider, useOps, type OpsLoad } from "@/lib/ops/context";
 import { TAB_LABEL, TAB_PERMISSION, tabsFor, type OpsTab } from "@/lib/ops/tabs";
@@ -44,7 +45,7 @@ function LoadScreen({ load }: { load: OpsLoad }) {
   const forbidden = isOpsError(load.error) && load.error.status === 403;
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center" role="alert">
-      <p className="font-display text-2xl font-bold">{forbidden ? "You're not on this event's team" : "Couldn't open the event"}</p>
+      <p className="font-display text-2xl font-medium">{forbidden ? "You're not on this event's team" : "Couldn't open the event"}</p>
       <p className="text-base text-muted">{forbidden ? "Ask the event manager to add your mobile number as staff, then sign in with that number." : describeOpsError(load.error)}</p>
       {!forbidden && <Button size="lg" onClick={load.retry}>Try again</Button>}
       <Button size="lg" variant="secondary" asChild><Link href="/ops?pick=1">My events</Link></Button>
@@ -96,18 +97,18 @@ function Shell() {
       onUnreadable={() => toast.error("Couldn't read that. Try again.")}
     >
       <OpsNavProvider value={nav}>
-        <div className="flex min-h-dvh flex-col bg-[#fafaf7]">
+        <div className="flex min-h-dvh flex-col bg-ground">
           <header className="sticky top-0 z-40 border-b border-line bg-surface">
             <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 pt-2 sm:px-5">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-display text-lg font-bold leading-tight">{state.listing.title}</p>
+                  <p className="truncate text-lg font-semibold leading-tight">{state.listing.title}</p>
                   <p className="truncate text-sm text-muted">
                     <b className={today ? "text-brand-ink" : "text-warn"}>{today ? today.label : "Not an event day"}</b> · {state.me.name ?? "Staff"}{state.me.isManager ? " (manager)" : ""}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end text-xs">
-                  <span className={cn("flex items-center gap-1 rounded-full px-2 py-1 font-bold", canPay ? "bg-free-tint text-free" : "bg-danger text-white")} role="status">
+                  <span className={cn("flex items-center gap-1 rounded-full px-2 py-1 font-semibold", canPay ? "bg-free-tint text-free" : "bg-danger text-surface")} role="status">
                     {canPay ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />} {canPay ? "Online" : online ? "No server" : "Offline"}
                   </span>
                   <span className="mt-0.5 text-muted">Prices updated {clock(updatedAt)}</span>
@@ -125,17 +126,18 @@ function Shell() {
                         // Don't keep focus: a card read while a select is focused would type-ahead to another booth.
                         e.target.blur();
                       }}
-                      className="h-12 w-full rounded-xl border border-line-strong bg-field px-3 text-base font-bold outline-none focus:border-brand">
+                      className="h-12 w-full rounded-xl border border-line-strong bg-field px-3 text-base font-semibold outline-none focus:border-brand">
                       {state.booths.map((b) => <option key={b.id} value={b.id}>{b.name} ({BOOTH_WORD[b.type]})</option>)}
                     </select>
                   </label>
                 ) : (
-                  <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-xl bg-field px-3 text-base font-bold">{booth ? `${booth.name} (${BOOTH_WORD[booth.type]})` : "No booth"}</p>
+                  <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-xl bg-field px-3 text-base font-semibold">{booth ? `${booth.name} (${BOOTH_WORD[booth.type]})` : "No booth"}</p>
                 )}
                 {can("stats") && (
-                  <Link href={`/ops/${listingId}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-bold"><BarChart3 className="size-4" /> Stats</Link>
+                  <Link href={`/ops/${listingId}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold"><BarChart3 className="size-4" /> Stats</Link>
                 )}
-                <Link href="/ops?pick=1" onClick={holdLink} aria-disabled={locked || undefined} className="hidden h-12 shrink-0 items-center rounded-xl px-2 text-sm font-semibold text-muted sm:flex">Events</Link>
+                <Link href="/ops?pick=1" onClick={holdLink} aria-disabled={locked || undefined} className="hidden h-12 shrink-0 items-center rounded-xl px-2 text-sm font-medium text-muted sm:flex">Events</Link>
+                <ThemeToggle className="size-12 rounded-xl" />
               </div>
               {/* This row scrolls sideways, which clips anything drawn outside a tab, so the focus ring is drawn inside it. */}
               <nav aria-label="Screens" className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
@@ -143,18 +145,18 @@ function Shell() {
                   const Icon = TAB_ICON[t];
                   const on = view.tab === t;
                   return (
-                    <button key={t} type="button" aria-current={on ? "page" : undefined} aria-disabled={locked || undefined} onClick={() => go({ tab: t })} className={cn("flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-base font-bold", locked && !on && "opacity-40", on ? "bg-brand text-white focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand),inset_0_0_0_4px_var(--color-surface)]" : "bg-field text-ink-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)]")}>
+                    <button key={t} type="button" aria-current={on ? "page" : undefined} aria-disabled={locked || undefined} onClick={() => go({ tab: t })} className={cn("flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-base font-semibold", locked && !on && "opacity-40", on ? "bg-brand text-on-brand focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand),inset_0_0_0_4px_var(--color-surface)]" : "bg-field text-ink-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)]")}>
                       <Icon className="size-5" /> {TAB_LABEL[t]}
                     </button>
                   );
                 })}
                 {!tabs.includes(view.tab) && (
-                  <span aria-current="page" className="flex h-12 shrink-0 items-center gap-2 rounded-xl bg-brand px-4 text-base font-bold text-white">{TAB_LABEL[view.tab]}</span>
+                  <span aria-current="page" className="flex h-12 shrink-0 items-center gap-2 rounded-xl bg-brand px-4 text-base font-semibold text-on-brand">{TAB_LABEL[view.tab]}</span>
                 )}
               </nav>
             </div>
             {!canPay && (
-              <p role="alert" className="flex items-center justify-center gap-2 bg-danger px-4 py-2 text-center text-sm font-bold text-white">
+              <p role="alert" className="flex items-center justify-center gap-2 bg-danger px-4 py-2 text-center text-sm font-semibold text-surface">
                 <WifiOff className="size-4 shrink-0" /> {online ? "Can't reach the server." : "This device is offline."} Taking money is paused. Prices last checked {clock(updatedAt)}.
               </p>
             )}

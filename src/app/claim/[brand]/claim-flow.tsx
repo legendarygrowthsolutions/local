@@ -13,7 +13,7 @@ import { imageToDataUrl } from "@/features/host-wizard/fields";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const input = "h-12 w-full rounded-[14px] border-[1.5px] border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
+const input = "h-12 w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
 
 async function documentToDataUrl(file: File): Promise<string> {
   if (file.type === "application/pdf") {
@@ -37,9 +37,9 @@ export function ClaimFlow({ data, initialPlace }: { data: ClaimPageData; initial
 
   const head = (
     <div>
-      <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">Claim your business · free</p>
-      <h1 className="mt-2 font-display text-3xl font-bold leading-tight md:text-4xl">{brand.name}</h1>
-      <p className="mt-2 text-muted">Once it&apos;s yours you can correct your locations&apos; details (hours, phone, photos, menu tags) and list events and offers on local.</p>
+      <p className="text-xs font-semibold text-brand">Claim your business · free</p>
+      <h1 className="mt-2 font-display text-3xl font-medium leading-tight md:text-4xl">{brand.name}</h1>
+      <p className="mt-2 text-muted">Once it&apos;s yours you can correct your locations&apos; details (hours, phone, photos, menu tags) and list events and offers on tonite</p>
     </div>
   );
 
@@ -106,7 +106,7 @@ function Card({ tone, icon, title, children }: { tone: "ok" | "warn" | "danger" 
 function Places({ places }: { places: ClaimPageData["places"] }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-bold">
+      <h2 className="text-sm font-semibold">
         {places.length} {places.length === 1 ? "location" : "locations"}
       </h2>
       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
@@ -131,7 +131,7 @@ function Methods({ data, initialPlace, onApproved, onDone }: { data: ClaimPageDa
   const [tab, setTab] = useState<"otp" | "documents">(canOtp ? "otp" : "documents");
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 md:p-5">
-      <h2 className="font-display text-xl font-bold">Show us it&apos;s yours</h2>
+      <h2 className="font-display text-xl font-medium">Show us it&apos;s yours</h2>
       <div className="grid grid-cols-2 gap-2" role="tablist">
         {[
           { id: "otp" as const, label: "Text a code", sub: "To the number listed for a location", icon: Phone, disabled: !canOtp },
@@ -237,7 +237,7 @@ function OtpForm({ brand, places, initialPlace, onApproved, onReview }: { brand:
           {devCode && (
             <p className="text-[13px] text-ink-2">
               Development mode: no SMS is sent. The code is{" "}
-              <button type="button" className="font-mono font-bold tracking-widest text-brand hover:underline" onClick={() => (setCode(devCode), submit(devCode))}>
+              <button type="button" className="font-mono font-semibold tracking-widest text-brand hover:underline" onClick={() => (setCode(devCode), submit(devCode))}>
                 {devCode}
               </button>
               .
@@ -247,7 +247,7 @@ function OtpForm({ brand, places, initialPlace, onApproved, onReview }: { brand:
             <button type="button" className="font-semibold text-brand hover:underline" onClick={() => send.mutate()} disabled={send.isPending}>
               Send again
             </button>
-            <button type="button" className="font-semibold text-muted hover:underline" onClick={() => setSentTo(null)}>
+            <button type="button" className="font-medium text-muted hover:underline" onClick={() => setSentTo(null)}>
               Use another number
             </button>
           </div>
@@ -327,7 +327,7 @@ function DocumentsForm({ brand, places, initialPlace, onDone }: { brand: string;
                 </option>
               ))}
             </select>
-            <label className={cn("inline-flex h-12 cursor-pointer items-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-line-strong px-4 text-sm font-semibold hover:border-brand", reading && "opacity-50")}>
+            <label className={cn("inline-flex h-12 cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-dashed border-line-strong px-4 text-sm font-semibold hover:border-brand", reading && "opacity-50")}>
               <Upload className="size-4" /> {reading ? "Reading…" : "Choose file"}
               <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => (add(e.target.files?.[0]), (e.target.value = ""))} />
             </label>

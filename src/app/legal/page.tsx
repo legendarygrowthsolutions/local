@@ -179,7 +179,7 @@ export default async function LegalPage() {
         <ChevronLeft className="size-4" /> Back to {SITE_NAME}
       </Link>
       <div>
-        <h1 className="font-display text-[32px] font-extrabold leading-tight">Help, terms & privacy</h1>
+        <h1 className="font-display text-[32px] font-medium leading-tight">Help, terms & privacy</h1>
         <p className="mt-1 text-sm text-muted">
           {C.legalName} · {C.city}, {C.state} · Last updated {UPDATED}
         </p>
@@ -194,7 +194,7 @@ export default async function LegalPage() {
       {testPayments && <p className="rounded-xl bg-warn-tint px-4 py-3 text-sm text-warn">Payments are in test mode right now: no real money is charged or refunded.</p>}
       {SECTIONS.map((s) => (
         <section key={s.id} id={s.id} className="scroll-mt-8">
-          <h2 className="font-display text-[26px] font-extrabold">{s.title}</h2>
+          <h2 className="font-display text-[28px] font-medium">{s.title}</h2>
           <div className="mt-3 flex flex-col gap-4 text-[15px] leading-relaxed text-ink-2">
             {s.blocks.map((b, i) => (
               <div key={i} className="flex flex-col gap-2">

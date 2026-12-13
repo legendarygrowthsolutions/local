@@ -4,7 +4,7 @@ import { login, uniquePhone } from "./helpers";
 test.describe("host and superadmin golden paths", () => {
   test.skip(({ isMobile }) => isMobile, "Console flows are covered on desktop; mobile layout is covered by the a11y suite");
 
-  test("apply → superadmin approves → host lists an event → moderation → live on local.", async ({ page }) => {
+  test("apply → superadmin approves → host lists an event → moderation → live on tonite", async ({ page }) => {
     const phone = uniquePhone();
     await login(page, phone);
     await page.request.patch("/api/me", { data: { name: "Asha Organiser", gender: "female", dob: "1993-05-05", interests: [] } });
@@ -58,7 +58,7 @@ test.describe("host and superadmin golden paths", () => {
     await page.goto("/admin/listings?tab=live");
     await page.getByRole("link", { name: /Playwright Silent Reading/ }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Playwright Silent Reading" })).toBeVisible();
-    const href = await page.getByRole("link", { name: /view on local\./i }).getAttribute("href");
+    const href = await page.getByRole("link", { name: /view on tonite/i }).getAttribute("href");
     await page.goto(href!);
     await expect(page.getByRole("heading", { level: 1, name: "Playwright Silent Reading" })).toBeVisible();
     await expect(page.getByRole("link", { name: "RSVP" }).first()).toBeVisible();

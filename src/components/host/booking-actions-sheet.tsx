@@ -64,16 +64,16 @@ function View({ d, setMode }: { d: Detail; setMode: (m: Mode) => void }) {
     <div className="flex flex-col gap-4 pb-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <BookingStatusPill status={b.status} />
-        <span className="rounded-full bg-field px-2.5 py-1 text-xs font-bold text-muted">{b.source === "host" ? "Recorded by team" : "Booked online"}</span>
+        <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{b.source === "host" ? "Recorded by team" : "Booked online"}</span>
         {d.payAtVenue ? (
-          <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", unpaidAtVenue || b.status === "no_show" ? "bg-urgent-tint text-urgent" : "bg-free-tint text-free")}>
+          <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", unpaidAtVenue || b.status === "no_show" ? "bg-urgent-tint text-urgent" : "bg-free-tint text-free")}>
             {b.status === "no_show" ? "Pay at venue · never paid" : unpaidAtVenue ? "Pay at venue · unpaid" : b.status === "cancelled" ? "Pay at venue" : "Paid at venue"}
           </span>
         ) : (
-          b.paymentMethod && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-bold text-muted">{METHOD_LABEL[b.paymentMethod] ?? b.paymentMethod}</span>
+          b.paymentMethod && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{METHOD_LABEL[b.paymentMethod] ?? b.paymentMethod}</span>
         )}
-        {d.guestNoShows > 0 && <span className="rounded-full bg-danger-tint px-2.5 py-1 text-xs font-bold text-danger">{d.guestNoShows} no-show{d.guestNoShows === 1 ? "" : "s"}</span>}
-        {d.rescheduledCount > 0 && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-bold text-warn">Moved {d.rescheduledCount}×</span>}
+        {d.guestNoShows > 0 && <span className="rounded-full bg-danger-tint px-2.5 py-1 text-xs font-semibold text-danger">{d.guestNoShows} no-show{d.guestNoShows === 1 ? "" : "s"}</span>}
+        {d.rescheduledCount > 0 && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-semibold text-warn">Moved {d.rescheduledCount}×</span>}
         <span className="ml-auto font-mono text-xs text-muted">{b.code}</span>
       </div>
       <p className="text-sm text-muted">
@@ -95,13 +95,13 @@ function View({ d, setMode }: { d: Detail; setMode: (m: Mode) => void }) {
           </li>
         ))}
         {d.price && (
-          <li className="flex items-center justify-between px-3 py-2 font-bold">
+          <li className="flex items-center justify-between px-3 py-2 font-semibold">
             <span>Total</span>
             <span className="tabular-nums">{formatINR(d.price.total, { free: "Free" })}</span>
           </li>
         )}
         {d.amountDue !== null && d.amountDue > 0 && (
-          <li className="flex items-center justify-between bg-warn-tint px-3 py-2 font-bold text-warn">
+          <li className="flex items-center justify-between bg-warn-tint px-3 py-2 font-semibold text-warn">
             <span>Due at the venue</span>
             <span className="tabular-nums">{formatINR(d.amountDue)}</span>
           </li>
@@ -109,14 +109,14 @@ function View({ d, setMode }: { d: Detail; setMode: (m: Mode) => void }) {
       </ul>
       {unpaidAtVenue && (
         <p className="rounded-xl bg-urgent-tint px-3 py-2.5 text-sm text-urgent">
-          <b>Collect in cash before letting them in.</b> The guest agreed to pay on arrival; local. collected nothing and isn&apos;t responsible if they don&apos;t pay. Mark paid once you have the money, or a no-show if they never come.
+          <b>Collect in cash before letting them in.</b> The guest agreed to pay on arrival; tonite collected nothing and isn&apos;t responsible if they don&apos;t pay. Mark paid once you have the money, or a no-show if they never come.
         </p>
       )}
       {b.status === "no_show" && (
         <div className="flex items-center justify-between gap-3 rounded-xl bg-danger-tint px-3 py-2.5 text-sm text-danger">
           <span>Marked as a no-show. The guest has been told.</span>
           {d.can.undoNoShow && (
-            <button type="button" className="shrink-0 font-bold underline" disabled={undo.isPending} onClick={() => undo.mutate(undefined, { onSuccess: () => toast.success("No-show undone"), onError: (e) => toast.error(e.message) })}>
+            <button type="button" className="shrink-0 font-semibold underline" disabled={undo.isPending} onClick={() => undo.mutate(undefined, { onSuccess: () => toast.success("No-show undone"), onError: (e) => toast.error(e.message) })}>
               Undo
             </button>
           )}
@@ -157,7 +157,7 @@ function View({ d, setMode }: { d: Detail; setMode: (m: Mode) => void }) {
 
 function Action({ icon: Icon, label, onClick, danger, primary }: { icon: typeof Clock; label: string; onClick: () => void; danger?: boolean; primary?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className={cn("flex h-12 items-center gap-2 rounded-xl border px-3 text-sm font-semibold", danger ? "border-[#f1c6bc] text-danger hover:bg-danger-tint" : primary ? "border-brand bg-brand text-white hover:bg-brand-ink" : "border-line-strong hover:border-brand")}>
+    <button type="button" onClick={onClick} className={cn("flex h-12 items-center gap-2 rounded-xl border px-3 text-sm font-semibold", danger ? "border-danger-line text-danger hover:bg-danger-tint" : primary ? "border-action bg-action text-on-action hover:bg-action-hover" : "border-line-strong hover:border-brand")}>
       <Icon className="size-4" /> {label}
     </button>
   );
@@ -224,12 +224,12 @@ function Charge({ id, d, done }: { id: string; d: Detail; done: () => void }) {
         <Field label="Extra">
           <div className="flex flex-wrap gap-1.5">
             {d.extras.map((x) => (
-              <button key={x.id} type="button" aria-pressed={extraId === x.id} onClick={() => setExtra(x.id)} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${extraId === x.id ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+              <button key={x.id} type="button" aria-pressed={extraId === x.id} onClick={() => setExtra(x.id)} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${extraId === x.id ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
                 {x.name} · ₹{x.price}{x.per === "hour" ? "/h" : ""}
               </button>
             ))}
             {d.can.price && (
-              <button type="button" aria-pressed={custom} onClick={() => setExtra("")} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${custom ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+              <button type="button" aria-pressed={custom} onClick={() => setExtra("")} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${custom ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
                 Custom
               </button>
             )}
@@ -307,9 +307,9 @@ function NoShow({ id, d, done }: { id: string; d: Detail; done: () => void }) {
         Mark <b>{d.booking.customer}</b> as a no-show for {formatWhen(d.booking.startsAt)}?{d.payAtVenue && d.booking.dueAtVenue ? " Nothing was collected for this booking." : ""}
       </p>
       <p className="text-sm text-muted">
-        The guest is told by message. This will be no-show {next} on their record{next >= d.noShowLimit ? `, so they can no longer choose to pay at the venue anywhere on local.` : `; after ${d.noShowLimit} they can no longer pay at the venue.`} You can undo this from the booking.
+        The guest is told by message. This will be no-show {next} on their record{next >= d.noShowLimit ? `, so they can no longer choose to pay at the venue anywhere on tonite.` : `; after ${d.noShowLimit} they can no longer pay at the venue.`} You can undo this from the booking.
       </p>
-      <Button size="lg" block className="bg-danger hover:bg-[#9a1d14]" loading={m.isPending} onClick={() => m.mutate(undefined, { onSuccess: () => (toast.success("Marked as a no-show"), done()), onError: (e) => toast.error(e.message) })}>
+      <Button size="lg" block className="bg-danger text-surface hover:bg-danger/90" loading={m.isPending} onClick={() => m.mutate(undefined, { onSuccess: () => (toast.success("Marked as a no-show"), done()), onError: (e) => toast.error(e.message) })}>
         Mark as no-show
       </Button>
     </div>
@@ -335,7 +335,7 @@ function Cancel({ id, d, done }: { id: string; d: Detail; done: () => void }) {
       <div className="rounded-xl border border-line px-4">
         <Toggle label="Tell the guest" on={notify} set={setNotify} />
       </div>
-      <Button size="lg" block className="bg-danger hover:bg-[#9a1d14]" loading={m.isPending} onClick={() => m.mutate({ refundPct: d.online ? (Number(pct) as 0 | 50 | 100) : undefined, reason: reason || undefined, notify }, { onSuccess: (r) => (toast.success(r.refundAmount > 0 ? `Cancelled · ${formatINR(r.refundAmount)} refund started` : "Booking cancelled"), done()), onError: (e) => toast.error(e.message) })}>
+      <Button size="lg" block className="bg-danger text-surface hover:bg-danger/90" loading={m.isPending} onClick={() => m.mutate({ refundPct: d.online ? (Number(pct) as 0 | 50 | 100) : undefined, reason: reason || undefined, notify }, { onSuccess: (r) => (toast.success(r.refundAmount > 0 ? `Cancelled · ${formatINR(r.refundAmount)} refund started` : "Booking cancelled"), done()), onError: (e) => toast.error(e.message) })}>
         Cancel this booking
       </Button>
     </div>
@@ -387,7 +387,7 @@ function Move({ id, d, done }: { id: string; d: Detail; done: () => void }) {
             const ok = free(court, s.startMins);
             const isCur = cur.ymd === date && cur.mins === s.startMins && s.booking?.code === d.booking.code;
             return (
-              <button key={s.startMins} type="button" disabled={!ok || isCur} aria-pressed={startMins === s.startMins} onClick={() => setStart(s.startMins)} className={`h-9 rounded-lg border px-2.5 text-[13px] font-semibold tabular-nums disabled:opacity-40 ${startMins === s.startMins ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+              <button key={s.startMins} type="button" disabled={!ok || isCur} aria-pressed={startMins === s.startMins} onClick={() => setStart(s.startMins)} className={`h-9 rounded-lg border px-2.5 text-[13px] font-semibold tabular-nums disabled:opacity-40 ${startMins === s.startMins ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
                 {formatMins(s.startMins, { compact: true })}
               </button>
             );

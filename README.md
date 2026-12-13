@@ -1,4 +1,4 @@
-# local.
+# tonite
 
 Everything to do in your city: events, workshops, meetups, exhibitions, competitions and sports courts. See [PLAN.md](PLAN.md) for the product plan.
 
@@ -6,7 +6,7 @@ Everything to do in your city: events, workshops, meetups, exhibitions, competit
 
 ```bash
 npm install
-npm run dev          # http://localhost:3000 — creates ./data/local.db with reference data on first run
+npm run dev          # http://localhost:3000 — creates ./data/tonite.db with reference data on first run
 npm run db:demo      # optional: load the demo dataset (fake users, hosts, listings, bookings) for local work
 npm test             # unit + backend integration tests (each file gets its own temp SQLite database)
 npm run test:postgres  # the same suite on Postgres (in-process PGlite), to keep the SQL portable
@@ -33,11 +33,11 @@ npm run crawl        # refresh Nagpur's real listings from District + KheloMore 
 
 | `DATABASE_URL` | Driver |
 |---|---|
-| `file:./data/local.db` (default) | SQLite (`better-sqlite3`, bundled) |
+| `file:./data/tonite.db` (default) | SQLite (`better-sqlite3`, bundled) |
 | `postgres://…` | Postgres (`npm i pg`) |
 | `mysql://…` | MySQL (`npm i mysql2`) |
 | `libsql://…` + `DATABASE_AUTH_TOKEN` | Turso (`npm i @libsql/kysely-libsql @libsql/client`) |
-| `libsql+file:./data/local.db` | libSQL's engine on a local file (same packages) |
+| `libsql+file:./data/tonite.db` | libSQL's engine on a local file (same packages) |
 
 The full test suite is verified on all four engines: SQLite, Postgres, MySQL 8 and libSQL.
 

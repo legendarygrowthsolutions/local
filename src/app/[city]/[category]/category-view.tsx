@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getAreas, getCategories, getCity, resolveCategory } from "@/services/catalog";
-import { searchListings, type PriceFilter, type SortKey } from "@/services/discover";
+import { cityPageCounts, searchListings, type PriceFilter, type SortKey } from "@/services/discover";
+import { EVENTS_SLUG, shownUnderEvents } from "@/lib/event-groups";
 import { Explorer, type ExplorerFilters } from "@/components/listing/explorer";
 import { breadcrumbs, JsonLd } from "@/lib/seo";
 import { itemList } from "@/lib/seo-itemlist";
@@ -69,8 +70,21 @@ export async function CategoryView({ params, searchParams }: { params: CategoryP
   const sportPage = isSports ? await getSportPage(city, sub?.slug) : null;
   const theme = sportTheme(sub?.slug);
   const title = categoryTitle(category.name, sub?.name, city.name, isSports);
+  // Meetups and activities are presented as part of Events (src/lib/event-groups.ts): their pages show
+  // the Events chip row with their own chip lit, and sit under Events in the breadcrumb.
+  const events = category.slug === EVENTS_SLUG ? category : shownUnderEvents(category.slug) ? cats.find((c) => c.parentId === null && c.slug === EVENTS_SLUG) : undefined;
+  const { counts } = events ? await cityPageCounts(city) : { counts: null };
+  const chips = events && [
+    { href: `/${city.slug}/${events.slug}`, label: "All", active: category.id === events.id && !sub },
+    ...cats.filter((c) => c.parentId === events.id && !c.hidden).map((c) => ({ href: `/${city.slug}/${events.slug}/${c.slug}`, label: c.name, active: sub?.id === c.id })),
+    // A chip for each of them that has something on, or that you are looking at.
+    ...cats
+      .filter((c) => c.parentId === null && shownUnderEvents(c.slug) && !c.hidden && (c.id === category.id || (counts?.get(`/${city.slug}/${c.slug}`) ?? 0) > 0))
+      .map((c) => ({ href: `/${city.slug}/${c.slug}`, label: c.name, active: c.id === category.id })),
+  ];
   const crumbs = [
     { name: city.name, path: `/${city.slug}` },
+    ...(events && events.id !== category.id ? [{ name: events.name, path: `/${city.slug}/${events.slug}` }] : []),
     { name: category.name, path: `/${city.slug}/${category.slug}` },
     ...(sub ? [{ name: sub.name, path: `/${city.slug}/${category.slug}/${sub.slug}` }] : []),
   ];
@@ -87,6 +101,7 @@ export async function CategoryView({ params, searchParams }: { params: CategoryP
           category={category}
           sub={sub}
           subcategories={cats.filter((c) => c.parentId === category.id)}
+          chips={chips || undefined}
           areas={areas}
           initial={initial}
           initialFilters={filters}

@@ -23,7 +23,8 @@ export const PhoneSchema = z
   .string()
   .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number");
 
-export const OtpSendSchema = z.object({ phone: PhoneSchema, channel: z.enum(["sms", "whatsapp"]).default("sms") });
+/** No channel = the server picks (WhatsApp first when it is set up). */
+export const OtpSendSchema = z.object({ phone: PhoneSchema, channel: z.enum(["sms", "whatsapp"]).optional() });
 export const OtpVerifySchema = z.object({
   phone: PhoneSchema,
   code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code"),

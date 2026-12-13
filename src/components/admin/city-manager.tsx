@@ -33,11 +33,11 @@ export function CityManager({ cities }: { cities: Row[] }) {
         return (
           <section key={c.id} className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-5">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="grid size-11 place-items-center rounded-xl bg-field font-display text-lg font-bold">{c.name[0]}</span>
+              <span className="grid size-11 place-items-center rounded-xl bg-field text-lg font-semibold">{c.name[0]}</span>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 font-semibold">
                   {c.name}
-                  <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", c.active ? "bg-free-tint text-free" : "bg-field text-muted")}>{c.active ? "Live" : "Hidden"}</span>
+                  <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", c.active ? "bg-free-tint text-free" : "bg-field text-muted")}>{c.active ? "Live" : "Hidden"}</span>
                 </p>
                 <p className="text-xs text-muted">
                   /{c.slug} · {c.state} · {c.lat.toFixed(3)}, {c.lng.toFixed(3)} · {c.listings} live listings · {c.hosts} hosts

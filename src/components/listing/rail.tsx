@@ -6,11 +6,11 @@ import { ListingCard } from "./listing-card";
 export function RailHeader({ id, title, href }: { id: string; title: React.ReactNode; href?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 px-5 md:px-0">
-      <h2 id={id} className="font-display text-xl font-extrabold leading-tight md:text-[30px]">
+      <h2 id={id} className="font-display text-xl font-medium leading-tight md:text-[30px]">
         {title}
       </h2>
       {href && (
-        <Link href={href} className="shrink-0 text-[13px] font-bold text-brand hover:underline md:text-sm">
+        <Link href={href} className="shrink-0 text-[13px] font-semibold text-brand hover:underline md:text-sm">
           See all<span className="max-md:hidden"> →</span>
         </Link>
       )}

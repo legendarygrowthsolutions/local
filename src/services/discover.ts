@@ -1,4 +1,6 @@
 import { platformOffers } from "@/lib/events/offers";
+import { EVENTS_SLUG, onCategoryPage, shownUnderEvents } from "@/lib/event-groups";
+import { khelomoreCityUrl, sportsBookedElsewhere } from "@/lib/sports-booking";
 import "server-only";
 import { isBookableByLink, isPublic } from "./visibility";
 import { canOperate, isStandalone } from "./organiser";
@@ -155,7 +157,7 @@ export async function searchListings(params: SearchParams, now = new Date()): Pr
   const terms = q ? q.split(/\s+/).filter(Boolean) : [];
 
   let rows = entries.filter((e) => {
-    if (params.category && e.card.categorySlug !== params.category) return false;
+    if (params.category && !onCategoryPage(e.card.categorySlug, params.category)) return false;
     if (params.sub && !e.subSlugs.includes(params.sub)) return false;
     if (params.area && e.areaSlug !== params.area) return false;
     if (dates && e.dates !== "always" && ![...e.dates].some((d) => dates.has(d))) return false;
@@ -229,6 +231,20 @@ export async function getFeaturedEvents(citySlug: string, limit = 4, now = new D
     .sort((a, b) => a.featuredRank! - b.featuredRank!)
     .slice(0, limit)
     .map((e) => e.card);
+}
+
+/** Explore start screen: the featured events, or when nothing is featured, the events starting soonest. */
+export async function getSearchStart(citySlug: string, limit = 4, now = new Date()): Promise<{ featured: boolean; items: ListingCard[] }> {
+  const featured = await getFeaturedEvents(citySlug, limit, now);
+  if (featured.length) return { featured: true, items: featured };
+  const city = await cityOr404(citySlug);
+  const { entries } = await allCards(city, now);
+  const soonest = entries
+    .filter((e) => e.card.kind === "event" && e.card.startsAt)
+    .sort((a, b) => a.card.startsAt!.localeCompare(b.card.startsAt!))
+    .slice(0, limit)
+    .map((e) => e.card);
+  return { featured: false, items: soonest };
 }
 
 export async function getHome(citySlug: string, user: User | null, now = new Date()): Promise<HomePayload> {
@@ -438,6 +454,7 @@ async function buildVenueDetail(city: City, id: string, now: Date): Promise<Venu
     sportSummaries,
     priceFrom: card.priceFrom ?? 0,
     similar,
+    bookingUrl: sportsBookedElsewhere() ? ((await repo.ratings.summaries("venue", venue.id)).find((r) => r.source === "khelomore")?.sourceUrl ?? khelomoreCityUrl(city.slug)) : null,
   };
 }
 
@@ -497,6 +514,8 @@ export async function cityPageCounts(city: City, now = new Date()) {
   for (const e of entries) {
     bump(`/${city.slug}`);
     bump(`/${city.slug}/${e.card.categorySlug}`);
+    // Meetups and activities are also listed on the Events page.
+    if (shownUnderEvents(e.card.categorySlug)) bump(`/${city.slug}/${EVENTS_SLUG}`);
     for (const s of e.subSlugs) {
       const sub = ctx.categories.find((c) => c.slug === s && c.parentId !== null);
       const parent = sub && ctx.categories.find((c) => c.id === sub.parentId);

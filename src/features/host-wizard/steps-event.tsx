@@ -10,7 +10,7 @@ import { formatINR } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { dateRangeSessions, sessionsForSchedule, weekly } from "./defaults";
 import { Card, Counter, Field, inputCls, NumberInput, TimeInput } from "./fields";
-import { ChipSelect, LinesEditor, MediaPicker, QuestionsEditor } from "./steps-shared";
+import { ChipSelect, LinesEditor, MediaPicker, QuestionsEditor, TermsEditor } from "./steps-shared";
 import type { WizardCatalog, WizardHost } from "./types";
 
 type P = { v: EventListingInput; set: (p: Partial<EventListingInput>) => void; errors: Record<string, string>; catalog: WizardCatalog; host: WizardHost };
@@ -112,9 +112,9 @@ export function EventSetup({ v, set, errors, catalog, host }: P) {
   return (
     <>
       {tpl && variants.length > 1 && (
-        <section className="flex flex-col gap-4 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
-          <h2 className="font-display text-lg font-bold">{tpl.bookingMode === "ticketed" ? "Ticket schedule" : "Schedule"}</h2>
-          <div className="flex flex-wrap gap-[3px] rounded-[10px] bg-[#efefea] p-[3px]" role="radiogroup" aria-label="Schedule">
+        <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
+          <h2 className="text-lg font-semibold">{tpl.bookingMode === "ticketed" ? "Ticket schedule" : "Schedule"}</h2>
+          <div className="flex flex-wrap gap-[3px] rounded-lg bg-field p-[3px]" role="radiogroup" aria-label="Schedule">
             {variants.map((t) => {
               const disabled = t.pricing === "paid" && locked;
               const on = t.id === v.templateId;
@@ -126,7 +126,7 @@ export function EventSetup({ v, set, errors, catalog, host }: P) {
                   aria-checked={on}
                   disabled={disabled}
                   onClick={() => set(applyTemplate(v, t, locked))}
-                  className={cn("inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition-colors disabled:opacity-50", on ? "bg-surface text-ink shadow-[0_1px_2px_rgba(20,18,31,.08)]" : "text-muted")}
+                  className={cn("inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition-colors disabled:opacity-50", on ? "bg-surface text-ink shadow-soft" : "text-muted")}
                 >
                   {t.name.replace(/^Ticketed \((.*)\)$/, "$1")}
                   {disabled && <Lock className="size-3" aria-hidden />}
@@ -379,7 +379,7 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
   );
 }
 
-export function EventPolicies({ v, set, catalog }: P) {
+export function EventPolicies({ v, set, catalog, errors }: P) {
   const tpl = catalog.templates.find((t) => t.id === v.templateId);
   const c = tpl?.cancellation;
   return (
@@ -387,6 +387,8 @@ export function EventPolicies({ v, set, catalog }: P) {
       <Card title="Things to know" sub="Short, practical points shown on the listing.">
         <LinesEditor lines={v.thingsToKnow} onChange={(thingsToKnow) => set({ thingsToKnow })} placeholder="e.g. Entry from 30 minutes before start" />
       </Card>
+      {/* Listing-only events (no booking here) can show terms, but there's no checkout to agree at. */}
+      <TermsEditor terms={v.terms} onChange={(terms) => set({ terms })} error={errors.terms} canRequire={tpl?.bookingMode !== "none"} />
       {tpl && tpl.bookingMode !== "none" && (
         <Card title="Questions for attendees" sub={tpl.bookingMode === "registration" ? "Team name and size are always asked. Add anything else you need." : "Asked at checkout. Keep it short."}>
           <QuestionsEditor fields={v.formFields} onChange={(formFields) => set({ formFields })} />
@@ -402,7 +404,7 @@ export function EventPolicies({ v, set, catalog }: P) {
           <p className="text-[15px]">
             {c.policy === "none" ? "Non-refundable." : c.policy === "full_until" ? `Full refund up to ${c.hoursBefore} hours before the start.` : `${c.refundPct}% refund up to ${c.hoursBefore} hours before the start.`}
           </p>
-          <p className="text-sm text-muted">Set by the local. team for “{tpl?.name}”. Contact support if you need a different policy.</p>
+          <p className="text-sm text-muted">Set by the tonite team for “{tpl?.name}”. Contact support if you need a different policy.</p>
         </Card>
       )}
     </>

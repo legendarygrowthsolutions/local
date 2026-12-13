@@ -89,7 +89,7 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
       <div className="flex flex-col gap-1">
         <Crumbs crumbs={crumbs} />
         <div className="px-5 md:px-0">
-          <h1 className="font-display text-2xl font-extrabold md:text-4xl">{title}</h1>
+          <h1 className="font-display text-2xl font-medium md:text-4xl">{title}</h1>
         </div>
       </div>
 
@@ -104,10 +104,10 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition-colors",
-                  active ? "border-ink bg-ink text-white" : "border-line-strong bg-surface hover:border-ink/30",
+                  active ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface hover:border-ink/30",
                 )}
               >
-                {a.name} <span className={active ? "text-white/70" : "text-muted"}>{a.count}</span>
+                {a.name} <span className={active ? "text-surface/70" : "text-muted"}>{a.count}</span>
               </Link>
             );
           })}
@@ -131,7 +131,7 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
             title={`No ${type.plural.toLowerCase()} listed yet`}
             body={`We haven't added ${type.plural.toLowerCase()} in ${city.name} yet.`}
             action={
-              <Link href={placesIndexPath(city.slug)} className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-white">
+              <Link href={placesIndexPath(city.slug)} className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-surface">
                 All places in {city.name}
               </Link>
             }

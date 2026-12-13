@@ -16,7 +16,7 @@ export function Stars({ value, className }: { value: number; className?: string 
   return (
     <span className={cn("inline-flex", className)} aria-label={`${value} out of 5`}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Star key={n} className={cn("size-3.5", n <= Math.round(value) ? "fill-[#f5a623] text-[#f5a623]" : "text-line-strong")} aria-hidden />
+        <Star key={n} className={cn("size-3.5", n <= Math.round(value) ? "fill-brand text-brand" : "text-line-strong")} aria-hidden />
       ))}
     </span>
   );
@@ -28,7 +28,7 @@ export function StarInput({ value, onChange }: { value: number; onChange: (n: nu
     <span className="inline-flex gap-0.5" role="radiogroup" aria-label="Stars">
       {[1, 2, 3, 4, 5].map((n) => (
         <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} star${n === 1 ? "" : "s"}`} onClick={() => onChange(n)} className="p-0.5">
-          <Star className={cn("size-6", n <= value ? "fill-[#f5a623] text-[#f5a623]" : "text-line-strong")} aria-hidden />
+          <Star className={cn("size-6", n <= value ? "fill-brand text-brand" : "text-line-strong")} aria-hidden />
         </button>
       ))}
     </span>
@@ -54,7 +54,7 @@ export function TargetPicker({ value, onPick }: { value: ReviewTargetInfo | null
     return (
       <div className="flex items-center gap-2 rounded-xl border border-line bg-field/60 px-3 py-2 text-sm">
         <span className="min-w-0 flex-1">
-          <span className="mr-1.5 rounded-full bg-surface px-1.5 py-px text-[11px] font-bold text-muted">{REVIEW_TARGET_LABEL[value.kind]}</span>
+          <span className="mr-1.5 rounded-full bg-surface px-1.5 py-px text-[11px] font-medium text-muted">{REVIEW_TARGET_LABEL[value.kind]}</span>
           <b>{value.name}</b>
           {value.sub && <span className="block text-xs text-muted">{value.sub}</span>}
         </span>
@@ -84,7 +84,7 @@ export function TargetPicker({ value, onPick }: { value: ReviewTargetInfo | null
           {items.map((t) => (
             <li key={`${t.kind}:${t.id}`}>
               <button type="button" onClick={() => onPick(t)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-field">
-                <span className="rounded-full bg-field px-1.5 py-px text-[11px] font-bold text-muted">{REVIEW_TARGET_LABEL[t.kind]}</span>
+                <span className="rounded-full bg-field px-1.5 py-px text-[11px] font-medium text-muted">{REVIEW_TARGET_LABEL[t.kind]}</span>
                 <span className="min-w-0 flex-1">
                   <b>{t.name}</b>
                   {t.sub && <span className="block truncate text-xs text-muted">{t.sub}</span>}

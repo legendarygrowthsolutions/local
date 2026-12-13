@@ -4,8 +4,8 @@ test.describe("discovery", () => {
   test("home → category → tap a card → detail (card covers morph via view transitions)", async ({ page }) => {
     await page.goto("/nagpur");
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    await page.getByRole("link", { name: "Activities", exact: true }).first().click();
-    await expect(page).toHaveURL(/\/nagpur\/activities/);
+    await page.getByRole("link", { name: "Events", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/nagpur\/events/);
     const first = page.locator("main a[href*='/e/']").first();
     const title = (await first.locator("h3").textContent())!.trim();
     await first.locator("img").first().click(); // tap the cover photo, as people do
@@ -27,9 +27,10 @@ test.describe("discovery", () => {
     await expect(page).toHaveURL(/price=free/);
   });
 
-  test("only Nagpur is live: the root goes straight there and hidden cities 404", async ({ page }) => {
+  test("only Nagpur is live: the root shows its home with no redirect and hidden cities 404", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveURL(/\/nagpur$/);
+    await expect(page).toHaveURL(/localhost:\d+\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Things to do in Nagpur" })).toBeAttached();
     expect((await page.goto("/mumbai"))?.status()).toBe(404);
     expect((await page.goto("/pune"))?.status()).toBe(404);
   });

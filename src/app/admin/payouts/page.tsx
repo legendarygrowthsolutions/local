@@ -25,18 +25,18 @@ export default async function PayoutsPage() {
         <Stat label="Platform fees · this week" value={formatINR(d.current.fees)} sub={`Convenience fee + GST. Coupons cost ${formatINR(d.current.couponCost)}`} />
       </div>
 
-      <section className="rounded-2xl border border-[#e6e6e1] bg-surface">
-        <h2 className="px-5 pb-1 pt-4 font-display text-lg font-bold">Due for payout</h2>
+      <section className="rounded-2xl border border-line bg-surface">
+        <h2 className="px-5 pb-1 pt-4 text-lg font-semibold">Due for payout</h2>
         <DuePayouts rows={d.due} today={today} />
       </section>
 
-      <section className="rounded-2xl border border-[#e6e6e1] bg-surface">
+      <section className="rounded-2xl border border-line bg-surface">
         <PayoutHistory rows={d.history} />
       </section>
 
-      <section className="overflow-x-auto rounded-2xl border border-[#e6e6e1] bg-surface">
+      <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <div className="flex items-center justify-between px-5 pb-1 pt-4">
-          <h2 className="font-display text-lg font-bold">Fees by journey template</h2>
+          <h2 className="text-lg font-semibold">Fees by journey template</h2>
           <Link href="/admin/templates" className="text-[13px] font-semibold text-brand">
             Edit in templates →
           </Link>
@@ -45,7 +45,7 @@ export default async function PayoutsPage() {
           <thead>
             <tr className="text-left text-xs text-muted">
               {["Template", "Convenience fee", "GST on fee", "Host can absorb"].map((h) => (
-                <th key={h} className="border-b border-[#e6e6e1] px-5 py-2.5 font-semibold">
+                <th key={h} className="border-b border-line px-5 py-2.5 font-semibold">
                   {h}
                 </th>
               ))}
@@ -73,9 +73,9 @@ export default async function PayoutsPage() {
 
 function Stat({ label, value, sub, dark }: { label: string; value: string; sub: string; dark?: boolean }) {
   return (
-    <div className={cn("flex flex-col gap-1.5 rounded-2xl border p-[18px]", dark ? "border-feature bg-feature text-white" : "border-[#e6e6e1] bg-surface")}>
+    <div className={cn("flex flex-col gap-1.5 rounded-2xl border p-[20px]", dark ? "border-feature bg-feature text-white" : "border-line bg-surface")}>
       <span className={cn("text-[13px]", dark ? "text-feature-muted" : "text-muted")}>{label}</span>
-      <b className="font-display text-[28px] font-bold leading-tight">{value}</b>
+      <b className="text-[28px] font-semibold leading-tight">{value}</b>
       <span className={cn("text-[13px]", dark ? "text-feature-muted" : "text-muted")}>{sub}</span>
     </div>
   );

@@ -22,7 +22,7 @@ export function SharePanel({ origin, shareToken, onRegenerateAction }: { origin:
 
   return (
     <section className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4 md:p-5">
-      <h2 className="font-display text-lg font-bold">Share link</h2>
+      <h2 className="text-lg font-semibold">Share link</h2>
       <p className="break-all rounded-xl bg-field px-3.5 py-3 text-sm">{url}</p>
       <div className="flex flex-wrap items-center gap-4">
         <div className="rounded-xl bg-white p-3">

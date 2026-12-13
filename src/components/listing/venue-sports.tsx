@@ -4,22 +4,23 @@ import { useState } from "react";
 import type { VenueDetail } from "@/contracts";
 import { formatINR } from "@/lib/pricing";
 import { perPlayer } from "@/lib/sports/themes";
+import { SPORTS_BOOKING_PARTNER } from "@/lib/sports-booking";
 import { cn } from "@/lib/utils";
 import { StickyCta } from "./sticky-cta";
 
 /** Wireframe 10: sport picker → that sport's courts → sticky "Book a slot" deep-linked to the sport. */
-export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "resources" | "sportSummaries"> }) {
-  const { venue, resources, sportSummaries } = detail;
+export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "resources" | "sportSummaries" | "bookingUrl"> }) {
+  const { venue, resources, sportSummaries, bookingUrl } = detail;
   const [sport, setSport] = useState(sportSummaries[0]?.slug);
   const current = sportSummaries.find((s) => s.slug === sport) ?? sportSummaries[0];
   const courts = resources.filter((r) => r.sport === current?.slug);
-  const href = `/book/v/${venue.id}${current ? `?sport=${current.slug}` : ""}`;
+  const href = bookingUrl ?? `/book/v/${venue.id}${current ? `?sport=${current.slug}` : ""}`;
   const split = perPlayer(current?.slug, current?.priceFrom ?? 0);
   return (
     <>
       {sportSummaries.length > 1 && (
         <section className="flex flex-col gap-2.5">
-          <h2 className="font-display text-lg font-extrabold md:text-xl">Pick a sport</h2>
+          <h2 className="text-lg font-semibold md:text-xl">Pick a sport</h2>
           <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:px-0" role="radiogroup" aria-label="Sport">
             {sportSummaries.map((s) => {
               const on = s.slug === current?.slug;
@@ -44,7 +45,7 @@ export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "r
       )}
 
       <section className="flex flex-col">
-        <h2 className="mb-1 font-display text-lg font-extrabold md:text-xl">{current?.name} courts</h2>
+        <h2 className="mb-1 text-lg font-semibold md:text-xl">{current?.name} courts</h2>
         <ul>
           {courts.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-3 border-b border-line py-3 text-sm last:border-0">
@@ -61,7 +62,7 @@ export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "r
         </ul>
         {split && current && (
           <p className="mt-2 flex items-baseline gap-2 rounded-2xl bg-tint px-4 py-3 text-sm">
-            <b className="font-display text-lg text-brand-ink">{formatINR(split.each)} each</b>
+            <b className="text-lg text-brand-ink">{formatINR(split.each)} each</b>
             <span className="text-muted">
               for {split.label}: {formatINR(current.priceFrom)}/hr split {split.players} ways
             </span>
@@ -79,7 +80,8 @@ export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "r
         }
         note={split ? `${formatINR(split.each)} each for ${split.label}` : undefined}
         href={href}
-        label="Book a slot"
+        label={bookingUrl ? `Book on ${SPORTS_BOOKING_PARTNER}` : "Book a slot"}
+        external={!!bookingUrl}
       />
     </>
   );

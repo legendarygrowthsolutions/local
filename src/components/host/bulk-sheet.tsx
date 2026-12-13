@@ -77,7 +77,7 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, isOwner }: {
             {schedule.resources.map((r) => {
               const on = resourceIds.includes(r.resource.id);
               return (
-                <button key={r.resource.id} type="button" aria-pressed={on} onClick={() => setRes(on ? resourceIds.filter((x) => x !== r.resource.id) : [...resourceIds, r.resource.id])} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${on ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+                <button key={r.resource.id} type="button" aria-pressed={on} onClick={() => setRes(on ? resourceIds.filter((x) => x !== r.resource.id) : [...resourceIds, r.resource.id])} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${on ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
                   {r.resource.name}
                 </button>
               );
@@ -124,7 +124,7 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, isOwner }: {
           <Field label="Reason">
             <div className="flex flex-wrap gap-2">
               {["Coaching", "Maintenance", "League", "Private event", "Closed"].map((r) => (
-                <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${reason === r ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+                <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)} className={`h-9 rounded-full border px-3 text-[13px] font-semibold ${reason === r ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
                   {r}
                 </button>
               ))}

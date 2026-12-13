@@ -98,7 +98,7 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
             <Panel title="Court occupancy">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs font-semibold text-muted">
+                  <tr className="text-left text-xs font-medium text-muted">
                     <th className="px-4 py-2.5 md:px-5">Court</th>
                     <th className="px-2 py-2.5">Booked</th>
                     <th className="w-[40%] px-2 py-2.5">Occupancy</th>
@@ -190,7 +190,7 @@ function Bars({ rows, legend, dense }: { rows: { key: string; label: string; tit
       {legend && (
         <ul className="flex gap-4 text-xs text-muted">
           <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand" aria-hidden /> {legend[0]}</li>
-          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[#9AA7A5]" aria-hidden /> {legend[1]}</li>
+          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-muted/45" aria-hidden /> {legend[1]}</li>
         </ul>
       )}
       <ol className="flex h-36 items-end gap-[3px]" aria-label="Bar chart">
@@ -199,13 +199,13 @@ function Bars({ rows, legend, dense }: { rows: { key: string; label: string; tit
           const hB = (((x.b ?? 0) / max) * 100).toFixed(1);
           return (
             <li key={x.key} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end" title={x.title}>
-              {!!x.b && <span className="block w-full rounded-t-[3px] bg-[#9AA7A5] group-hover:bg-[#7E8C8A]" style={{ height: `${hB}%` }} />}
+              {!!x.b && <span className="block w-full rounded-t-[3px] bg-muted/45 group-hover:bg-muted/60" style={{ height: `${hB}%` }} />}
               <span className={cn("block w-full bg-brand group-hover:bg-brand-hover", x.b ? "mt-[2px]" : "rounded-t-[3px]")} style={{ height: `${hA}%`, minHeight: x.a ? 2 : 0 }} />
             </li>
           );
         })}
       </ol>
-      <ol className="flex gap-[3px] text-[10px] text-muted" aria-hidden>
+      <ol className="flex gap-[3px] text-[11px] text-muted" aria-hidden>
         {rows.map((x, i) => (
           <li key={x.key} className="min-w-0 flex-1 truncate text-center tabular-nums">{dense && i % Math.ceil(rows.length / 12) !== 0 ? "" : x.label}</li>
         ))}

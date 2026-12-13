@@ -68,7 +68,7 @@ export function ChargeScreen() {
         <>
           <div className="flex justify-between gap-3 text-muted"><dt>Items</dt><dd className="tabular-nums">{rupees(priced.listed)}</dd></div>
           <div className="flex justify-between gap-3 font-semibold text-free"><dt className="min-w-0 [overflow-wrap:anywhere]">{priced.discount.name}</dt><dd className="tabular-nums">−{rupees(priced.discount.amount)}</dd></div>
-          {(priced.gst <= 0 || booth.gstInclusive) && <div className="flex justify-between gap-3 font-bold"><dt>Total</dt><dd className="tabular-nums">{rupees(priced.total)}</dd></div>}
+          {(priced.gst <= 0 || booth.gstInclusive) && <div className="flex justify-between gap-3 font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupees(priced.total)}</dd></div>}
         </>
       )}
       {priced.gst <= 0 ? null : booth.gstInclusive ? (
@@ -77,7 +77,7 @@ export function ChargeScreen() {
         <>
           <div className="flex justify-between gap-3 text-muted"><dt>Subtotal</dt><dd className="tabular-nums">{rupees(priced.subtotal)}</dd></div>
           <div className="flex justify-between gap-3 text-muted"><dt>GST {gstRateLabel(booth.gstRate)}</dt><dd className="tabular-nums">{rupees(priced.gst)}</dd></div>
-          <div className="flex justify-between gap-3 font-bold"><dt>Total</dt><dd className="tabular-nums">{rupees(priced.total)}</dd></div>
+          <div className="flex justify-between gap-3 font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupees(priced.total)}</dd></div>
         </>
       )}
       {memberRules.map((r) => (
@@ -193,8 +193,8 @@ export function ChargeScreen() {
         {done.entry.orderNo != null && (
           <div className="flex items-center justify-between gap-3 rounded-[20px] border-2 border-ink px-5 py-3">
             <div>
-              <p className="text-sm font-bold uppercase tracking-wide text-muted">Order</p>
-              <p className="font-display text-5xl font-extrabold tabular-nums">#{done.entry.orderNo}</p>
+              <p className="text-sm font-medium text-muted">Order</p>
+              <p className="text-5xl font-semibold tabular-nums">#{done.entry.orderNo}</p>
             </div>
             {kotOn && <Button size="lg" variant="secondary" className="h-14" onClick={() => printOrder(done.entry)}><Printer className="size-5" /> {booth?.kotMode === "auto" ? "Print again" : "Print KOT"}</Button>}
           </div>
@@ -213,12 +213,12 @@ export function ChargeScreen() {
     return (
       <div className="mx-auto flex max-w-md flex-col gap-4">
         {notice}
-        <div role="alert" className="flex flex-col gap-3 rounded-[24px] bg-feature p-5 text-white">
-          <p className="text-sm font-bold uppercase tracking-wide text-feature-muted">{offer.tags.length ? `Member: ${offer.tags.join(", ")}` : "Member discount"}{offer.holder ? ` · ${offer.holder}` : ""}</p>
-          <p className="font-display text-2xl font-extrabold leading-tight [overflow-wrap:anywhere]">{offer.name}: {rupees(offer.amount)} off</p>
+        <div role="alert" className="flex flex-col gap-3 rounded-3xl bg-feature p-5 text-white">
+          <p className="text-sm font-medium text-feature-muted">{offer.tags.length ? `Member: ${offer.tags.join(", ")}` : "Member discount"}{offer.holder ? ` · ${offer.holder}` : ""}</p>
+          <p className="font-display text-2xl font-medium leading-tight [overflow-wrap:anywhere]">{offer.name}: {rupees(offer.amount)} off</p>
           <dl className="flex flex-col gap-1 text-base">
             <div className="flex justify-between gap-3 opacity-80"><dt>Total before</dt><dd className="tabular-nums line-through">{rupees(offer.was)}</dd></div>
-            <div className="flex items-baseline justify-between gap-3 font-bold"><dt>New total</dt><dd className="font-display text-5xl font-extrabold tabular-nums">{rupees(offer.total)}</dd></div>
+            <div className="flex items-baseline justify-between gap-3 font-semibold"><dt>New total</dt><dd className="text-5xl font-semibold tabular-nums">{rupees(offer.total)}</dd></div>
             <div className="flex justify-between gap-3 opacity-80"><dt>On the card</dt><dd className="tabular-nums">{rupees(offer.balance)}</dd></div>
           </dl>
           <p className="text-base">Nothing has been charged yet. Tell the customer the new total, then confirm.</p>
@@ -239,7 +239,7 @@ export function ChargeScreen() {
             <PanelButton disabled={blocked} onClick={() => pay(short.uid, "upi", short.total)}>{rupees(short.shortBy)} by UPI</PanelButton>
             <PanelButton disabled={blocked} onClick={() => pay(short.uid, "card", short.total)}>{rupees(short.shortBy)} by card</PanelButton>
           </div>
-          <Button size="lg" block variant="ghost" className="text-white hover:bg-white/15" onClick={() => { setShort(null); setStep("build"); }}>
+          <Button size="lg" block variant="ghost" className="text-current hover:bg-white/15" onClick={() => { setShort(null); setStep("build"); }}>
             Cancel
           </Button>
         </ResultPanel>
@@ -252,7 +252,7 @@ export function ChargeScreen() {
       <div className="mx-auto flex max-w-md flex-col gap-4">
         <ResultPanel tone="bad" title="Not charged" sub={failed.code === "card_not_found" ? "This card hasn't been issued for this event." : failed.code === "card_replaced" && failed.extra.replacementUid ? `This card was replaced by ${String(failed.extra.replacementUid)}. Ask for the new card.` : undefined}>
           <PanelButton autoFocus onClick={() => setFailed(null)}>Try another card</PanelButton>
-          <Button size="lg" block variant="ghost" className="text-white hover:bg-white/15" onClick={startOver}>Cancel order</Button>
+          <Button size="lg" block variant="ghost" className="text-current hover:bg-white/15" onClick={startOver}>Cancel order</Button>
         </ResultPanel>
         {failed.code !== "card_not_found" && failed.code !== "card_replaced" && <ErrorNote error={failed} permission="charge" />}
       </div>
@@ -290,7 +290,7 @@ export function ChargeScreen() {
         {allowCustom && things.length > 0 && (
           <div className="grid grid-cols-2 gap-2" role="tablist">
             {(["menu", "custom"] as const).map((m) => (
-              <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={cn("h-12 rounded-xl border-2 text-base font-bold", mode === m ? "border-brand bg-tint text-brand-ink" : "border-line-strong bg-surface")}>
+              <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={cn("h-12 rounded-xl border-2 text-base font-semibold", mode === m ? "border-brand bg-tint text-brand-ink" : "border-line-strong bg-surface")}>
                 {m === "menu" ? "Menu" : extra > 0 ? `Custom amount · ${rupees(extra)}` : "Custom amount"}
               </button>
             ))}
@@ -307,9 +307,9 @@ export function ChargeScreen() {
               return (
                 <li key={t.id}>
                   <button type="button" onClick={() => cart.add(t)} aria-label={`Add ${t.name}, ${rupees(t.price)}`} className={cn("relative flex min-h-24 w-full flex-col justify-between rounded-2xl border-2 p-3 text-left active:scale-[0.98]", n ? "border-brand bg-tint" : "border-line bg-surface")}>
-                    <span className="text-base font-bold leading-tight">{t.name}</span>
-                    <span className="text-lg font-extrabold tabular-nums">{rupees(t.price)}</span>
-                    {n > 0 && <span className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-brand text-base font-extrabold text-white">{n}</span>}
+                    <span className="text-base font-semibold leading-tight">{t.name}</span>
+                    <span className="text-lg font-semibold tabular-nums">{rupees(t.price)}</span>
+                    {n > 0 && <span className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-brand text-base font-semibold text-on-brand">{n}</span>}
                   </button>
                 </li>
               );

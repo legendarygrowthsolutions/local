@@ -34,7 +34,7 @@ export function ReviewsTable({ rows }: { rows: AdminReviewRow[] }) {
   return (
     <>
       {ids.length > 0 && (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-ink px-4 py-2.5 text-sm text-white shadow-lg">
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-feature px-4 py-2.5 text-sm text-white shadow-lg">
           <b>{ids.length} selected</b>
           <Button size="sm" variant="onDark" disabled={bulk.isPending} onClick={() => run({ action: "publish", ids })}>
             Publish
@@ -50,15 +50,15 @@ export function ReviewsTable({ rows }: { rows: AdminReviewRow[] }) {
           </button>
         </div>
       )}
-      <section className="overflow-x-auto rounded-2xl border border-[#e6e6e1] bg-surface">
+      <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[1000px] text-sm">
           <thead>
             <tr className="text-left text-xs text-muted">
-              <th className="border-b border-[#e6e6e1] px-3 py-2.5">
+              <th className="border-b border-line px-3 py-2.5">
                 <input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(rows.map((r) => r.review.id)))} className="accent-brand" />
               </th>
               {["Review", "About", "Source", "Status", ""].map((h, i) => (
-                <th key={i} className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">
+                <th key={i} className="border-b border-line px-3 py-2.5 font-semibold">
                   {h}
                 </th>
               ))}
@@ -85,7 +85,7 @@ export function ReviewsTable({ rows }: { rows: AdminReviewRow[] }) {
                   <td className="max-w-[16rem] px-3 py-3">
                     {row.target ? (
                       <>
-                        <span className="mr-1.5 rounded-full bg-field px-1.5 py-px text-[11px] font-bold text-muted">{REVIEW_TARGET_LABEL[r.targetKind]}</span>
+                        <span className="mr-1.5 rounded-full bg-field px-1.5 py-px text-[11px] font-medium text-muted">{REVIEW_TARGET_LABEL[r.targetKind]}</span>
                         <Link href={`/admin/reviews?tab=all&kind=${r.targetKind}&target=${encodeURIComponent(r.targetId)}`} className="font-semibold hover:underline">
                           {row.target.name}
                         </Link>
@@ -114,7 +114,7 @@ export function ReviewsTable({ rows }: { rows: AdminReviewRow[] }) {
                     {r.sourceRef && <span className="block max-w-[8rem] truncate font-mono text-muted" title={r.sourceRef}>{r.sourceRef}</span>}
                   </td>
                   <td className="px-3 py-3">
-                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", r.published ? "bg-free-tint text-free" : "bg-field text-muted")}>{r.published ? "Published" : "Unpublished"}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", r.published ? "bg-free-tint text-free" : "bg-field text-muted")}>{r.published ? "Published" : "Unpublished"}</span>
                     {r.publishedAt && <span className="mt-1 block text-[11px] text-muted">since {day(r.publishedAt)}</span>}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-right">
@@ -297,7 +297,7 @@ function ReviewForm({
         <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://…" className={field} />
       </label>
       {source === "google" && (
-        <p className="rounded-xl bg-[#fff4e5] px-3 py-2 text-xs text-[#8a5a00]">
+        <p className="rounded-xl bg-warn-tint px-3 py-2 text-xs text-warn">
           Google&apos;s terms don&apos;t allow copying its reviews or ratings. To show a Google Business Profile, add its link under Rating sources instead.
         </p>
       )}

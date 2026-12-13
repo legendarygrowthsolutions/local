@@ -14,15 +14,15 @@ export function HomepageCuration({ featured, candidates }: { featured: Row[]; ca
   const busy = feature.isPending || move.isPending;
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-      <section className="rounded-2xl border border-[#e6e6e1] bg-surface p-5">
-        <h2 className="mb-3 font-display text-lg font-bold">Featured now</h2>
+      <section className="rounded-2xl border border-line bg-surface p-5">
+        <h2 className="mb-3 text-lg font-semibold">Featured now</h2>
         {featured.length === 0 ? (
           <p className="text-sm text-muted">Nothing featured. The home page shows what&apos;s on this weekend instead.</p>
         ) : (
           <ol className="flex flex-col gap-2">
             {featured.map((r, i) => (
               <li key={r.id} className="flex items-center gap-3 rounded-xl border border-line p-2.5">
-                <span className="w-6 text-center font-display text-lg font-bold text-muted">{i + 1}</span>
+                <span className="w-6 text-center text-lg font-medium text-muted">{i + 1}</span>
                 <Cover media={r.media} tone={i % 4} icon="Sparkles" alt="" sizes="56px" className="size-14 flex-none rounded-lg" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{r.title}</span>
@@ -46,8 +46,8 @@ export function HomepageCuration({ featured, candidates }: { featured: Row[]; ca
           </ol>
         )}
       </section>
-      <section className="self-start rounded-2xl border border-[#e6e6e1] bg-surface p-5">
-        <h2 className="mb-3 font-display text-lg font-bold">Live and upcoming</h2>
+      <section className="self-start rounded-2xl border border-line bg-surface p-5">
+        <h2 className="mb-3 text-lg font-semibold">Live and upcoming</h2>
         {candidates.length === 0 ? (
           <p className="text-sm text-muted">Every upcoming event is already featured.</p>
         ) : (

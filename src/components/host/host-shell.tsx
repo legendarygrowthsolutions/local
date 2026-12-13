@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { useSwitchHost } from "@/lib/api/host-hooks";
-import { cn } from "@/lib/utils";
+import { Wordmark } from "@/components/ui/logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { cn, SITE_NAME } from "@/lib/utils";
 
 export interface ShellProps {
   host: { id: string; brandName: string; type: string; kycStatus: string; mode: "marketplace" | "standalone" };
@@ -51,14 +53,14 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
   const primary = items.filter((n) => ["/host", "/host/listings", "/host/bookings", "/host/checkin"].includes(n.href));
   const rest = items.filter((n) => !primary.includes(n));
   // The listing editor runs full width with its own top bar (wireframe 20).
-  if (/^\/host\/listings\/(new|[^/]+\/edit)/.test(pathname)) return <div className="min-h-dvh bg-[#fafaf7]">{children}</div>;
+  if (/^\/host\/listings\/(new|[^/]+\/edit)/.test(pathname)) return <div className="min-h-dvh bg-ground">{children}</div>;
 
   const RoleCard = (
-    <div className="flex flex-col gap-1.5 rounded-[14px] bg-tint p-3 text-[13px]">
+    <div className="flex flex-col gap-1.5 rounded-xl bg-tint p-3 text-[13px]">
       <b className="truncate">{host.brandName}</b>
       <span className={cn("font-semibold", host.kycStatus === "verified" ? "text-free" : "text-warn")}>{host.kycStatus === "verified" ? "Verified host" : "Verification pending"}</span>
       <span className="flex items-center gap-1.5">
-        <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-extrabold", role === "owner" ? "bg-brand text-white" : "bg-ink text-white")}>{role.toUpperCase()}</span>
+        <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-brand text-on-brand" : "bg-ink text-surface")}>{role.toUpperCase()}</span>
         <span className="truncate text-xs text-brand-ink">{userName}</span>
       </span>
       <span className="text-[11px] leading-[1.35] text-brand-ink">
@@ -84,13 +86,13 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
     ) : null;
 
   return (
-    <div className="min-h-dvh bg-[#fafaf7] md:grid md:grid-cols-[250px_1fr]">
+    <div className="min-h-dvh bg-ground md:grid md:grid-cols-[250px_1fr]">
       {/* Desktop sidebar (wireframe 19) */}
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto border-r border-[#e6e6e1] bg-surface px-3.5 py-5 md:flex">
-        <Link href="/host" className="px-3 pb-1 font-display text-[22px] font-bold">
-          local<span className="text-brand">.</span>
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto border-r border-line bg-surface px-3.5 py-5 md:flex">
+        <Link href="/host" className="self-start px-3 pb-1 text-brand">
+          <Wordmark />
         </Link>
-        <p className="px-3 pb-3.5 text-[11px] font-bold tracking-[0.08em] text-muted">HOST CONSOLE</p>
+        <p className="px-3 pb-3.5 text-[11px] font-medium text-muted">Host console</p>
         {memberships.length > 1 && <div className="mx-1 mb-3">{HostSwitcher}</div>}
         <nav aria-label="Host" className="flex flex-col gap-1">
           {items.map((n) => {
@@ -100,9 +102,9 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
                 key={n.href}
                 href={n.href}
                 aria-current={on ? "page" : undefined}
-                className={cn("relative flex h-[42px] items-center rounded-[10px] px-3 text-sm font-medium transition-colors", on ? "text-white" : "text-ink-2 hover:bg-field")}
+                className={cn("relative flex h-[44px] items-center rounded-lg px-3 text-sm font-medium transition-colors", on ? "text-on-brand" : "text-ink-2 hover:bg-field")}
               >
-                {on && <m.span layoutId="host-nav" className="absolute inset-0 rounded-[10px] bg-brand" />}
+                {on && <m.span layoutId="host-nav" className="absolute inset-0 rounded-lg bg-brand" />}
                 <span className="relative">{n.label}</span>
               </Link>
             );
@@ -110,24 +112,25 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
         </nav>
         <div className="mt-auto flex flex-col gap-3 pt-6">
           {isOrganiser && role === "owner" && (
-            <Link href="/host/apply" className="flex h-10 items-center justify-center rounded-[10px] border border-brand px-3 text-sm font-semibold text-brand-ink hover:bg-tint">
+            <Link href="/host/apply" className="flex h-10 items-center justify-center rounded-lg border border-brand px-3 text-sm font-semibold text-brand-ink hover:bg-tint">
               List publicly
             </Link>
           )}
           {RoleCard}
           <Link href={`/${citySlug}`} className="flex items-center gap-2 px-3 text-sm text-muted hover:text-ink">
-            <ExternalLink className="size-4" /> Back to local.
+            <ExternalLink className="size-4" /> Back to {SITE_NAME}
           </Link>
+          <ThemeToggle withLabel className="h-9 justify-start self-start px-3 text-muted hover:text-ink" />
         </div>
       </aside>
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-ground/90 px-4 backdrop-blur-md md:hidden">
-        <Link href="/host" className="font-display text-xl font-extrabold">
-          local<span className="text-brand">.</span>
+        <Link href="/host" className="flex-none text-brand">
+          <Wordmark />
         </Link>
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-muted">{host.brandName}</span>
-        <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wide", role === "owner" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{role.toUpperCase()}</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted">{host.brandName}</span>
+        <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{role.toUpperCase()}</span>
       </header>
 
       <main className="min-w-0 pb-24 md:pb-10">{children}</main>
@@ -142,7 +145,7 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
               <>
                 <span className="relative grid h-8 w-14 place-items-center">
                   {on && <m.span layoutId="host-tab" className="absolute inset-0 rounded-full bg-tint" />}
-                  <Icon className={cn("relative size-[22px]", on ? "text-brand" : "text-muted")} />
+                  <Icon className={cn("relative size-[24px]", on ? "text-brand" : "text-muted")} />
                 </span>
                 <span className={cn("text-[11px] font-semibold", on ? "text-brand-ink" : "text-muted")}>{n.label}</span>
               </>
@@ -170,9 +173,10 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
               <n.icon className="size-5 text-brand" /> {n.label}
             </Link>
           ))}
-          <Link href={`/${citySlug}`} onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-semibold text-muted hover:bg-field">
-            <ExternalLink className="size-5" /> Back to local.
+          <Link href={`/${citySlug}`} onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-medium text-muted hover:bg-field">
+            <ExternalLink className="size-5" /> Back to {SITE_NAME}
           </Link>
+          <ThemeToggle withLabel className="h-12 w-full justify-start gap-3 rounded-xl px-3 text-base text-muted" />
           {isOrganiser && role === "owner" && (
             <Link href="/host/apply" onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-semibold text-brand-ink hover:bg-field">
               <ArrowUpRight className="size-5 text-brand" /> List publicly
@@ -180,7 +184,7 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
           )}
           {memberships.length > 1 && (
             <div className="mt-2 rounded-xl bg-feature p-3">
-              <p className="mb-1 text-xs font-semibold text-feature-muted">Switch host</p>
+              <p className="mb-1 text-xs font-medium text-feature-muted">Switch host</p>
               {HostSwitcher}
             </div>
           )}
@@ -194,7 +198,7 @@ export function PageHead({ title, sub, action }: { title: string; sub?: string; 
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-display text-[28px] font-bold leading-tight md:text-[32px]">{title}</h1>
+        <h1 className="font-display text-[28px] font-medium leading-tight md:text-[32px]">{title}</h1>
         {sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}
       </div>
       {action}

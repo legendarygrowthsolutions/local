@@ -36,7 +36,7 @@ export function BrowseByDate({
   ];
   return (
     <nav aria-label="Browse by date" className={cn("no-scrollbar flex items-center gap-2 overflow-x-auto px-5 md:px-0", className)}>
-      <span className="shrink-0 text-[13px] font-semibold text-muted">Browse by date</span>
+      <span className="shrink-0 text-[13px] font-medium text-muted">Browse by date</span>
       {links.map((l) => (
         <Link
           key={l.id}
@@ -44,7 +44,7 @@ export function BrowseByDate({
           aria-current={active === l.id ? "page" : undefined}
           className={cn(
             "inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13px] font-semibold transition-colors",
-            active === l.id ? "border-ink bg-ink text-white" : "border-line-strong bg-surface hover:border-ink/30",
+            active === l.id ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface hover:border-ink/30",
           )}
         >
           {l.label}
@@ -102,10 +102,10 @@ export function TimeView({
         </nav>
         <div className="flex min-h-11 items-center gap-1.5 md:items-end md:gap-4">
           <Link href={crumbs.length > 1 ? crumbs[crumbs.length - 2].path : `/${city}`} aria-label="Back" className="-ml-2.5 grid size-11 flex-none place-items-center text-ink md:hidden">
-            <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+            <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
           </Link>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-extrabold md:text-4xl">{title}</h1>
+            <h1 className="font-display text-2xl font-medium md:text-4xl">{title}</h1>
             {blurb && <p className="mt-1 text-muted max-md:hidden">{blurb}</p>}
           </div>
         </div>
@@ -122,7 +122,7 @@ export function TimeView({
             body={empty.body}
             action={
               empty.action && (
-                <Link href={empty.action.href} className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-white">
+                <Link href={empty.action.href} className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-surface">
                   {empty.action.label}
                 </Link>
               )

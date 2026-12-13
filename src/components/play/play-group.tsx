@@ -79,8 +79,8 @@ export function PlayGroup({ group, signedIn, intent }: { group: PlayGroupView; s
     <div className="flex flex-col gap-5 px-5 md:px-0">
       <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">Open games · {city.name}</p>
-          <h1 className="mt-1 font-display text-[28px] font-bold leading-tight md:text-4xl">{sport.name} players</h1>
+          <p className="text-[11px] font-semibold text-brand">Open games · {city.name}</p>
+          <h1 className="mt-1 font-display text-[28px] font-medium leading-tight md:text-4xl">{sport.name} players</h1>
           <p className="mt-1.5 text-[15px] text-muted">Join a game that needs players, or post your own. Split the court when you meet.</p>
         </div>
         <Button size="lg" className="md:px-7" onClick={() => !needLogin() && setPosting({})} disabled={!venues.length}>
@@ -117,7 +117,7 @@ export function PlayGroup({ group, signedIn, intent }: { group: PlayGroupView; s
           <div className="flex flex-col gap-6">
             {mine.length > 0 && (
               <section className="flex flex-col gap-2.5" aria-labelledby="play-mine">
-                <h2 id="play-mine" className="text-sm font-bold">
+                <h2 id="play-mine" className="text-sm font-semibold">
                   Your games
                 </h2>
                 <ul className="grid gap-3 md:grid-cols-2">{mine.map(card)}</ul>
@@ -125,7 +125,7 @@ export function PlayGroup({ group, signedIn, intent }: { group: PlayGroupView; s
             )}
             {open.length > 0 && (
               <section className="flex flex-col gap-2.5" aria-labelledby="play-open">
-                <h2 id="play-open" className="text-sm font-bold">
+                <h2 id="play-open" className="text-sm font-semibold">
                   {near.at ? "Nearest to you" : "Coming up"}
                 </h2>
                 <ul className="grid gap-3 md:grid-cols-2">{open.map(card)}</ul>
@@ -150,7 +150,7 @@ export function PlayGroup({ group, signedIn, intent }: { group: PlayGroupView; s
             <li key={v.id} className="flex items-center gap-3 px-4 py-3">
               <Link href={v.href} className="group flex min-w-0 flex-1 items-center gap-3">
                 <span className="grid size-10 flex-none place-items-center rounded-full bg-tint text-brand" aria-hidden>
-                  <MapPin className="size-[18px]" />
+                  <MapPin className="size-[20px]" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold group-hover:underline">{v.name}</span>
@@ -221,12 +221,12 @@ export function PlayGroup({ group, signedIn, intent }: { group: PlayGroupView; s
             {joining.split && joining.totalCost != null && (
               <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-field px-4 py-3.5">
                 <div>
-                  <p className="text-[15px] font-bold">Your share</p>
+                  <p className="text-[15px] font-semibold">Your share</p>
                   <p className="text-[13px] text-muted">
                     Court {joining.perHour != null && `${formatINR(joining.perHour)}/hr, `}{formatINR(joining.totalCost)} split between {joining.joined + 2} players. Pay {hostName(joining)} directly.
                   </p>
                 </div>
-                <b className="font-display text-2xl">{formatINR(splitBill(joining.totalCost, joining.joined + 2))}</b>
+                <b className="text-2xl">{formatINR(splitBill(joining.totalCost, joining.joined + 2))}</b>
               </div>
             )}
             <p className="text-sm text-ink-2">

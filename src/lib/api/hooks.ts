@@ -71,10 +71,25 @@ export function useAvailability(venueId: string, sport?: string, date?: string) 
   });
 }
 
+/** No channel asked = the server picks (WhatsApp first when it is set up). */
+export interface OtpSent {
+  sent: boolean;
+  resendInSec: number;
+  channel: "sms" | "whatsapp";
+  expiresInMin?: number;
+  /** Which channels can carry a code, for offering the other one. */
+  channels?: { sms: boolean; whatsapp: boolean };
+  devCode?: string;
+}
+
+/** The channel to offer instead of the one just used, if it can carry a code. */
+export const otherOtpChannel = (r: Pick<OtpSent, "channel" | "channels">): "sms" | "whatsapp" | null =>
+  r.channel === "whatsapp" ? (r.channels?.sms ? "sms" : null) : r.channels?.whatsapp ? "whatsapp" : null;
+
 export function useSendOtp() {
   return useMutation({
     mutationFn: (v: { phone: string; channel?: "sms" | "whatsapp" }) =>
-      api<{ sent: boolean; resendInSec: number; channel: "sms" | "whatsapp"; devCode?: string }>("/api/auth/otp/send", { body: { phone: v.phone, channel: v.channel ?? "sms" } }),
+      api<OtpSent>("/api/auth/otp/send", { body: { phone: v.phone, ...(v.channel ? { channel: v.channel } : {}) } }),
   });
 }
 

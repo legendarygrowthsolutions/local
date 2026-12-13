@@ -59,7 +59,7 @@ export default async function PayoutsPage() {
                   <td className="px-3 py-3.5 tabular-nums text-muted">{c.refunds ? `- ${formatINR(c.refunds)}` : "Nil"}</td>
                   <td className="px-3 py-3.5 font-semibold tabular-nums">{formatINR(c.net)}</td>
                   <td className="px-3 py-3.5">
-                    <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold", STATUS[c.status].cls)}>
+                    <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold", STATUS[c.status].cls)}>
                       {c.status === "due" ? `Due ${formatDate(c.payoutDate).split(", ")[1]}` : STATUS[c.status].label}
                     </span>
                     {c.paid && (

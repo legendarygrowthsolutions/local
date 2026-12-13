@@ -3,6 +3,7 @@ import { abs } from "@/lib/seo";
 import { isIndexable } from "@/services/discover";
 import { CategoryView, categoryTitle, loadCategory, type CategoryParams, type CategorySearch } from "../category-view";
 import { categoryMonthFor, monthMetadata, MonthView } from "../month-view";
+import { SITE_NAME } from "@/lib/utils";
 
 export async function generateMetadata({ params }: { params: CategoryParams }): Promise<Metadata> {
   // "/{city}/{category}/december-2026" is the category's month page.
@@ -14,7 +15,7 @@ export async function generateMetadata({ params }: { params: CategoryParams }): 
   return {
     title,
     ...(indexable ? {} : { robots: { index: false, follow: true } }),
-    description: `${title}: dates, prices and instant booking on local.`,
+    description: `${title}: dates, prices and instant booking on ${SITE_NAME}`,
     alternates: { canonical: abs(`/${city.slug}/${category.slug}/${sub?.slug}`) },
   };
 }

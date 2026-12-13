@@ -16,7 +16,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     <AdminPage title="Users" sub="Everyone who has logged in. Host access comes from host teams; superadmin access is granted here.">
       <form action="/admin/users" className="flex gap-2">
         <input name="q" defaultValue={q} placeholder="Name or phone" className="h-11 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand" />
-        <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-white">
+        <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-surface">
           Search
         </button>
       </form>
@@ -44,7 +44,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <td className="px-3 py-3 tabular-nums">{u.bookings}</td>
                 <td className="px-3 py-3 tabular-nums">
                   {u.noShows}
-                  {u.noShows >= NO_SHOW_LIMIT && <span className="ml-1.5 rounded bg-danger-tint px-1 text-[10px] font-bold text-danger">NO CASH</span>}
+                  {u.noShows >= NO_SHOW_LIMIT && <span className="ml-1.5 rounded bg-danger-tint px-1 text-[11px] font-semibold text-danger">No cash</span>}
                 </td>
                 <td className="px-3 py-3 text-ink-2">{u.hostRoles.join(", ") || "None"}</td>
                 <td className="px-3 py-3 text-muted">{formatDate(fromISO(u.createdAt).ymd, true)}</td>

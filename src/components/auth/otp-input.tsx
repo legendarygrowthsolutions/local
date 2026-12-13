@@ -77,7 +77,7 @@ export function OtpInput({ value, onChange, onComplete, invalid, disabled }: { v
           }}
           onFocus={(e) => e.target.select()}
           className={cn(
-            "h-[58px] w-full min-w-0 rounded-[14px] border-2 bg-surface text-center font-display text-2xl font-bold outline-none transition-[border-color,box-shadow]",
+            "h-[60px] w-full min-w-0 rounded-xl border-2 bg-surface text-center text-2xl font-semibold outline-none transition-[border-color,box-shadow]",
             invalid ? "border-danger" : d ? "border-ink" : "border-line-strong",
             "focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]",
           )}

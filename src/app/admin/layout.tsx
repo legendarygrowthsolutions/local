@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { SITE_NAME } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/session";
 import { adminBadges } from "@/services/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 
-export const metadata: Metadata = { title: { default: "Superadmin", template: "%s · Superadmin | local." }, robots: { index: false } };
+export const metadata: Metadata = { title: { default: "Superadmin", template: `%s · Superadmin | ${SITE_NAME}` }, robots: { index: false } };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();

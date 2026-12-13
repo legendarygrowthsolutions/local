@@ -11,7 +11,7 @@ export function ReadMore({ paragraphs }: { paragraphs: string[] }) {
         {open || !long ? paragraphs.map((p, i) => <p key={i}>{p}</p>) : <p>{paragraphs.join(" ")}</p>}
       </div>
       {long && (
-        <button type="button" onClick={() => setOpen((o) => !o)} className="self-start text-[13px] font-bold text-brand" aria-expanded={open}>
+        <button type="button" onClick={() => setOpen((o) => !o)} className="self-start text-[13px] font-semibold text-brand" aria-expanded={open}>
           {open ? "Show less" : "Read more"}
         </button>
       )}

@@ -11,8 +11,8 @@ import reference from "./0008_private_event_reference.json";
 
 const MYSQL_ROOT = process.env.TEST_MYSQL_URL || "mysql://root:test@127.0.0.1:33061";
 const kind = process.env.TEST_DB ?? "sqlite";
-const dir = mkdtempSync(join(tmpdir(), "local-mig-"));
-const mysqlDb = `local_mig_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
+const dir = mkdtempSync(join(tmpdir(), "tonite-mig-"));
+const mysqlDb = `tonite_mig_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
 process.env.DATABASE_URL =
   kind === "postgres" ? "pglite:memory"
   : kind === "mysql" ? `${MYSQL_ROOT}/${mysqlDb}`

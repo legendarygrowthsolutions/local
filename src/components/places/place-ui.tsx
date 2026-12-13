@@ -34,7 +34,7 @@ export function Crumbs({ crumbs, className }: { crumbs: Crumb[]; className?: str
     <div className={cn("flex items-center px-5 md:px-0", className)}>
       {parent && (
         <Link href={parent.path} aria-label={`Back to ${parent.name}`} className="-ml-2.5 grid size-11 flex-none place-items-center text-ink md:hidden">
-          <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+          <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
         </Link>
       )}
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted max-md:hidden">
@@ -78,11 +78,11 @@ export function PlaceRow({
         href={placePath(citySlug, place.slug)}
         className="flex items-center gap-3.5 rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-strong"
       >
-        <span className="grid size-[46px] shrink-0 place-items-center rounded-[14px] bg-tint text-brand">
+        <span className="grid size-[48px] shrink-0 place-items-center rounded-xl bg-tint text-brand">
           <PlaceTypeIcon type={place.type} className="size-5" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-bold leading-snug">{place.name}</span>
+          <span className="block truncate text-[15px] font-semibold leading-snug">{place.name}</span>
           <span className="block truncate text-[13px] text-muted">{[typeLabel, areaName].filter(Boolean).join(" · ")}</span>
           {(sub ?? place.address) && <span className="block truncate text-[13px] text-muted">{sub ?? place.address}</span>}
         </span>
@@ -105,7 +105,7 @@ export function PageSection({ id, title, sub, children }: { id: string; title: s
   return (
     <section id={id} aria-labelledby={`${id}-h`} className="flex scroll-mt-24 flex-col gap-4">
       <div className="px-5 md:px-0">
-        <h2 id={`${id}-h`} className="font-display text-xl font-extrabold leading-tight md:text-[28px]">
+        <h2 id={`${id}-h`} className="font-display text-xl font-medium leading-tight md:text-[28px]">
           {title}
         </h2>
         {sub && <p className="text-sm text-muted">{sub}</p>}

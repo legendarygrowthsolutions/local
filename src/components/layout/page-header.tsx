@@ -35,7 +35,7 @@ export function BackBar({
       >
         <ChevronLeft className="size-5" />
       </button>
-      {title && <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{title}</h1>}
+      {title && <h1 className="min-w-0 flex-1 truncate text-[18px] font-semibold">{title}</h1>}
       {!title && <span className="flex-1" />}
       {right}
     </div>

@@ -14,7 +14,7 @@ export default async function SavedPage() {
   const cards = await getSavedCards(user.saved);
   return (
     <main className="mx-auto flex max-w-[1240px] flex-col gap-5 px-4 pt-6 md:px-8 md:pt-10 lg:mx-0 lg:max-w-none lg:px-0 lg:pt-0">
-      <h1 className="font-display text-[30px] font-bold md:text-4xl">Saved</h1>
+      <h1 className="font-display text-[30px] font-medium md:text-4xl">Saved</h1>
       {cards.length === 0 ? (
         <EmptyState
           icon={<Heart className="size-5" />}

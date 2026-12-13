@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getListingDetailById, getVenueDetailById } from "@/services/discover";
 import { isFestival } from "@/services/festival";
@@ -18,7 +18,12 @@ async function loadTarget(kind: string, id: string, token: string | null): Promi
     if (isFestival(detail.listing)) return { kind: "e", detail, festivalSessions: (await loadInventory([detail.listing])).get(detail.listing.id)?.sessions };
     return { kind: "e", detail };
   }
-  if (kind === "v") return { kind: "v", detail: await or404(getVenueDetailById(id)) };
+  if (kind === "v") {
+    const detail = await or404(getVenueDetailById(id));
+    // Courts are booked on another site for now: an old link or a typed address goes there, never to the slot picker.
+    if (detail.bookingUrl) redirect(detail.bookingUrl);
+    return { kind: "v", detail };
+  }
   notFound();
 }
 

@@ -3,17 +3,39 @@ import { redirect } from "next/navigation";
 import { getCityCookie } from "@/lib/session";
 import { getCities, getCity } from "@/services/catalog";
 import { CityGate } from "@/components/city/city-gate";
+import { SITE_NAME, SITE_TAGLINE } from "@/lib/utils";
+import CityLayout from "./[city]/layout";
+import CityHome, { generateMetadata as cityHomeMetadata } from "./[city]/(home)/page";
 
-export const metadata: Metadata = {
-  title: { absolute: "local. | Everything to do in your city" },
-  description: "Events, shows, activities and sports courts in Nagpur.",
-};
+/** The one live city, or null once there are several (then "/" asks which, or goes to the remembered one). */
+async function onlyCity() {
+  const cities = await getCities();
+  return cities.length === 1 ? cities[0].slug : null;
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const only = await onlyCity();
+  // Same page as /<city>, which stays the canonical address so the two don't compete in search.
+  if (only) {
+    const meta = await cityHomeMetadata({ params: Promise.resolve({ city: only }) });
+    // The root layout's "| tonite" title template only reaches pages in folders below it, so add it here.
+    return { ...meta, title: { absolute: `${String(meta.title)} | ${SITE_NAME}` } };
+  }
+  return { title: { absolute: `${SITE_NAME} | ${SITE_TAGLINE}` }, description: "Events, shows, activities and sports courts near you." };
+}
 
 export default async function Root() {
+  const only = await onlyCity();
+  if (only) {
+    // One city live: its home is the site's front page, shown here with no redirect.
+    const params = Promise.resolve({ city: only });
+    return (
+      <CityLayout params={params}>
+        <CityHome params={params} />
+      </CityLayout>
+    );
+  }
   const saved = await getCityCookie();
   if (saved && (await getCity(saved))) redirect(`/${saved}`);
-  // Nothing to pick while only one city is live.
-  const cities = await getCities();
-  if (cities.length === 1) redirect(`/${cities[0].slug}`);
   return <CityGate />;
 }

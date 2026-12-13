@@ -19,7 +19,7 @@ const TYPES = [
   { id: "instructor", label: "Workshops", body: "Classes, sessions" },
   { id: "community", label: "Community", body: "Meetups, clubs, runs" },
 ] as const;
-const STEPS = ["Host on local.", "Verification", "Review & submit"];
+const STEPS = ["Host on tonite", "Verification", "Review & submit"];
 const NEXT = ["Next: verification", "Next: review"];
 const DOCS = [
   { kind: "pan", label: "PAN card", required: true },
@@ -27,7 +27,7 @@ const DOCS = [
   { kind: "gst", label: "GST certificate", required: false },
 ] as const;
 
-const input = "h-[50px] w-full rounded-[14px] border-[1.5px] border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
+const input = "h-[52px] w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
 
 /** PDFs go up as-is (≤ 2 MB); photos of documents are downscaled first. */
 async function documentToDataUrl(file: File): Promise<string> {
@@ -90,26 +90,20 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
       <div className="flex h-11 items-center gap-1.5">
         {step > 0 ? (
           <button type="button" onClick={() => setStep((x) => x - 1)} aria-label="Back" className="-ml-2.5 grid size-11 place-items-center">
-            <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+            <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
           </button>
         ) : (
           <Link href="/" aria-label="Back to exploring" className="-ml-2.5 grid size-11 place-items-center">
-            <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+            <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
           </Link>
         )}
-        <span className="ml-auto text-[13px] font-semibold text-muted">
+        <span className="ml-auto text-[13px] font-medium text-muted">
           Step {step + 1} of {STEPS.length}
         </span>
       </div>
       <div className="flex flex-col gap-1.5">
-        <h1 className="font-display text-[30px] font-extrabold leading-tight">
-          {step === 0 ? (
-            <>
-              Host on local<span className="text-brand">.</span>
-            </>
-          ) : (
-            STEPS[step]
-          )}
+        <h1 className="font-display text-[30px] font-medium leading-tight">
+          {STEPS[step]}
         </h1>
         <p className="text-sm leading-[1.45] text-muted">
           {step === 0
@@ -125,7 +119,7 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
           {step === 0 && (
             <>
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-[13px] font-bold">I want to list</legend>
+                <legend className="mb-2 text-[13px] font-semibold">I want to list</legend>
                 <div className="grid grid-cols-2 gap-2" role="radiogroup">
                   {TYPES.map((t) => {
                     const on = v.type === t.id;
@@ -141,7 +135,7 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
                         <b className="pr-6 text-sm">{t.label}</b>
                         <small className="text-xs leading-[1.3] text-muted">{t.body}</small>
                         {on && (
-                          <span className="absolute right-2.5 top-2.5 grid size-5 place-items-center rounded-full bg-brand text-white" aria-hidden>
+                          <span className="absolute right-2.5 top-2.5 grid size-5 place-items-center rounded-full bg-brand text-on-brand" aria-hidden>
                             <Check className="size-3" strokeWidth={3} />
                           </span>
                         )}
@@ -169,17 +163,17 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
                 </Field>
               </div>
               <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3.5">
-                <span className="text-[13px] font-bold">After you submit</span>
+                <span className="text-[13px] font-semibold">After you submit</span>
                 <ol className="flex items-start">
                   {[
-                    { n: 1, label: "Submitted", cls: "bg-brand text-white", text: "text-ink" },
+                    { n: 1, label: "Submitted", cls: "bg-brand text-on-brand", text: "text-ink" },
                     { n: 2, label: "In review 24–48 h", cls: "bg-tint text-brand-ink", text: "text-muted" },
                     { n: 3, label: "Approved → console", cls: "bg-field text-muted", text: "text-muted" },
                   ].map((st, i) => (
                     <li key={st.n} className={cn("flex items-start", i > 0 && "flex-1")}>
                       {i > 0 && <span className="mt-3 h-0.5 flex-1 bg-line-strong" aria-hidden />}
                       <span className={cn("flex w-[72px] flex-none flex-col items-center gap-1.5 text-center text-[11px] font-semibold", st.text)}>
-                        <span className={cn("grid size-[26px] place-items-center rounded-full text-xs font-bold", st.cls)}>{st.n}</span>
+                        <span className={cn("grid size-[28px] place-items-center rounded-full text-xs font-semibold", st.cls)}>{st.n}</span>
                         {st.label}
                       </span>
                     </li>
@@ -310,11 +304,11 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
       {apply.error && <p className="text-sm text-danger">{apply.error.message}</p>}
       <div className="mt-auto flex gap-3 pt-2 lg:mt-4">
         {step < 2 ? (
-          <Button size="lg" block onClick={next} className="font-bold">
+          <Button size="lg" block onClick={next} className="font-semibold">
             {NEXT[step]}
           </Button>
         ) : (
-          <Button size="lg" block onClick={submit} loading={apply.isPending} className="font-bold">
+          <Button size="lg" block onClick={submit} loading={apply.isPending} className="font-semibold">
             <Check className="size-4" /> Submit application
           </Button>
         )}
@@ -326,7 +320,7 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-2">
-      <span className="text-[13px] font-bold">{label}</span>
+      <span className="text-[13px] font-semibold">{label}</span>
       {children}
       {error && <span className="text-sm text-danger">{error}</span>}
     </label>

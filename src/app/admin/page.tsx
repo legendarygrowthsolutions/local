@@ -25,9 +25,9 @@ export default async function AdminOverviewPage() {
       <div className="grid gap-3 sm:grid-cols-3">
         {queues.map((q) => (
           <Link key={q.href} href={q.href} className={cn("group flex flex-col gap-1 rounded-[20px] border p-5 transition-colors", q.value ? "border-brand/40 bg-tint hover:border-brand" : "border-line bg-surface hover:border-line-strong")}>
-            <span className="text-xs font-semibold text-muted">{q.label}</span>
+            <span className="text-xs font-medium text-muted">{q.label}</span>
             <span className="flex items-baseline justify-between">
-              <span className="font-display text-3xl font-bold">{q.value}</span>
+              <span className="text-3xl font-semibold">{q.value}</span>
               <ArrowRight className="size-5 text-brand transition-transform group-hover:translate-x-0.5" />
             </span>
             <span className="text-xs text-muted">{q.sub}</span>
@@ -47,7 +47,7 @@ export default async function AdminOverviewPage() {
               <li key={c.city} className="flex flex-col gap-1.5">
                 <div className="flex justify-between text-sm">
                   <span className="font-semibold">
-                    {c.city} {!c.active && <span className="ml-1 rounded bg-field px-1.5 py-0.5 text-[10px] font-bold text-muted">INACTIVE</span>}
+                    {c.city} {!c.active && <span className="ml-1 rounded bg-field px-1.5 py-0.5 text-[11px] font-medium text-muted">Inactive</span>}
                   </span>
                   <span className="tabular-nums text-muted">
                     {formatINR(c.gmv)} · {c.bookings} bookings
@@ -75,7 +75,7 @@ export default async function AdminOverviewPage() {
               {o.recentApplications.map((a) => (
                 <li key={a.id}>
                   <Link href={`/admin/hosts?tab=pending&id=${a.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-field/50">
-                    <span className="grid size-9 place-items-center rounded-full bg-tint font-display font-bold text-brand-ink">{a.brandName[0]}</span>
+                    <span className="grid size-9 place-items-center rounded-full bg-tint font-semibold text-brand-ink">{a.brandName[0]}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{a.brandName}</span>
                       <span className="block text-xs text-muted">

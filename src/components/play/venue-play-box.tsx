@@ -24,13 +24,13 @@ export function VenuePlayBox({ city, venueId, venueName, sports, games }: { city
   if (games.length) {
     const shown = games.slice(0, 3);
     return (
-      <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-4 md:p-5" aria-labelledby="venue-play">
+      <section className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-4 md:p-5" aria-labelledby="venue-play">
         <div className="flex items-center gap-2">
           <span className="relative flex size-2.5" aria-hidden>
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-free opacity-60" />
             <span className="relative inline-flex size-2.5 rounded-full bg-free" />
           </span>
-          <h2 id="venue-play" className="font-display text-lg font-extrabold md:text-xl">
+          <h2 id="venue-play" className="text-lg font-semibold md:text-xl">
             {games.length === 1 ? "A game here needs players" : `${games.length} games here need players`}
           </h2>
         </div>
@@ -39,7 +39,7 @@ export function VenuePlayBox({ city, venueId, venueName, sports, games }: { city
             <li key={g.id}>
               <Link href={`/${city}/play/${g.sport}?join=${g.id}`} className="group flex items-center gap-3 rounded-2xl bg-field px-3.5 py-3 transition-colors hover:bg-tint">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-bold">
+                  <span className="block truncate text-[15px] font-semibold">
                     {formatDay(fromISO(g.startsAt).ymd)} · {formatRange(g.startsAt, g.endsAt)}
                   </span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted">
@@ -48,10 +48,10 @@ export function VenuePlayBox({ city, venueId, venueName, sports, games }: { city
                       {g.players[0].name}
                       {g.joined > 0 && ` + ${g.joined}`} playing
                     </span>
-                    <span className={cn("font-bold", g.spotsLeft === 1 ? "text-urgent" : "text-free")}>{g.spotsLeft === 1 ? "Last spot" : `${g.spotsLeft} spots left`}</span>
+                    <span className={cn("font-semibold", g.spotsLeft === 1 ? "text-urgent" : "text-free")}>{g.spotsLeft === 1 ? "Last spot" : `${g.spotsLeft} spots left`}</span>
                   </span>
                 </span>
-                <span className="flex flex-none items-center gap-1.5 rounded-full bg-brand px-4 py-2.5 text-sm font-bold text-white group-hover:bg-brand-hover">
+                <span className="flex flex-none items-center gap-1.5 rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand group-hover:bg-brand-hover">
                   Join{g.split && ` · ${formatINR(g.split.ifFull)}`}
                 </span>
               </Link>
@@ -70,9 +70,9 @@ export function VenuePlayBox({ city, venueId, venueName, sports, games }: { city
 
   const split = perPlayer(sports[0].slug, sports[0].priceFrom);
   return (
-    <section className="relative overflow-hidden rounded-[24px] bg-feature p-5 text-white md:p-6" aria-labelledby="venue-play">
-      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-spark">Short of players?</p>
-      <h2 id="venue-play" className="mt-1.5 max-w-md font-display text-[22px] font-extrabold leading-tight md:text-[26px]">
+    <section className="relative overflow-hidden rounded-3xl bg-feature p-5 text-white md:p-6" aria-labelledby="venue-play">
+      <p className="text-[11px] font-semibold text-spark">Short of players?</p>
+      <h2 id="venue-play" className="mt-1.5 max-w-md font-display text-[24px] font-medium leading-tight md:text-[28px]">
         Host a game at {venueName}. We&apos;ll find you players.
       </h2>
       <p className="mt-2 max-w-md text-sm text-feature-muted">
@@ -91,8 +91,8 @@ export function VenuePlayBox({ city, venueId, venueName, sports, games }: { city
             key={s.slug}
             href={hostHref(s.slug)}
             className={cn(
-              "inline-flex h-12 items-center gap-2 rounded-2xl px-5 text-[15px] font-bold transition-colors",
-              i === 0 ? "bg-spark text-spark-ink hover:bg-[#f2c468]" : "border border-white/25 text-white hover:bg-white/10",
+              "inline-flex h-12 items-center gap-2 rounded-2xl px-5 text-[15px] font-semibold transition-colors",
+              i === 0 ? "bg-spark text-spark-ink hover:bg-action-hover" : "border border-white/25 text-white hover:bg-white/10",
             )}
           >
             {sports.length > 1 ? `Host ${s.name.toLowerCase()}` : "Host a game"}
@@ -100,7 +100,7 @@ export function VenuePlayBox({ city, venueId, venueName, sports, games }: { city
           </Link>
         ))}
       </div>
-      <p className="mt-3 text-[12px] text-feature-muted">Free to post · takes 20 seconds · cancel anytime</p>
+      <p className="mt-3 text-xs text-feature-muted">Free to post · takes 20 seconds · cancel anytime</p>
     </section>
   );
 }

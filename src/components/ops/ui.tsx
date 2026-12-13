@@ -42,24 +42,24 @@ export function signal(tone: Tone) {
 }
 
 const TONE: Record<Tone, { cls: string; icon: typeof CircleCheck }> = {
-  ok: { cls: "bg-free text-white", icon: CircleCheck },
-  bad: { cls: "bg-danger text-white", icon: Ban },
-  warn: { cls: "bg-spark text-spark-ink", icon: TriangleAlert },
+  ok: { cls: "bg-free text-surface", icon: CircleCheck },
+  bad: { cls: "bg-danger text-surface", icon: Ban },
+  warn: { cls: "bg-warn text-surface", icon: TriangleAlert },
 };
 
 /** The full-colour outcome panel: green = done, red = refused, amber = look closer. */
 export function ResultPanel({ tone, title, sub, big, children }: { tone: Tone; title: string; sub?: React.ReactNode; big?: React.ReactNode; children?: React.ReactNode }) {
   const Icon = TONE[tone].icon;
   return (
-    <div role="status" aria-live="assertive" className={cn("rounded-[24px] p-5", TONE[tone].cls)}>
+    <div role="status" aria-live="assertive" className={cn("rounded-3xl p-5", TONE[tone].cls)}>
       <div className="flex items-start gap-3">
         <Icon className="mt-0.5 size-9 shrink-0" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="font-display text-2xl font-extrabold leading-tight">{title}</p>
+          <p className="font-display text-2xl font-medium leading-tight">{title}</p>
           {sub && <p className="mt-1 text-base font-medium opacity-95">{sub}</p>}
         </div>
       </div>
-      {big && <p className="mt-3 font-display text-5xl font-extrabold tabular-nums">{big}</p>}
+      {big && <p className="mt-3 text-5xl font-semibold tabular-nums">{big}</p>}
       {children && <div className="mt-4 flex flex-col gap-2">{children}</div>}
     </div>
   );
@@ -75,7 +75,7 @@ export function Card({ className, ...p }: React.ComponentProps<"div">) {
 }
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <p className="mb-2 text-xs font-bold uppercase tracking-[0.1em] text-muted">{children}</p>;
+  return <p className="mb-2 text-xs font-medium text-muted">{children}</p>;
 }
 
 export const fieldCls = "h-14 w-full rounded-2xl border border-line-strong bg-surface px-4 text-lg outline-none placeholder:text-subtle focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
@@ -96,8 +96,8 @@ export function BigStepper({ value, min = 0, max, onChange, label }: { value: nu
       <button type="button" aria-label={`One fewer ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))} className="grid size-12 place-items-center rounded-xl border border-line-strong bg-surface text-ink active:bg-field disabled:opacity-35">
         <Minus className="size-5" />
       </button>
-      <span className="w-10 text-center font-display text-2xl font-extrabold tabular-nums" aria-live="polite">{value}</span>
-      <button type="button" aria-label={`One more ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))} className="grid size-12 place-items-center rounded-xl border border-brand bg-tint text-brand-ink active:bg-[#cbe9eb] disabled:border-line-strong disabled:bg-surface disabled:opacity-35">
+      <span className="w-10 text-center text-2xl font-semibold tabular-nums" aria-live="polite">{value}</span>
+      <button type="button" aria-label={`One more ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))} className="grid size-12 place-items-center rounded-xl border border-brand bg-tint text-brand-ink active:bg-tint-hover disabled:border-line-strong disabled:bg-surface disabled:opacity-35">
         <Plus className="size-5" />
       </button>
     </div>
@@ -121,9 +121,9 @@ export function MethodPicker({ value, onChange, allowComp, label = "Paid by" }: 
             aria-checked={value === m}
             onClick={() => onChange(m)}
             className={cn(
-              "h-14 rounded-2xl border-2 text-base font-bold",
+              "h-14 rounded-2xl border-2 text-base font-semibold",
               m === "complimentary" && "col-span-3 border-dashed",
-              value === m ? (m === "complimentary" ? "border-spark bg-spark text-spark-ink" : "border-brand bg-brand text-white") : m === "complimentary" ? "border-spark bg-surface text-warn" : "border-line-strong bg-surface text-ink",
+              value === m ? (m === "complimentary" ? "border-spark bg-spark text-spark-ink" : "border-brand bg-brand text-on-brand") : m === "complimentary" ? "border-spark bg-surface text-warn" : "border-line-strong bg-surface text-ink",
             )}
           >
             {m === "complimentary" ? "Complimentary (no money taken)" : METHOD_LABEL[m]}
@@ -145,20 +145,20 @@ export function AmountPad({ value, onChange, chips = [100, 200, 500, 1000], labe
       <label className="block">
         <span className="sr-only">{label}</span>
         <div className="flex h-20 items-center rounded-2xl border-2 border-line-strong bg-surface px-4 focus-within:border-brand">
-          <span className="font-display text-4xl font-extrabold text-muted">₹</span>
-          <input autoFocus={autoFocus} inputMode="none" autoComplete="off" value={value} onChange={(e) => onChange(clean(e.target.value))} placeholder="0" className="w-full bg-transparent pl-2 font-display text-5xl font-extrabold tabular-nums outline-none placeholder:text-line-strong" />
+          <span className="text-4xl font-medium text-muted">₹</span>
+          <input autoFocus={autoFocus} inputMode="none" autoComplete="off" value={value} onChange={(e) => onChange(clean(e.target.value))} placeholder="0" className="w-full bg-transparent pl-2 text-5xl font-semibold tabular-nums outline-none placeholder:text-line-strong" />
         </div>
       </label>
       <div className="mt-2 grid grid-cols-4 gap-2">
         {chips.map((c) => (
-          <button key={c} type="button" onClick={() => onChange(String(c))} className={cn("h-12 rounded-xl border-2 text-base font-bold", value === String(c) ? "border-brand bg-tint text-brand-ink" : "border-line-strong bg-surface")}>
+          <button key={c} type="button" onClick={() => onChange(String(c))} className={cn("h-12 rounded-xl border-2 text-base font-semibold", value === String(c) ? "border-brand bg-tint text-brand-ink" : "border-line-strong bg-surface")}>
             ₹{c}
           </button>
         ))}
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"].map((k) => (
-          <button key={k} type="button" aria-label={k === "del" ? "Delete last digit" : k} onClick={() => onChange(k === "del" ? value.slice(0, -1) : clean(value + k))} className="grid h-14 place-items-center rounded-xl bg-field font-display text-2xl font-bold active:bg-line">
+          <button key={k} type="button" aria-label={k === "del" ? "Delete last digit" : k} onClick={() => onChange(k === "del" ? value.slice(0, -1) : clean(value + k))} className="grid h-14 place-items-center rounded-xl bg-field text-2xl font-semibold active:bg-line">
             {k === "del" ? <Delete className="size-6" /> : k}
           </button>
         ))}
@@ -206,11 +206,11 @@ export function TapCard({ title, hint, onCard, onTicket, disabled, disabledReaso
   useCardReader({ card: disabled ? () => {} : onCard, ticket: disabled ? undefined : onTicket, block: true, priority: 10 });
   return (
     <div className="flex flex-col gap-3">
-      <div className={cn("flex flex-col items-center gap-3 rounded-[28px] px-5 py-10 text-center text-white", disabled ? "bg-muted" : tone === "dark" ? "bg-feature" : "bg-brand")} aria-live="polite">
+      <div className={cn("flex flex-col items-center gap-3 rounded-[28px] px-5 py-10 text-center", disabled ? "bg-muted text-surface" : tone === "dark" ? "bg-feature text-white" : "bg-brand text-on-brand")} aria-live="polite">
         <span className={cn("grid size-20 place-items-center rounded-full bg-white/15", !disabled && "animate-pulse")}>
           <CreditCard className="size-10" aria-hidden />
         </span>
-        <p className="font-display text-3xl font-extrabold leading-tight">{title}</p>
+        <p className="font-display text-3xl font-medium leading-tight">{title}</p>
         <p className="text-base opacity-90">{disabled ? disabledReason ?? "Please wait…" : hint ?? "Hold the card on the reader"}</p>
       </div>
       <ManualEntry
@@ -231,7 +231,7 @@ export function PayBlocked() {
   const { canPay, online } = useOps();
   if (canPay) return null;
   return (
-    <div role="alert" className="flex items-center gap-3 rounded-2xl bg-danger px-4 py-3 text-base font-bold text-white">
+    <div role="alert" className="flex items-center gap-3 rounded-2xl bg-danger px-4 py-3 text-base font-semibold text-surface">
       <WifiOff className="size-6 shrink-0" />
       {online ? "Can't reach the server. Taking money is paused until this device reconnects." : "This device is offline. Taking money is paused until it reconnects."}
     </div>
@@ -263,11 +263,11 @@ export function ErrorNote({ error, permission }: { error: unknown; permission?: 
 export function PriceChangeNotice({ changes, total, onConfirm, onClear, unit = "" }: { changes: CartChange[]; total: number; onConfirm: () => void; onClear: () => void; unit?: string }) {
   if (changes.length === 0) return null;
   return (
-    <div role="alertdialog" aria-modal="true" aria-labelledby="ops-price-title" className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/60 p-3 sm:items-center">
+    <div role="alertdialog" aria-modal="true" aria-labelledby="ops-price-title" className="fixed inset-0 z-[70] flex items-end justify-center bg-plum/60 p-3 sm:items-center">
       <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-[28px] bg-surface p-5 shadow-2xl">
         <div className="flex items-center gap-3 text-warn">
           <TriangleAlert className="size-8 shrink-0" />
-          <h2 id="ops-price-title" className="font-display text-2xl font-extrabold text-ink">Prices changed</h2>
+          <h2 id="ops-price-title" className="font-display text-2xl font-medium text-ink">Prices changed</h2>
         </div>
         <p className="mt-1 text-base text-muted">The prices were updated while this order was open. Tell the customer the new total.</p>
         <ul className="mt-4 divide-y divide-line rounded-2xl border border-line">
@@ -305,7 +305,7 @@ export function MemberTags({ tags, onDark, className }: { tags: string[] | undef
   return (
     <p className={cn("flex flex-wrap items-center gap-1.5", className)} aria-label={`Member tags: ${tags.join(", ")}`}>
       {tags.map((t) => (
-        <span key={t} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold", onDark ? "bg-white text-ink" : "bg-spark text-spark-ink")}>
+        <span key={t} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold", onDark ? "bg-surface text-ink" : "bg-spark text-spark-ink")}>
           <BadgeCheck className="size-4" aria-hidden /> {t}
         </span>
       ))}
@@ -317,7 +317,7 @@ export function GuestStrip({ guest, onClear }: { guest: OpsBookingView; onClear?
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-tint px-4 py-3">
       <div className="min-w-0">
-        <p className="truncate text-lg font-bold text-brand-ink">{guest.name}</p>
+        <p className="truncate text-lg font-semibold text-brand-ink">{guest.name}</p>
         <p className="truncate text-sm text-brand-ink">
           {guest.phone ? `${guest.phone} · ` : ""}<span className="font-mono">{guest.code}</span>
         </p>
@@ -337,7 +337,7 @@ export function CardFacts({ card, foodNote }: { card: OpsCardView; foodNote?: bo
   return (
     <div className="flex flex-col gap-2">
       <p className="text-base">
-        <span className="font-mono font-bold">{card.card.uid}</span>
+        <span className="font-mono font-semibold">{card.card.uid}</span>
         {card.card.holderName ? ` · ${card.card.holderName}` : ""}
       </p>
       <MemberTags tags={card.memberTags} onDark />

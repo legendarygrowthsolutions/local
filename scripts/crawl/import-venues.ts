@@ -4,7 +4,7 @@
  * they need that the database doesn't have yet.
  *
  *   npm run venues:import -- --dry     plan only
- *   npm run venues:import              write to the database (DATABASE_URL, default ./data/local.db)
+ *   npm run venues:import              write to the database (DATABASE_URL, default ./data/tonite.db)
  *
  * Idempotent: rows are keyed by the ids the build gives them (h_ngp_*, v_ngp_km*, r_ngp_km*, sr_r_ngp_km*).
  * New ones are inserted; existing venues, courts and slot rules are refreshed from the crawl. Hosts that already

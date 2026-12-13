@@ -46,7 +46,7 @@ export function SectionNav({ items }: { items: { id: string; label: string }[] }
               aria-current={on ? "true" : undefined}
               className={cn(
                 "flex-none rounded-full border px-4 py-2 text-sm font-semibold transition-[background-color,color,border-color,transform] duration-300 active:scale-95",
-                on ? "border-ink bg-ink text-white" : "border-line bg-surface hover:-translate-y-0.5 hover:border-brand/40 hover:text-brand",
+                on ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:-translate-y-0.5 hover:border-brand/40 hover:text-brand",
               )}
             >
               {p.label}

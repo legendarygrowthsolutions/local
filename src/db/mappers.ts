@@ -241,10 +241,13 @@ export const listingToRow = (l: Listing): T.ListingsTable => ({
   // `opsVersion` is deliberately not written here: only repo.listings.bumpOpsVersion changes it, so a
   // listing object read earlier can't put an old version back.
   festival: l.festival ? j(l.festival) : null,
+  terms: l.terms ? j(l.terms) : null,
 });
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const listingFromRow = ({ updatedAt: _u, rating, ratingCount, festival, opsVersion, ...r }: T.ListingsTable): Listing => ({
+export const listingFromRow = ({ updatedAt: _u, rating, ratingCount, festival, opsVersion, terms, ...r }: T.ListingsTable): Listing => ({
   ...r,
+  // Only present once set, like `festival`.
+  ...(terms ? { terms: pj<Listing["terms"]>(terms, null) } : {}),
   ...ratingFromRow({ rating, ratingCount }),
   // Like ratings: only present once set, so ordinary listings keep their old shape (readers use festivalOf() / `?? 0`).
   ...(festival ? { festival: pj<FestivalConfig | null>(festival, null) } : {}),
@@ -270,7 +273,7 @@ const EMPTY_LISTING = {
   id: "", hostId: "", cityId: "", areaId: "", categoryId: "", subcategoryId: null, templateId: "", slug: "", title: "", summary: "", description: "",
   media: [], venueName: "", address: "", lat: 0, lng: 0, ageLimit: "", languages: [], tags: [], thingsToKnow: [], externalUrl: null, status: "draft",
   featuredRank: null, formFields: [], createdAt: "", reviewNote: null,
-  visibility: "public", shareToken: null, inviteOnly: false, festival: null,
+  visibility: "public", shareToken: null, inviteOnly: false, festival: null, terms: null,
 } as Listing;
 
 export const sessionToRow = (s: Session & { sold?: number }): T.ListingSessionsTable => ({
@@ -494,6 +497,7 @@ export const bookingToRow = (x: Booking): T.BookingsTable => ({
   rescheduledFrom: x.rescheduledFrom ?? null,
   createdBy: x.createdBy ?? null,
   groupId: x.groupId ?? null,
+  termsAcceptedAt: x.termsAcceptedAt ? utc(x.termsAcceptedAt) : null,
 });
 export const itemToRow = (bookingId: string, it: BookingItem, line: number): T.BookingItemsTable => ({
   id: `${bookingId}_${line}`,
@@ -555,6 +559,7 @@ export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[])
   rescheduledFrom: r.rescheduledFrom ?? null,
   createdBy: r.createdBy ?? null,
   groupId: r.groupId ?? null,
+  ...(r.termsAcceptedAt ? { termsAcceptedAt: r.termsAcceptedAt } : {}),
 });
 export const bookingPatch = (p: Partial<Booking>) => {
   const { items: _i, price, ...rest } = p;
@@ -568,7 +573,7 @@ const EMPTY_BOOKING = {
   id: "", code: "", userId: "", kind: "listing", listingId: null, venueId: null, cityId: "", title: "", venueName: "", status: "held", items: [],
   price: { subtotal: 0, discount: 0, convenienceFee: 0, gstOnFee: 0, total: 0 }, couponCode: null, attendee: null, startsAt: "", endsAt: "",
   holdExpiresAt: null, createdAt: "", paymentRef: null, seeded: false, checkedInAt: null, source: "online", paymentMethod: null, amountDue: 0, notes: null,
-  rescheduledCount: 0, rescheduledFrom: null, createdBy: null, groupId: null,
+  rescheduledCount: 0, rescheduledFrom: null, createdBy: null, groupId: null, termsAcceptedAt: null,
 } as Booking;
 
 // ---------- guides ----------

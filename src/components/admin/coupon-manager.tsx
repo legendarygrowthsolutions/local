@@ -132,12 +132,12 @@ export function CouponManager({ coupons, cities }: { coupons: AdminCouponRow[]; 
           <p className="max-w-sm text-sm text-muted">Create a code for a launch offer, a partner or a first booking. You can limit it by city, dates and how often it can be used.</p>
         </div>
       ) : (
-        <section className="overflow-x-auto rounded-2xl border border-[#e6e6e1] bg-surface">
+        <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[880px] text-sm">
             <thead>
               <tr className="text-left text-xs text-muted">
                 {["Code", "Discount", "Rules", "Runs", "Used", ""].map((h, i) => (
-                  <th key={i} className="border-b border-[#e6e6e1] px-4 py-2.5 font-semibold">
+                  <th key={i} className="border-b border-line px-4 py-2.5 font-semibold">
                     {h}
                   </th>
                 ))}
@@ -148,8 +148,8 @@ export function CouponManager({ coupons, cities }: { coupons: AdminCouponRow[]; 
                 <tr key={c.id} className="border-b border-line align-top last:border-0">
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-2">
-                      <span className="font-mono font-bold">{c.code}</span>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", STATE[c.state].cls)}>{STATE[c.state].label}</span>
+                      <span className="font-mono font-semibold">{c.code}</span>
+                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", STATE[c.state].cls)}>{STATE[c.state].label}</span>
                     </span>
                     <span className="mt-0.5 block text-xs text-muted">{c.description}</span>
                   </td>
@@ -247,7 +247,7 @@ export function CouponManager({ coupons, cities }: { coupons: AdminCouponRow[]; 
                   role="radio"
                   aria-checked={draft.type === t}
                   onClick={() => setDraft({ ...draft, type: t })}
-                  className={cn("h-10 rounded-lg text-sm font-semibold", draft.type === t ? "bg-surface shadow-[0_1px_2px_rgba(20,18,31,.08)]" : "text-muted")}
+                  className={cn("h-10 rounded-lg text-sm font-semibold", draft.type === t ? "bg-surface shadow-soft" : "text-muted")}
                 >
                   {t === "pct" ? "Percentage" : "Fixed amount"}
                 </button>

@@ -7,7 +7,7 @@ import { createDb } from "../client";
 import { migrateToLatest } from "../migrate";
 import { reference, seedReference } from "./reference";
 
-const dir = mkdtempSync(join(tmpdir(), "local-ref-"));
+const dir = mkdtempSync(join(tmpdir(), "tonite-ref-"));
 const db = createDb("file:" + join(dir, "ref.db"));
 afterAll(async () => {
   await db.destroy();

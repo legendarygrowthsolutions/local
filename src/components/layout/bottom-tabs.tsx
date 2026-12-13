@@ -6,12 +6,12 @@ import { m } from "motion/react";
 import { Compass, House, Ticket, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function BottomTabs({ city }: { city: string }) {
+export function BottomTabs({ city, home }: { city: string; /** "/" while one city is live, else the city's page. */ home: string }) {
   const pathname = usePathname();
   // Detail pages have their own sticky CTA bar.
   if (/^\/[^/]+\/(e|v)\//.test(pathname)) return null;
   const tabs = [
-    { href: `/${city}`, label: "Home", icon: House, match: (p: string) => p === `/${city}` },
+    { href: home, label: "Home", icon: House, match: (p: string) => p === `/${city}` || p === "/" },
     { href: `/${city}/search`, label: "Explore", icon: Compass, match: (p: string) => p.startsWith(`/${city}/`) && !p.includes("/e/") && !p.includes("/v/") },
     { href: "/me/bookings", label: "Bookings", icon: Ticket, match: (p: string) => p.startsWith("/me/bookings") },
     { href: "/me", label: "Profile", icon: UserRound, match: (p: string) => p === "/me" || p.startsWith("/me/saved") },
@@ -27,7 +27,7 @@ export function BottomTabs({ city }: { city: string }) {
               <Link href={t.href} className="relative flex flex-col items-center gap-0.5 py-1" aria-current={active ? "page" : undefined}>
                 <span className="relative grid h-8 w-14 place-items-center">
                   {active && <m.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-tint" />}
-                  <Icon className={cn("relative size-[22px]", active ? "text-brand" : "text-muted")} strokeWidth={active ? 2.2 : 1.8} />
+                  <Icon className={cn("relative size-[24px]", active ? "text-brand" : "text-muted")} strokeWidth={active ? 2.2 : 1.8} />
                 </span>
                 <span className={cn("text-[11px] font-semibold", active ? "text-brand-ink" : "text-muted")}>{t.label}</span>
               </Link>

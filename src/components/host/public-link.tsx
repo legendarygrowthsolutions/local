@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink, Link2, Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SITE_NAME } from "@/lib/utils";
 
 /**
  * "Your public page" card (host console). One link a host can paste into an Instagram bio or WhatsApp status:
@@ -26,19 +27,19 @@ export function PublicLinkCard({ url, brandName, canEdit }: { url: string; brand
   const share = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title: `${brandName} on local.`, text: `Book ${brandName}'s events and courts`, url });
+        await navigator.share({ title: `${brandName} on ${SITE_NAME}`, text: `Book ${brandName}'s events and courts`, url });
       } catch {}
       return;
     }
     copy();
   };
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-[#e6e6e1] bg-surface p-4 md:flex-row md:items-center md:gap-5 md:p-5">
+    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 md:flex-row md:items-center md:gap-5 md:p-5">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-tint text-brand" aria-hidden>
         <Link2 className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="font-display text-lg font-bold">Your public page</h2>
+        <h2 className="text-lg font-semibold">Your public page</h2>
         <p className="text-sm text-muted">Put this link in your Instagram bio. People see all your events and venues and book right there.</p>
         <p className="mt-1.5 flex items-center gap-1.5 text-sm font-semibold">
           <a href={url} target="_blank" rel="noopener" className="truncate underline-offset-2 hover:underline" data-testid="public-link">

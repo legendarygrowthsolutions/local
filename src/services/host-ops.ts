@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { repo } from "@/repositories";
 import type { BookingEvent, NotificationRecord } from "@/repositories/types";
 import { newId, randomCode } from "@/lib/crypto";
+import { SITE_NAME } from "@/lib/utils";
 import { addDays, daysBetween, formatWhen, fromISO, istParts, toISO, weekdayOf } from "@/lib/time";
 import { buildCourtLine, buildTicketLines, courtItem, courtLabel, courtSlots, ticketValue } from "./booking-items";
 import { FESTIVAL_FIXED_DAYS, FESTIVAL_USED, festivalBookingUsed, grantEntitlements, rescheduleBooking } from "./bookings";
@@ -566,7 +567,7 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
   const [events, messages, members] = await Promise.all([repo.bookingEvents.listByBooking(id), repo.notifications.listByBooking(id), repo.members.listByHost(ctx.host.id)]);
   const s = hostSettings(ctx.host);
   const money = (v: number) => (ctx.isOwner ? r2(v) : null);
-  const who = (e: BookingEvent) => (e.actorRole === "guest" ? "Guest" : e.actorRole === "admin" ? "local. support" : e.actorRole === "system" ? "System" : (members.find((m) => m.userId === e.actorUserId)?.name ?? (e.actorUserId === ctx.user.id ? "You" : "Team")));
+  const who = (e: BookingEvent) => (e.actorRole === "guest" ? "Guest" : e.actorRole === "admin" ? `${SITE_NAME} support` : e.actorRole === "system" ? "System" : (members.find((m) => m.userId === e.actorUserId)?.name ?? (e.actorUserId === ctx.user.id ? "You" : "Team")));
   const editable = EDITABLE.includes(b.status) && canEditBookings(ctx);
   const payAtVenue = isPayAtVenue(b);
   const guestNoShowCount = await guestNoShows(b);

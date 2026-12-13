@@ -73,16 +73,16 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
   const cell = "h-10 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-2.5 text-sm outline-none focus:border-brand";
   return (
     <>
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold">Courts</h2>
+          <h2 className="text-lg font-semibold">Courts</h2>
           <button
             type="button"
             onClick={() => {
               const last = v.courts[v.courts.length - 1];
               set({ courts: [...v.courts, { ...last, id: undefined, name: `${last.name.replace(/\d+$/, "").trim() || "Court"} ${v.courts.length + 1}` }] });
             }}
-            className="inline-flex h-9 items-center gap-1 rounded-[10px] border border-ink bg-surface px-3.5 text-[13px] font-semibold hover:bg-field"
+            className="inline-flex h-9 items-center gap-1 rounded-lg border border-ink bg-surface px-3.5 text-[13px] font-semibold hover:bg-field"
           >
             <Plus className="size-4" aria-hidden /> Add court
           </button>
@@ -90,7 +90,7 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] table-fixed border-collapse text-sm">
             <thead>
-              <tr className="text-left text-xs font-semibold text-muted">
+              <tr className="text-left text-xs font-medium text-muted">
                 {[
                   ["Name", "w-[18%]"],
                   ["Sport", "w-[16%]"],
@@ -100,7 +100,7 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
                   ["Peak / hr", "w-[13%]"],
                   ["", "w-12"],
                 ].map(([h, w]) => (
-                  <th key={h} className={cn("border-b border-[#e6e6e1] px-2.5 py-2 font-semibold", w)}>
+                  <th key={h} className={cn("border-b border-line px-2.5 py-2 font-semibold", w)}>
                     {h || <span className="sr-only">Remove</span>}
                   </th>
                 ))}
@@ -166,12 +166,12 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
         {errors.courts && <p className="text-sm text-danger">{errors.courts}</p>}
       </section>
 
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
-        <h2 className="font-display text-lg font-bold">Slot rules</h2>
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
+        <h2 className="text-lg font-semibold">Slot rules</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold">Default slot length</span>
-            <div className="flex gap-[3px] rounded-[10px] bg-[#efefea] p-[3px]" role="radiogroup" aria-label="Default slot length">
+            <div className="flex gap-[3px] rounded-lg bg-field p-[3px]" role="radiogroup" aria-label="Default slot length">
               {([30, 60, 90] as const).map((len) => (
                 <button
                   key={len}
@@ -179,7 +179,7 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
                   role="radio"
                   aria-checked={defaultLen === len}
                   onClick={() => setAllLen(len)}
-                  className={cn("h-9 flex-1 rounded-lg text-[13px] font-semibold", defaultLen === len ? "bg-surface text-ink shadow-[0_1px_2px_rgba(20,18,31,.08)]" : "text-muted")}
+                  className={cn("h-9 flex-1 rounded-lg text-[13px] font-semibold", defaultLen === len ? "bg-surface text-ink shadow-soft" : "text-muted")}
                 >
                   {len === 90 ? "Custom" : `${len} min`}
                 </button>
@@ -230,7 +230,7 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
           </Field>
         </div>
         <p className="flex items-center gap-2.5 text-sm">
-          <span className="grid size-[18px] place-items-center rounded bg-ink text-white" aria-hidden>
+          <span className="grid size-[20px] place-items-center rounded bg-ink text-surface" aria-hidden>
             <Check className="size-3" strokeWidth={3} />
           </span>
           You can always block slots for walk-ins and maintenance from Slots &amp; calendar once you&apos;re live.
@@ -311,7 +311,7 @@ export function VenuePolicies({ v, set }: P) {
       </Card>
       <Card title="Cancellation policy">
         <p className="text-[15px]">Free cancellation up to 6 hours before the slot.</p>
-        <p className="text-sm text-muted">Set by the local. team for court bookings.</p>
+        <p className="text-sm text-muted">Set by the tonite team for court bookings.</p>
       </Card>
     </>
   );

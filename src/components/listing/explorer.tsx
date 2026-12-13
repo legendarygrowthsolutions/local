@@ -76,12 +76,14 @@ export function Explorer({
   category,
   sub,
   subcategories,
+  chips,
   areas,
   initial,
   initialFilters,
   showDates = true,
   searchMode = false,
   featured = [],
+  featuredTitle,
   title,
   blurb,
   crumbs,
@@ -92,6 +94,8 @@ export function Explorer({
   category?: Category;
   sub?: Category | null;
   subcategories: Category[];
+  /** A ready-made chip row (paths without the query) used in place of the one built from `subcategories`. */
+  chips?: { href: string; label: string; active: boolean }[];
   areas: Area[];
   initial?: SearchResult;
   initialFilters: ExplorerFilters;
@@ -99,6 +103,8 @@ export function Explorer({
   searchMode?: boolean;
   /** Search start screen: featured events shown above the popular searches. */
   featured?: Card[];
+  /** Heading over those events; they are the soonest ones when nothing is featured. */
+  featuredTitle?: string;
   title?: string;
   blurb?: string;
   crumbs?: Crumb[];
@@ -190,7 +196,7 @@ export function Explorer({
       className={cn("relative grid size-11 flex-none place-items-center rounded-full border bg-surface transition-colors", activeCount ? "border-brand text-brand" : "border-line text-ink hover:border-line-strong")}
     >
       <SlidersHorizontal className="size-5" strokeWidth={1.8} aria-hidden />
-      {activeCount > 0 && <span className="absolute -right-0.5 -top-0.5 grid size-[18px] place-items-center rounded-full bg-brand text-[11px] font-bold text-white">{activeCount}</span>}
+      {activeCount > 0 && <span className="absolute -right-0.5 -top-0.5 grid size-[20px] place-items-center rounded-full bg-brand text-[11px] font-semibold text-on-brand">{activeCount}</span>}
     </button>
   );
 
@@ -200,7 +206,7 @@ export function Explorer({
         <div className="flex items-center gap-2.5 px-5 md:px-0">
           <BackButton href={`/${city}`} className="md:hidden" />
           <h1 className="sr-only">Search in {cityName}</h1>
-          <label className="relative flex h-[46px] flex-1 items-center gap-2 rounded-[14px] border-2 border-brand bg-surface px-3 md:h-14">
+          <label className="relative flex h-[48px] flex-1 items-center gap-2 rounded-xl border-2 border-brand bg-surface px-3 md:h-14">
             <span className="sr-only">Search</span>
             <Search className="size-5 flex-none text-muted max-md:hidden" aria-hidden />
             <input
@@ -241,7 +247,7 @@ export function Explorer({
           <div className="flex h-11 items-center gap-1.5 md:h-auto md:items-end md:gap-4">
             <BackButton href={crumbs && crumbs.length > 2 ? crumbs[crumbs.length - 2].path : `/${city}`} className="-ml-2.5 md:hidden" />
             <div className="min-w-0 flex-1">
-              <h1 className="truncate font-display text-2xl font-extrabold md:text-4xl">{title}</h1>
+              <h1 className="truncate font-display text-2xl font-medium md:text-4xl">{title}</h1>
               {blurb && <p className="mt-1 text-muted max-md:hidden">{blurb}</p>}
             </div>
             {filterButton}
@@ -257,7 +263,7 @@ export function Explorer({
             <b className="text-[15px]">Need players?</b>
             <span className="text-[13px] text-muted">Join an open {sub ? `${sub.name.toLowerCase()} ` : ""}game near you, or post your own</span>
           </span>
-          <span className="flex-none rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-white">Open games</span>
+          <span className="flex-none rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-surface">Open games</span>
         </Link>
       )}
       {sport && theme && <BeginnerCard theme={theme} gearVenues={sport.gearVenues} onShowGear={() => sync({ ...filters, gear: "1" })} />}
@@ -269,7 +275,7 @@ export function Explorer({
             { id: "venue", label: "Courts", n: facets?.venue },
             { id: "event", label: "Events", n: facets?.event },
           ].map((t) => (
-            <Chip key={t.label} active={filters.kind === t.id} onClick={() => sync({ ...filters, kind: t.id })} className="h-[38px] px-3.5 text-[13px]">
+            <Chip key={t.label} active={filters.kind === t.id} onClick={() => sync({ ...filters, kind: t.id })} className="h-[40px] px-3.5 text-[13px]">
               {t.label}
               {t.n !== undefined && ` · ${t.n}`}
             </Chip>
@@ -286,7 +292,15 @@ export function Explorer({
         </div>
       )}
 
-      {subcategories.length > 0 && (
+      {chips ? (
+        <nav aria-label="Sub-categories" className="no-scrollbar flex gap-2 overflow-x-auto px-5 md:px-0">
+          {chips.map((c) => (
+            <SubChip key={c.href} href={`${c.href}${params.toString() ? `?${params}` : ""}`} active={c.active}>
+              {c.label}
+            </SubChip>
+          ))}
+        </nav>
+      ) : subcategories.length > 0 && (
         <nav aria-label="Sub-categories" className="no-scrollbar flex gap-2 overflow-x-auto px-5 md:px-0">
           <SubChip href={`${base}${params.toString() ? `?${params}` : ""}`} active={!sub}>
             All
@@ -323,7 +337,7 @@ export function Explorer({
           <ErrorState error={error} onRetry={() => refetch()} />
         </div>
       ) : !enabled ? (
-        <SearchSuggestions cityName={cityName} featured={featured} onPick={(q) => setQInput(q)} />
+        <SearchSuggestions cityName={cityName} featured={featured} featuredTitle={featuredTitle ?? `Featured in ${cityName}`} onPick={(q) => setQInput(q)} />
       ) : isPending ? (
         <Grid rows={searchMode}>
           {Array.from({ length: 6 }, (_, i) => (
@@ -394,7 +408,7 @@ const WHEN_LABEL: Record<string, string> = { today: "Today", tomorrow: "Tomorrow
 function BackButton({ href, className }: { href: string; className?: string }) {
   return (
     <Link href={href} aria-label="Back" className={cn("grid size-11 flex-none place-items-center text-ink", className)}>
-      <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+      <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
     </Link>
   );
 }
@@ -408,11 +422,11 @@ function DayButton({ active, onClick, top, bottom, weekend, small }: { active: b
       onClick={onClick}
       className={cn(
         "flex h-16 w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border transition-colors duration-200",
-        active ? "border-brand bg-brand text-white" : "border-line bg-surface hover:border-line-strong",
+        active ? "border-brand bg-brand text-on-brand" : "border-line bg-surface hover:border-line-strong",
       )}
     >
-      <span className={cn("text-[11px] font-semibold", active ? "text-white/90" : weekend ? "text-brand" : "text-muted")}>{top}</span>
-      <span className={cn("font-display font-bold leading-tight", small ? "text-sm" : "text-[19px]")}>{bottom}</span>
+      <span className={cn("text-[11px] font-semibold", active ? "text-on-brand/90" : weekend ? "text-brand" : "text-muted")}>{top}</span>
+      <span className={cn("font-semibold leading-tight", small ? "text-sm" : "text-[20px]")}>{bottom}</span>
     </button>
   );
 }
@@ -425,7 +439,7 @@ function SubChip({ href, active, children }: { href: string; active: boolean; ch
       aria-current={active ? "page" : undefined}
       className={cn(
         "inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13px] font-semibold transition-colors",
-        active ? "border-ink bg-ink text-white" : "border-line-strong bg-surface hover:border-ink/30",
+        active ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface hover:border-ink/30",
       )}
     >
       {children}
@@ -482,14 +496,14 @@ function FilterSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="Filters"
-      titleExtra={count > 0 ? <span className="rounded-[10px] bg-tint px-2 py-0.5 font-sans text-[13px] text-brand-ink">{count}</span> : null}
+      titleExtra={count > 0 ? <span className="rounded-lg bg-tint px-2 py-0.5 font-sans text-[13px] text-brand-ink">{count}</span> : null}
       action={
         <button type="button" onClick={() => setDraft({ q: draft.q, kind: draft.kind })} className="py-2.5 text-sm font-semibold text-brand">
           Clear all
         </button>
       }
       footer={
-        <Button size="lg" block onClick={onApply} className="font-bold">
+        <Button size="lg" block onClick={onApply} className="font-semibold">
           {previewTotal === undefined || previewLoading ? "Show results" : previewTotal === 0 ? "No results" : `Show ${previewTotal} ${previewTotal === 1 ? "result" : "results"}`}
         </Button>
       }
@@ -497,11 +511,11 @@ function FilterSheet({
       <div className="flex flex-col gap-5 pb-2">
         <FilterGroup label="When">
           {(["today", "tomorrow", "weekend"] as const).map((w) => (
-            <Chip key={w} active={draft.when === w} onClick={() => setDraft({ ...draft, when: draft.when === w ? undefined : w })} className="h-[38px] px-3.5 text-[13px]">
+            <Chip key={w} active={draft.when === w} onClick={() => setDraft({ ...draft, when: draft.when === w ? undefined : w })} className="h-[40px] px-3.5 text-[13px]">
               {WHEN_LABEL[w]}
             </Chip>
           ))}
-          <Chip active={!!dateValue || pickDate} onClick={() => setPickDate((v) => !v)} className="h-[38px] px-3.5 text-[13px]">
+          <Chip active={!!dateValue || pickDate} onClick={() => setPickDate((v) => !v)} className="h-[40px] px-3.5 text-[13px]">
             {dateValue ? formatDate(dateValue) : "Pick dates"}
           </Chip>
           {(pickDate || dateValue) && (
@@ -512,15 +526,15 @@ function FilterSheet({
               max={addDays(today, 60)}
               value={dateValue}
               onChange={(e) => setDraft({ ...draft, when: e.target.value || undefined })}
-              className="h-[38px] rounded-full border border-line-strong bg-surface px-3.5 text-[13px] font-semibold"
+              className="h-[40px] rounded-full border border-line-strong bg-surface px-3.5 text-[13px] font-semibold"
             />
           )}
         </FilterGroup>
 
         <fieldset className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <legend className="text-sm font-bold">Price</legend>
-            <span className="text-[13px] font-bold text-brand">{freeOnly ? "Free only" : `${formatINR(lo)} – ${formatINR(hi)}${hi >= PRICE_CAP ? "+" : ""}`}</span>
+            <legend className="text-sm font-semibold">Price</legend>
+            <span className="text-[13px] font-semibold text-brand">{freeOnly ? "Free only" : `${formatINR(lo)} – ${formatINR(hi)}${hi >= PRICE_CAP ? "+" : ""}`}</span>
           </div>
           <PriceRange lo={lo} hi={hi} disabled={freeOnly} onChange={setRange} />
           <label className="flex items-center gap-2.5 text-sm">
@@ -546,7 +560,7 @@ function FilterSheet({
               // Only offer "covered" where it narrows things down (not when every court, or none, is covered).
               .filter(([k]) => k !== "covered" || sports.covered || draft.covered)
               .map(([k, label]) => (
-              <Chip key={k} active={draft[k] === "1"} onClick={() => setDraft({ ...draft, [k]: draft[k] === "1" ? undefined : "1" })} className="h-[38px] px-3.5 text-[13px]">
+              <Chip key={k} active={draft[k] === "1"} onClick={() => setDraft({ ...draft, [k]: draft[k] === "1" ? undefined : "1" })} className="h-[40px] px-3.5 text-[13px]">
                 {label}
               </Chip>
             ))}
@@ -556,12 +570,12 @@ function FilterSheet({
         {areas.length > 0 && (
           <FilterGroup label="Area">
             {shownAreas.map((a) => (
-              <Chip key={a.id} active={draft.area === a.slug} onClick={() => setDraft({ ...draft, area: draft.area === a.slug ? undefined : a.slug })} className="h-[38px] px-3.5 text-[13px]">
+              <Chip key={a.id} active={draft.area === a.slug} onClick={() => setDraft({ ...draft, area: draft.area === a.slug ? undefined : a.slug })} className="h-[40px] px-3.5 text-[13px]">
                 {a.name}
               </Chip>
             ))}
             {!allAreas && areas.length > 5 && (
-              <Chip onClick={() => setAllAreas(true)} className="h-[38px] px-3.5 text-[13px]" aria-label={`Show ${areas.length - 5} more areas`}>
+              <Chip onClick={() => setAllAreas(true)} className="h-[40px] px-3.5 text-[13px]" aria-label={`Show ${areas.length - 5} more areas`}>
                 + {areas.length - 5}
               </Chip>
             )}
@@ -570,7 +584,7 @@ function FilterSheet({
 
         <FilterGroup label="Sort by">
           {SORTS.map((s) => (
-            <Chip key={s.id} active={(draft.sort ?? "relevance") === s.id} onClick={() => setDraft({ ...draft, sort: s.id === "relevance" ? undefined : s.id })} className="h-[38px] px-3.5 text-[13px]">
+            <Chip key={s.id} active={(draft.sort ?? "relevance") === s.id} onClick={() => setDraft({ ...draft, sort: s.id === "relevance" ? undefined : s.id })} className="h-[40px] px-3.5 text-[13px]">
               {s.label}
             </Chip>
           ))}
@@ -584,9 +598,9 @@ function FilterSheet({
 function PriceRange({ lo, hi, disabled, onChange }: { lo: number; hi: number; disabled: boolean; onChange: (lo: number, hi: number) => void }) {
   const pct = (v: number) => (v / PRICE_CAP) * 100;
   const thumb =
-    "pointer-events-none absolute inset-0 h-[26px] w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-[26px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-brand [&::-webkit-slider-thumb]:bg-white [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-brand [&::-moz-range-thumb]:bg-white";
+    "pointer-events-none absolute inset-0 h-[28px] w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-[28px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-brand [&::-webkit-slider-thumb]:bg-surface [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-brand [&::-moz-range-thumb]:bg-surface";
   return (
-    <div className={cn("relative h-[26px]", disabled && "opacity-40")}>
+    <div className={cn("relative h-[28px]", disabled && "opacity-40")}>
       <div className="absolute inset-x-0 top-[11px] h-1 rounded-full bg-tint" />
       <div className="absolute top-2.5 h-1.5 rounded-full bg-brand" style={{ left: `${pct(lo)}%`, width: `${pct(hi) - pct(lo)}%` }} />
       <input type="range" aria-label="Minimum price" min={0} max={PRICE_CAP} step={PRICE_STEP} value={lo} disabled={disabled} onChange={(e) => onChange(Math.min(Number(e.target.value), hi - PRICE_STEP), hi)} className={thumb} />
@@ -598,7 +612,7 @@ function PriceRange({ lo, hi, disabled, onChange }: { lo: number; hi: number; di
 function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <fieldset>
-      <legend className="mb-2.5 text-sm font-bold">{label}</legend>
+      <legend className="mb-2.5 text-sm font-semibold">{label}</legend>
       <div className="flex flex-wrap gap-2">{children}</div>
     </fieldset>
   );
@@ -606,11 +620,11 @@ function FilterGroup({ label, children }: { label: string; children: React.React
 
 const SUGGESTIONS = ["Comedy", "Pickleball", "Pottery", "Jazz", "Run club", "Quiz", "Football", "Yoga", "Festival", "Free"];
 
-function SearchSuggestions({ cityName, featured, onPick }: { cityName: string; featured: Card[]; onPick: (q: string) => void }) {
+function SearchSuggestions({ cityName, featured, featuredTitle, onPick }: { cityName: string; featured: Card[]; featuredTitle: string; onPick: (q: string) => void }) {
   return (
     <div className="flex flex-col gap-7 px-5 md:px-0">
       <section className="flex flex-col gap-3">
-        <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted">Popular in {cityName}</p>
+        <p className="text-xs font-medium text-muted">Popular in {cityName}</p>
         <div className="flex flex-wrap gap-2">
           {SUGGESTIONS.map((s) => (
             <Chip key={s} onClick={() => onPick(s.toLowerCase())}>
@@ -621,7 +635,7 @@ function SearchSuggestions({ cityName, featured, onPick }: { cityName: string; f
       </section>
       {featured.length > 0 && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted">Featured in {cityName}</p>
+          <p className="text-xs font-medium text-muted">{featuredTitle}</p>
           <div className="grid gap-3 md:grid-cols-2">
             {featured.map((c) => (
               <ListingCard key={c.id} card={c} layout="row" />

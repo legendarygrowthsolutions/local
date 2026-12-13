@@ -51,7 +51,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
             </option>
           ))}
         </select>
-        <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-white">
+        <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-surface">
           Search
         </button>
       </form>

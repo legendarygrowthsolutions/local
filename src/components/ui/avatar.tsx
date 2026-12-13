@@ -9,7 +9,7 @@ export function initials(name: string | null | undefined) {
 /** Filled brand circle with initials, or the user's photo. Decorative: the name is always shown beside it. */
 export function Avatar({ name, src, className }: { name: string | null | undefined; src?: string | null; className?: string }) {
   return (
-    <span className={cn("grid flex-none place-items-center overflow-hidden rounded-full bg-brand font-bold text-white", className)} aria-hidden>
+    <span className={cn("grid flex-none place-items-center overflow-hidden rounded-full bg-brand font-semibold text-on-brand", className)} aria-hidden>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- tiny avatar: a stored /media URL or a just-picked data URL
         <img src={src} alt="" className="size-full object-cover" />

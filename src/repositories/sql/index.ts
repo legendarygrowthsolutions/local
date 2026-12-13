@@ -6,7 +6,7 @@ import * as M from "@/db/mappers";
 import type { BookingItemsTable, BookingsTable } from "@/db/tables";
 import { fromISO } from "@/lib/time";
 import type { TakenRange } from "@/lib/slots/engine";
-import type { BookingEvent, BrandSummary, NotificationRecord, PaymentRecord, Repository } from "../types";
+import type { BookingEvent, BrandSummary, NotificationRecord, OtpRecord, PaymentRecord, Repository } from "../types";
 import { discountsRepository } from "./discounts";
 import { festivalListingMethods, festivalRepository } from "./festival";
 import { playRepository } from "./play";
@@ -121,6 +121,15 @@ async function loadHosts(filter: (qb: any) => any) {
 }
 
 const first = <T,>(xs: T[]) => xs[0] ?? null;
+
+const toOtp = (r: { codeHash: string; expiresAt: string; attempts: number | string; sentAt: string; channel: string | null; deliveryRef: string | null }): OtpRecord => ({
+  codeHash: r.codeHash,
+  expiresAt: r.expiresAt,
+  attempts: Number(r.attempts),
+  sentAt: r.sentAt,
+  channel: r.channel === "sms" || r.channel === "whatsapp" ? r.channel : null,
+  deliveryRef: r.deliveryRef,
+});
 
 export const sqlRepository: Repository = {
   transaction: withTransaction,
@@ -647,13 +656,20 @@ export const sqlRepository: Repository = {
   otps: {
     get: async (phone) => {
       const r = await db().selectFrom("otpCodes").selectAll().where("phone", "=", phone).executeTakeFirst();
-      return r ? { codeHash: r.codeHash, expiresAt: r.expiresAt, attempts: Number(r.attempts), sentAt: r.sentAt } : null;
+      return r ? toOtp(r) : null;
     },
     put: async (phone, rec) => {
       await withTransaction(async () => {
         await db().deleteFrom("otpCodes").where("phone", "=", phone).execute();
-        await db().insertInto("otpCodes").values({ phone, ...rec }).execute();
+        await db().insertInto("otpCodes").values({ phone, codeHash: rec.codeHash, expiresAt: rec.expiresAt, attempts: rec.attempts, sentAt: rec.sentAt, channel: rec.channel ?? null, deliveryRef: rec.deliveryRef ?? null }).execute();
       });
+    },
+    setDelivery: async (phone, d) => {
+      await db().updateTable("otpCodes").set({ channel: d.channel, deliveryRef: d.deliveryRef, expiresAt: d.expiresAt }).where("phone", "=", phone).execute();
+    },
+    byDeliveryRef: async (ref) => {
+      const r = await db().selectFrom("otpCodes").selectAll().where("deliveryRef", "=", ref).executeTakeFirst();
+      return r ? { phone: r.phone, rec: toOtp(r) } : null;
     },
     reserveAttempt: async (phone, max) => {
       const r = await db()

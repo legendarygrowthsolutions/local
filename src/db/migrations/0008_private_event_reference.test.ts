@@ -10,7 +10,7 @@ import { seedReference } from "@/db/seed/reference";
 const CAT = "cat_private-event";
 const TPLS = ["tpl_private_free", "tpl_private_ticketed"];
 
-const dir = mkdtempSync(join(tmpdir(), "local-0008-"));
+const dir = mkdtempSync(join(tmpdir(), "tonite-0008-"));
 const existing = createDb("file:" + join(dir, "existing.db"));
 const fresh = createDb("file:" + join(dir, "fresh.db"));
 afterAll(async () => {

@@ -1,6 +1,6 @@
 import "server-only";
 import { revokeEntitlements } from "./festival/entitlements";
-import { BookingStatusSchema } from "@/contracts";
+import { BookingStatusSchema, richTextToPlain } from "@/contracts";
 import type {
   Booking, Category, CategoryInput, City, CityInput, Host, JourneyTemplate, Listing, TemplateInput, User, Venue,
 } from "@/contracts";
@@ -387,6 +387,9 @@ function mergeOperational(rev: ListingInput, cur: ListingInput): ListingInput {
 }
 
 /** Human-readable before → after for the fields an edit touches. */
+type EventListingTerms = Extract<ListingInput, { kind: "event" }>["terms"];
+const clip = (v: string) => (v.length > 140 ? v.slice(0, 140) + "…" : v);
+
 function revisionChanges(cur: ListingInput, next: ListingInput, areas: { id: string; name: string }[], cats: { id: string; name: string }[]): [string, string, string][] {
   const out: [string, string, string][] = [];
   const add = (label: string, a: unknown, b: unknown, fmt: (v: never) => string = (v) => String(v ?? "-")) => {
@@ -408,6 +411,9 @@ function revisionChanges(cur: ListingInput, next: ListingInput, areas: { id: str
     add("Age · languages", [cur.ageLimit, cur.languages], [next.ageLimit, next.languages], (v: [string, string[]]) => `${v[0]} · ${v[1].join(", ")}`);
     add("Questions", cur.formFields.map((f) => f.label), next.formFields.map((f) => f.label), (v: string[]) => v.join(", ") || "-");
     add("External link", cur.externalUrl, next.externalUrl);
+    add("Terms & conditions", cur.terms ?? null, next.terms ?? null, (v: EventListingTerms) =>
+      v ? `${v.requireAccept ? "Must agree · " : ""}${clip(richTextToPlain(v.doc).replace(/\n/g, " "))}` : "-",
+    );
   } else if (cur.kind === "venue" && next.kind === "venue") {
     add("Name", cur.name, next.name);
     add("Summary", cur.summary, next.summary);

@@ -20,9 +20,9 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
   const pill = (h: (typeof items)[number]) => {
     if (h.status !== "pending") return null;
     const docsMissing = h.wantsPaid && !(["pan", "bank"] as const).every((k) => h.documents.some((d) => d.kind === k));
-    if (docsMissing) return { label: "Docs missing", cls: "bg-[#fdf0ec] text-[#8a2410]" };
-    if (h.kycStatus === "verified") return { label: "KYC done", cls: "bg-[#e7f0fb] text-[#1f4e8c]" };
-    return { label: "New", cls: "bg-[#fff1d6] text-[#7a4a00]" };
+    if (docsMissing) return { label: "Docs missing", cls: "bg-urgent-tint text-urgent" };
+    if (h.kycStatus === "verified") return { label: "KYC done", cls: "bg-tint text-brand-ink" };
+    return { label: "New", cls: "bg-warn-tint text-warn" };
   };
   return (
     <AdminPage
@@ -46,13 +46,13 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
         <EmptyState title="Nothing in this queue" body="New applications will show up here." />
       ) : (
         <div className="flex flex-wrap items-start gap-5">
-          <ul className={cn("min-w-0 flex-[1_1_340px] overflow-hidden rounded-2xl border border-[#e6e6e1] bg-surface", sp.id && "max-lg:hidden")}>
+          <ul className={cn("min-w-0 flex-[1_1_340px] overflow-hidden rounded-2xl border border-line bg-surface", sp.id && "max-lg:hidden")}>
             {items.map((h) => {
               const p = pill(h);
               return (
-                <li key={h.id} className="border-b border-[#eeeee9] last:border-0">
+                <li key={h.id} className="border-b border-line last:border-0">
                   <Link href={href({ id: h.id })} scroll={false} className={cn("flex items-center gap-3 p-3.5 text-sm transition-colors", h.id === selected?.id ? "bg-tint shadow-[inset_4px_0_0_var(--color-brand)]" : "hover:bg-field/60")}>
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-tone-0 text-xs font-bold text-brand-ink" aria-hidden>
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-tone-0 text-xs font-semibold text-brand-ink" aria-hidden>
                       {h.brandName[0]}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -69,7 +69,7 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
           </ul>
           {selected && (
             <div className={cn("min-w-0 flex-[1.4_1_420px]", !sp.id && "max-lg:hidden")}>
-              <Link href={href({})} className="mb-3 inline-block text-sm font-semibold text-muted lg:hidden">
+              <Link href={href({})} className="mb-3 inline-block text-sm font-medium text-muted lg:hidden">
                 ← All applications
               </Link>
               <HostDetail key={selected.id + selected.status + selected.kycStatus} host={{ ...selected, typeLabel: TYPE[selected.type] }} />

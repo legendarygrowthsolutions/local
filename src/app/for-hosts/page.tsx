@@ -159,12 +159,12 @@ export default async function ForHosts() {
       />
       <main className="mx-auto flex max-w-[1280px] flex-col gap-16 pb-10 md:gap-24 md:px-8 md:pt-8">
         {/* Hero */}
-        <section className="relative overflow-hidden bg-feature px-5 pb-10 pt-10 text-white md:rounded-[32px] md:px-12 md:py-16 lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:items-center lg:gap-12">
+        <section className="relative overflow-hidden bg-feature px-5 pb-10 pt-10 text-white md:rounded-[28px] md:px-12 md:py-16 lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:items-center lg:gap-12">
           <span aria-hidden className="fh-float-slow absolute -right-28 -top-28 size-[440px] rounded-full bg-feature-2" />
           <span aria-hidden className="fh-float absolute right-[38%] top-10 size-20 rounded-full bg-spark/90 max-lg:hidden" />
           <div className="relative">
-            <p className="fh-rise text-xs font-bold uppercase tracking-[0.12em] text-brand-soft">For organisers & venues</p>
-            <h1 style={{ ["--i" as string]: 1 }} className="fh-rise mt-3 font-display text-[40px] font-bold leading-[1.02] md:text-6xl">
+            <p className="fh-rise text-xs font-semibold text-brand-soft">For organisers & venues</p>
+            <h1 style={{ ["--i" as string]: 1 }} className="fh-rise mt-3 text-[40px] font-medium leading-[1.02] font-display-hero md:text-6xl">
               You run it.
               <br />
               We fill it<span className="fh-dot text-spark">.</span>
@@ -178,7 +178,7 @@ export default async function ForHosts() {
                   {go.label} <ArrowRight className="fh-arrow size-5" aria-hidden />
                 </Link>
               </Button>
-              <Button asChild size="lg" className="bg-feature-3 hover:bg-feature-2">
+              <Button asChild size="lg" className="bg-feature-3 text-white hover:bg-feature-2">
                 <a href="#how">How it works</a>
               </Button>
             </div>
@@ -202,7 +202,7 @@ export default async function ForHosts() {
                 <span className="fh-icon grid size-12 place-items-center rounded-2xl bg-tint text-brand">
                   <a.icon className="size-6" aria-hidden />
                 </span>
-                <h3 className="mt-4 font-display text-xl font-bold">{a.title}</h3>
+                <h3 className="mt-4 font-display text-xl font-medium">{a.title}</h3>
                 <p className="mt-1.5 text-[15px] text-muted">{a.body}</p>
               </div>
             ))}
@@ -218,13 +218,13 @@ export default async function ForHosts() {
         {PILLARS.map((p, i) => (
           <section key={p.id} id={p.id} aria-labelledby={`${p.id}-h`} className="scroll-mt-40 px-5 md:px-0 lg:grid lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
             <div className="lg:sticky lg:top-44 lg:self-start">
-              <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">
+              <p className="text-xs font-semibold text-brand">
                 {String(i + 1).padStart(2, "0")} · {p.eyebrow}
               </p>
-              <h2 id={`${p.id}-h`} className="mt-2 font-display text-3xl font-bold leading-tight md:text-[40px]">
+              <h2 id={`${p.id}-h`} className="mt-2 font-display text-3xl font-medium leading-tight md:text-[40px]">
                 {p.title}
               </h2>
-              <p className="mt-3 max-w-md text-[17px] text-muted">{p.lede}</p>
+              <p className="mt-3 max-w-md text-[18px] text-muted">{p.lede}</p>
             </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:mt-0">
               {p.features.map((f) => (
@@ -249,14 +249,14 @@ export default async function ForHosts() {
         </p>
 
         {/* How it works */}
-        <section id="how" aria-labelledby="how-h" className="scroll-mt-24 bg-surface px-5 py-12 md:rounded-[32px] md:border md:border-line md:px-12 md:py-14">
+        <section id="how" aria-labelledby="how-h" className="scroll-mt-24 bg-surface px-5 py-12 md:rounded-[28px] md:border md:border-line md:px-12 md:py-14">
           <SectionHead id="how-h" eyebrow="How it works" title="From sign-up to first booking" />
           <ol className="relative mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <span aria-hidden className="fh-line absolute left-[22px] right-[12%] top-[21px] hidden h-0.5 rounded bg-brand/30 lg:block" />
             {STEPS.map((s, i) => (
               <li key={s.title} className="fh-step fh-in relative">
-                <span className="fh-step-num relative grid size-11 place-items-center rounded-full bg-ink font-display text-lg font-bold text-white">{i + 1}</span>
-                <h3 className="mt-4 font-display text-xl font-bold">{s.title}</h3>
+                <span className="fh-step-num relative grid size-11 place-items-center rounded-full bg-ink text-lg font-semibold text-surface">{i + 1}</span>
+                <h3 className="mt-4 font-display text-xl font-medium">{s.title}</h3>
                 <p className="mt-1 text-[15px] text-muted">{s.body}</p>
               </li>
             ))}
@@ -267,11 +267,11 @@ export default async function ForHosts() {
         <section aria-labelledby="pricing-h" className="px-5 md:px-0">
           <div className="grid gap-6 rounded-[28px] border border-line bg-surface p-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-center md:p-10">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">Pricing</p>
-              <h2 id="pricing-h" className="mt-2 font-display text-4xl font-bold leading-tight md:text-5xl">
+              <p className="text-xs font-semibold text-brand">Pricing</p>
+              <h2 id="pricing-h" className="mt-2 text-4xl font-medium leading-tight font-display-hero md:text-5xl">
                 ₹0 to list<span className="text-brand">.</span>
               </h2>
-              <p className="mt-3 text-[17px] text-muted">No setup fee, no monthly plan. On paid bookings, the guest pays a small convenience fee at checkout.</p>
+              <p className="mt-3 text-[18px] text-muted">No setup fee, no monthly plan. On paid bookings, the guest pays a small convenience fee at checkout.</p>
             </div>
             <ul className="flex flex-col gap-3">
               {[
@@ -314,7 +314,7 @@ export default async function ForHosts() {
           <span aria-hidden className="fh-float-slow absolute -left-20 -top-24 size-72 rounded-full bg-feature-2" />
           <span aria-hidden className="fh-float absolute -bottom-10 right-10 size-24 rounded-full bg-spark/90" />
           <div className="relative mx-auto max-w-xl">
-            <h2 className="font-display text-3xl font-bold leading-tight md:text-5xl">Your next sell-out starts here.</h2>
+            <h2 className="text-3xl font-medium leading-tight font-display-hero md:text-5xl">Your next sell-out starts here.</h2>
             <p className="mt-3 text-feature-muted">Apply in five minutes. Live in Nagpur, more cities soon.</p>
             <Button asChild variant="onDark" size="lg" className="fh-shine mt-7">
               <Link href={go.href}>
@@ -331,8 +331,8 @@ export default async function ForHosts() {
 function SectionHead({ id, eyebrow, title }: { id: string; eyebrow: string; title: string }) {
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">{eyebrow}</p>
-      <h2 id={id} className="mt-2 font-display text-3xl font-bold leading-tight md:text-[40px]">
+      <p className="text-xs font-semibold text-brand">{eyebrow}</p>
+      <h2 id={id} className="mt-2 font-display text-3xl font-medium leading-tight md:text-[40px]">
         {title}
       </h2>
     </div>
@@ -351,11 +351,11 @@ function FreeHighlight() {
     <section aria-labelledby="free-h" className="px-5 md:px-0">
       <div className="fh-in grid gap-8 overflow-hidden rounded-[28px] border border-line bg-surface p-6 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:items-center md:p-12">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-free">Free events are free</p>
-          <h2 id="free-h" className="mt-3 font-display text-[34px] font-bold leading-[1.05] md:text-[52px]">
+          <p className="text-xs font-semibold text-free">Free events are free</p>
+          <h2 id="free-h" className="mt-3 text-[36px] font-medium leading-[1.05] font-display-hero md:text-[52px]">
             &ldquo;We don&apos;t want your money if you&apos;re not making any.&rdquo;
           </h2>
-          <p className="mt-4 max-w-xl text-[17px] text-muted">
+          <p className="mt-4 max-w-xl text-[18px] text-muted">
             Host free events, RSVPs, meetups and community runs at no cost to you or your guests. We only earn when you sell paid tickets, and even then
             the guest pays the convenience fee.
           </p>
@@ -363,7 +363,7 @@ function FreeHighlight() {
         <ul className="grid grid-cols-2 gap-2.5">
           {zeros.map(([k, v], i) => (
             <li key={k} className="fh-card fh-in rounded-2xl border border-line bg-free-tint/60 p-4" style={{ ["--i" as string]: i }}>
-              <p className="font-display text-4xl font-bold text-free">{v}</p>
+              <p className="text-4xl font-semibold text-free">{v}</p>
               <p className="mt-1 text-sm font-semibold text-ink-2">{k}</p>
             </li>
           ))}
@@ -386,11 +386,11 @@ function ChannelsHighlight() {
       <div className="fh-in relative grid gap-10 overflow-hidden rounded-[28px] bg-feature p-6 text-white md:p-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:items-center">
         <span aria-hidden className="fh-float-slow absolute -bottom-32 -right-24 size-[360px] rounded-full bg-feature-2" />
         <div className="relative">
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand-soft">More than a listing platform</p>
-          <h2 id="channels-h" className="mt-3 font-display text-[34px] font-bold leading-[1.05] md:text-[52px]">
+          <p className="text-xs font-semibold text-brand-soft">More than a listing platform</p>
+          <h2 id="channels-h" className="mt-3 text-[36px] font-medium leading-[1.05] font-display-hero md:text-[52px]">
             Complete ticketing, wherever you sell<span className="text-spark">.</span>
           </h2>
-          <p className="mt-4 max-w-xl text-[17px] text-feature-muted">
+          <p className="mt-4 max-w-xl text-[18px] text-feature-muted">
             Selling on WhatsApp, Instagram, at the door or on another site too? Add those tickets to your console. They come off your capacity so nothing
             oversells, each guest gets a QR ticket, and your team checks everyone in from one list.
           </p>
@@ -421,25 +421,25 @@ function ChannelsHighlight() {
               <span key={i} className="fh-flow absolute left-0 size-2 rounded-full bg-spark" style={{ ["--i" as string]: i, top: `${12 + i * 25}%` }} />
             ))}
           </div>
-          <div className="rounded-[22px] bg-surface p-5 text-ink shadow-2xl shadow-black/30">
-            <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted">Guest list</p>
-            <p className="mt-1 font-display text-4xl font-bold tabular-nums">
+          <div className="rounded-3xl bg-surface p-5 text-ink shadow-2xl shadow-black/30">
+            <p className="text-xs font-medium text-muted">Guest list</p>
+            <p className="mt-1 text-4xl font-semibold tabular-nums">
               {channels.reduce((a, c) => a + c.n, 0) + 96}
-              <span className="text-base font-semibold text-muted"> / 250</span>
+              <span className="text-base font-medium text-muted"> / 250</span>
             </p>
             <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-field">
-              <span className="fh-fill bg-brand" style={{ width: "38%" }} />
+              <span className="fh-fill bg-ink" style={{ width: "38%" }} />
               <span className="fh-fill bg-spark" style={{ width: "48%", ["--i" as string]: 1 }} />
             </div>
-            <div className="mt-2.5 flex justify-between text-xs font-semibold text-muted">
+            <div className="mt-2.5 flex justify-between text-xs font-medium text-muted">
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-brand" /> On {SITE_NAME} 96
+                <span className="size-2 rounded-full bg-ink" /> On {SITE_NAME} 96
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-2 rounded-full bg-spark" /> Other channels 120
               </span>
             </div>
-            <p className="mt-4 flex items-center gap-2 rounded-xl bg-free-tint px-3 py-2 text-xs font-bold text-free">
+            <p className="mt-4 flex items-center gap-2 rounded-xl bg-free-tint px-3 py-2 text-xs font-semibold text-free">
               <ScanLine className="size-4" /> One scanner for everyone
             </p>
           </div>

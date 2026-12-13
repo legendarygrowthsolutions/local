@@ -30,9 +30,9 @@ async function mysqlAdmin(statement: string) {
  * unless `launchCities` is set. Returns the seed anchor (`now`).
  */
 export function setupTestDb(now = new Date(), { launchCities = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "local-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "tonite-test-"));
   const kind = process.env.TEST_DB ?? "sqlite";
-  const mysqlDb = `local_test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
+  const mysqlDb = `tonite_test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
   process.env.DATABASE_URL =
     kind === "postgres" ? "pglite:memory"
     : kind === "mysql" ? `${MYSQL_ROOT}/${mysqlDb}`

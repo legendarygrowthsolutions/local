@@ -33,7 +33,7 @@ type Draft = {
 
 const input = "h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[15px] outline-none focus:border-brand disabled:bg-field disabled:text-muted";
 const area = "w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-[15px] leading-relaxed outline-none focus:border-brand";
-const card = "flex flex-col gap-4 rounded-2xl border border-[#e6e6e1] bg-surface p-4 md:p-5";
+const card = "flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 md:p-5";
 const slugify = (s: string) =>
   s
     .toLowerCase()
@@ -311,14 +311,14 @@ export function GuideEditor({
 
         <section className={card}>
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-lg font-bold">Items · {d.items.length}</h2>
+            <h2 className="text-lg font-semibold">Items · {d.items.length}</h2>
             <span className="text-xs text-muted">Numbered in this order. Under 5 showing, the page isn&apos;t indexed.</span>
           </div>
-          {d.items.length === 0 && <p className="text-sm text-muted">Add live listings and venues below, or a place that isn&apos;t on local.</p>}
+          {d.items.length === 0 && <p className="text-sm text-muted">Add live listings and venues below, or a place that isn&apos;t on tonite.</p>}
           <ol className="flex flex-col gap-3">
             {d.items.map((it, i) => (
               <li key={it.key} className="flex gap-3 rounded-xl border border-line p-3">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink font-display text-sm font-bold text-white">{i + 1}</span>
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-surface">{i + 1}</span>
                 <div className="flex min-w-0 flex-1 flex-col gap-2.5">
                   {it.kind === "place" ? (
                     <>
@@ -362,7 +362,7 @@ export function GuideEditor({
                           {it.sub ? ` · ${it.sub}` : ""}
                         </span>
                       </span>
-                      {!it.live && <span className="rounded-full bg-warn-tint px-2 py-0.5 text-[11px] font-bold text-warn">Not live: hidden on the page</span>}
+                      {!it.live && <span className="rounded-full bg-warn-tint px-2 py-0.5 text-[11px] font-semibold text-warn">Not live: hidden on the page</span>}
                     </div>
                   )}
                   <Label title="Why it’s here">
@@ -394,13 +394,13 @@ export function GuideEditor({
               size="sm"
               onClick={() => set({ items: [...d.items, { key: nextKey(), kind: "place", name: "", areaId: "", address: "", lat: "", lng: "", mapsUrl: "", image: null, blurb: "" }] })}
             >
-              <MapPin className="size-4" /> Add a place that isn&apos;t on local
+              <MapPin className="size-4" /> Add a place that isn&apos;t on tonite
             </Button>
           </div>
         </section>
 
         <section className={card}>
-          <h2 className="font-display text-lg font-bold">FAQ</h2>
+          <h2 className="text-lg font-semibold">FAQ</h2>
           {d.faq.map((f, i) => (
             <div key={i} className="flex gap-2">
               <div className="flex flex-1 flex-col gap-2">
@@ -424,7 +424,7 @@ export function GuideEditor({
         <section className={card}>
           <p className="flex items-center gap-2 text-sm">
             Status:
-            <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", published ? "bg-free-tint text-free" : "bg-field text-muted")}>{published ? "Published" : guide ? "Draft" : "New"}</span>
+            <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", published ? "bg-free-tint text-free" : "bg-field text-muted")}>{published ? "Published" : guide ? "Draft" : "New"}</span>
           </p>
           <Button block loading={save.isPending} disabled={!dirty && !!guide} onClick={() => save.mutate()}>
             {guide ? "Save changes" : "Create draft"}

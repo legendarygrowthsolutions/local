@@ -160,11 +160,11 @@ export function PlaceForm({ place, photos: initialPhotos, admin, saving, onSave,
             <div key={src.slice(-40) + i} className="relative size-24 overflow-hidden rounded-xl border border-line">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={src} alt="" className="size-full object-cover" />
-              <button type="button" aria-label="Remove photo" onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))} className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-ink/70 text-white">
+              <button type="button" aria-label="Remove photo" onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))} className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-feature/70 text-white">
                 <X className="size-3.5" />
               </button>
               {i > 0 && (
-                <button type="button" onClick={() => setPhotos((p) => [p[i], ...p.filter((_, j) => j !== i)])} className="absolute inset-x-1 bottom-1 rounded-md bg-ink/70 text-[11px] font-semibold text-white">
+                <button type="button" onClick={() => setPhotos((p) => [p[i], ...p.filter((_, j) => j !== i)])} className="absolute inset-x-1 bottom-1 rounded-md bg-feature/70 text-[11px] font-semibold text-white">
                   Make cover
                 </button>
               )}

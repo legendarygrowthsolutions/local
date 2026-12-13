@@ -3,7 +3,6 @@ import { cn } from "@/lib/utils";
 import { CategoryIcon } from "./icon";
 
 const TONES = ["bg-tone-0", "bg-tone-1", "bg-tone-2", "bg-tone-3"];
-const INKS = ["#C3D9D7", "#C5D1C1", "#DCC8BD", "#C3CCDC"];
 
 /**
  * Listing artwork. Real photos when available; otherwise calm tone-on-tone
@@ -48,11 +47,12 @@ export function Cover({
       </div>
     );
   }
-  const ink = INKS[tone % 4];
+  // Shapes are ink at low opacity: a slightly deeper tone on light, a slightly lighter one on plum.
+  const ink = "var(--color-ink)";
   const v = (tone + variant) % 3;
   return (
     <div className={cn("relative overflow-hidden", TONES[tone % 4], className)} {...(alt ? { role: "img", "aria-label": alt } : { "aria-hidden": true })}>
-      <svg className="absolute inset-0 size-full" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden>
+      <svg className="absolute inset-0 size-full opacity-[0.22]" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden>
         {v === 0 && (
           <>
             <circle cx="320" cy="60" r="120" fill={ink} opacity="0.55" />
@@ -72,7 +72,7 @@ export function Cover({
           </>
         )}
       </svg>
-      <CategoryIcon name={icon} className="absolute bottom-[14%] left-[8%] size-[22%] max-h-16 max-w-16 text-ink/25" strokeWidth={1.5} />
+      <CategoryIcon name={icon} className="absolute bottom-[14%] left-[8%] size-[22%] max-h-16 max-w-16 text-ink/25" strokeWidth={1.8} />
     </div>
   );
 }

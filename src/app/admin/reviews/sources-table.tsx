@@ -23,12 +23,12 @@ export function SourcesTable({ rows }: { rows: Row[] }) {
 
   return (
     <>
-      <section className="overflow-x-auto rounded-2xl border border-[#e6e6e1] bg-surface">
+      <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[860px] text-sm">
           <thead>
             <tr className="text-left text-xs text-muted">
               {["About", "Source", "Rating", "Blended rating", "Updated", ""].map((h, i) => (
-                <th key={i} className="border-b border-[#e6e6e1] px-3 py-2.5 font-semibold">
+                <th key={i} className="border-b border-line px-3 py-2.5 font-semibold">
                   {h}
                 </th>
               ))}
@@ -41,7 +41,7 @@ export function SourcesTable({ rows }: { rows: Row[] }) {
               return (
                 <tr key={`${s.targetKind}:${s.targetId}:${s.source}`} className="border-b border-line align-top last:border-0">
                   <td className="max-w-[18rem] px-3 py-3">
-                    <span className="mr-1.5 rounded-full bg-field px-1.5 py-px text-[11px] font-bold text-muted">{REVIEW_TARGET_LABEL[s.targetKind]}</span>
+                    <span className="mr-1.5 rounded-full bg-field px-1.5 py-px text-[11px] font-medium text-muted">{REVIEW_TARGET_LABEL[s.targetKind]}</span>
                     {row.target ? (
                       <>
                         <Link href={`/admin/reviews?tab=sources&kind=${s.targetKind}&target=${encodeURIComponent(s.targetId)}`} className="font-semibold hover:underline">

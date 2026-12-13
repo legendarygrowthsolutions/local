@@ -13,3 +13,4 @@ export * from "./review";
 export * from "./festival";
 export * from "./play";
 export * from "./discounts";
+export * from "./rich-text";

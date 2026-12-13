@@ -64,7 +64,7 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
         name: order.name,
         description: order.description,
         prefill: order.prefill,
-        theme: { color: "#0B6E79" },
+        theme: { color: "#470937" },
         modal: { ondismiss: () => setOpening(false) },
         handler: (r: RazorpayResult) =>
           pay.mutate(
@@ -96,14 +96,14 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
     <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-4 px-5 pb-7 pt-4">
       <div className="flex h-11 items-center gap-1.5">
         <button type="button" onClick={() => router.back()} className="-ml-2.5 grid size-11 flex-none place-items-center" aria-label="Back">
-          <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+          <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
         </button>
-        <h1 className="flex-1 font-display text-2xl font-extrabold">Payment</h1>
+        <h1 className="flex-1 font-display text-2xl font-medium">Payment</h1>
       </div>
 
-      <section className="flex flex-col items-start gap-1 rounded-[22px] bg-feature p-5 text-white" aria-label="Amount payable">
+      <section className="flex flex-col items-start gap-1 rounded-3xl bg-feature p-5 text-white" aria-label="Amount payable">
         <span className="text-[13px] text-feature-muted">Amount payable</span>
-        <span className="font-display text-4xl font-extrabold">{total}</span>
+        <span className="text-4xl font-semibold">{total}</span>
         <span className="flex w-full justify-between gap-3 text-xs text-feature-muted">
           <span>Order #{booking.code}</span>
           {left !== null && left > 0 && (
@@ -115,7 +115,7 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
       </section>
 
       {error && (
-        <div className="flex gap-3 rounded-2xl border border-[#f1c6bc] bg-danger-tint p-4" role="alert">
+        <div className="flex gap-3 rounded-2xl border border-danger-line bg-danger-tint p-4" role="alert">
           <CircleX className="size-5 shrink-0 text-danger" aria-hidden />
           <p className="text-sm text-ink-2">{error}</p>
         </div>
@@ -123,7 +123,7 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
 
       <p className="flex items-start gap-2 rounded-2xl bg-field p-4 text-sm text-ink-2">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
-        Pay securely with UPI, cards, netbanking or wallets through Razorpay. Your card details never reach local.
+        Pay securely with UPI, cards, netbanking or wallets through Razorpay. Your card details never reach tonite.
       </p>
 
       <div className="mt-auto flex flex-col gap-2.5 pt-2">
@@ -136,7 +136,7 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
           </div>
         ) : (
           <>
-            <Button size="lg" block className="font-bold" loading={opening || pay.isPending} disabled={opening || pay.isPending} onClick={start}>
+            <Button size="lg" block className="font-semibold" loading={opening || pay.isPending} disabled={opening || pay.isPending} onClick={start}>
               <Lock className="size-4" aria-hidden /> Pay {total}
             </Button>
             <PayAtVenueOption booking={booking} disabled={opening || pay.isPending} />

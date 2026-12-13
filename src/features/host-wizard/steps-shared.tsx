@@ -4,7 +4,8 @@ import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { toast } from "sonner";
-import type { FormField } from "@/contracts";
+import { richTextIsEmpty, type FormField, type ListingTerms } from "@/contracts";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { cn } from "@/lib/utils";
 import { Card, Field, imageToDataUrl, inputCls } from "./fields";
 
@@ -16,8 +17,8 @@ export function MediaPicker({ media, onChange }: { media: string[]; onChange: (m
         {media.map((src, i) => (
           <div key={i} className="relative aspect-[4/3] overflow-hidden rounded-xl bg-field">
             <Image src={src} alt={`Photo ${i + 1}`} fill className="object-cover" sizes="200px" unoptimized />
-            {i === 0 && <span className="absolute left-2 top-2 rounded-md bg-ink/75 px-1.5 py-0.5 text-[11px] font-bold text-white">Cover</span>}
-            <button type="button" onClick={() => onChange(media.filter((_, j) => j !== i))} className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-white/90" aria-label={`Remove photo ${i + 1}`}>
+            {i === 0 && <span className="absolute left-2 top-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">Cover</span>}
+            <button type="button" onClick={() => onChange(media.filter((_, j) => j !== i))} className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-surface/90 text-ink" aria-label={`Remove photo ${i + 1}`}>
               <X className="size-4" />
             </button>
           </div>
@@ -66,7 +67,7 @@ export function LinesEditor({ lines, onChange, placeholder, max = 10 }: { lines:
         <div key={i} className="flex items-center gap-2 rounded-xl bg-field px-3 py-2.5 text-[15px]">
           <span className="size-1.5 shrink-0 rounded-full bg-brand" />
           <span className="flex-1">{l}</span>
-          <button type="button" onClick={() => onChange(lines.filter((_, j) => j !== i))} aria-label={`Remove “${l}”`} className="grid size-7 place-items-center rounded-full hover:bg-white">
+          <button type="button" onClick={() => onChange(lines.filter((_, j) => j !== i))} aria-label={`Remove “${l}”`} className="grid size-7 place-items-center rounded-full hover:bg-surface">
             <X className="size-4" />
           </button>
         </div>
@@ -135,12 +136,57 @@ export function ChipSelect({ options, value, onChange, multi }: { options: { id:
             type="button"
             aria-pressed={on}
             onClick={() => onChange(multi ? (on ? value.filter((x) => x !== o.id) : [...value, o.id]) : [o.id])}
-            className={cn("h-10 rounded-full border px-4 text-sm font-semibold transition-colors", on ? "border-brand bg-brand text-white" : "border-line-strong bg-surface hover:border-ink/30")}
+            className={cn("h-10 rounded-full border px-4 text-sm font-semibold transition-colors", on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface hover:border-ink/30")}
           >
             {o.label}
           </button>
         );
       })}
     </div>
+  );
+}
+
+/** The event's own terms & conditions (rich text) and whether guests must tick "I agree" at checkout. */
+export function TermsEditor({
+  terms,
+  onChange,
+  error,
+  canRequire = true,
+  sub = "Entry rules, refunds beyond the standard policy, photography, age checks… Shown on the event page and at checkout.",
+}: {
+  terms: ListingTerms | null | undefined;
+  onChange: (t: ListingTerms | null) => void;
+  error?: string;
+  canRequire?: boolean;
+  sub?: string;
+}) {
+  const doc = terms?.doc ?? [];
+  const empty = richTextIsEmpty(doc);
+  return (
+    <Card title="Terms & conditions (optional)" sub={sub}>
+      <RichTextEditor
+        label="Terms & conditions"
+        value={doc}
+        onChange={(d) => onChange(richTextIsEmpty(d) && !terms?.requireAccept ? null : { doc: d, requireAccept: terms?.requireAccept ?? false })}
+        placeholder="e.g. Entry is subject to a valid photo ID. Outside food and drinks are not allowed."
+        invalid={!!error}
+      />
+      {error && <p className="-mt-2 text-sm text-danger">{error}</p>}
+      {canRequire && (
+        <label className={cn("flex items-start gap-3 rounded-xl bg-field px-3.5 py-3 text-[15px]", empty && "opacity-60")}>
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-[var(--color-brand)]"
+            checked={!!terms?.requireAccept && !empty}
+            disabled={empty}
+            onChange={(e) => onChange({ doc, requireAccept: e.target.checked })}
+          />
+          <span>
+            <span className="font-semibold">Guests must agree before booking</span>
+            <span className="block text-sm text-muted">Adds an “I agree to the terms & conditions” checkbox at checkout. We record when each guest agreed.</span>
+          </span>
+        </label>
+      )}
+    </Card>
   );
 }

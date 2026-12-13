@@ -1,5 +1,5 @@
 /**
- * Database CLI (dialect follows DATABASE_URL; defaults to SQLite at ./data/local.db).
+ * Database CLI (dialect follows DATABASE_URL; defaults to SQLite at ./data/tonite.db).
  *   npm run db:migrate   apply pending migrations
  *   npm run db:seed      load the reference data (launch city, areas, categories, templates) into an empty database
  *   npm run db:demo      load the reference data plus the DEVELOPMENT demo dataset (fake users, hosts, bookings)

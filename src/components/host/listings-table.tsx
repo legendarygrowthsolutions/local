@@ -32,7 +32,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
       <div className="no-scrollbar flex gap-2 overflow-x-auto">
         {FILTERS.map((x) => (
           <Chip key={x.id} active={f === x.id} onClick={() => setF(x.id)}>
-            {x.label} <span className={f === x.id ? "text-white/75" : "text-muted"}>{count(x.id)}</span>
+            {x.label} <span className={f === x.id ? "text-on-brand/75" : "text-muted"}>{count(x.id)}</span>
           </Chip>
         ))}
       </div>
@@ -50,7 +50,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
         />
       ) : (
         <div className="overflow-hidden rounded-[20px] border border-line bg-surface">
-          <div className="hidden grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_124px] gap-4 border-b border-line px-5 py-3 text-xs font-semibold text-muted md:grid">
+          <div className="hidden grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_124px] gap-4 border-b border-line px-5 py-3 text-xs font-medium text-muted md:grid">
             <span>Listing</span>
             <span>Booking type</span>
             <span>Sold</span>
@@ -83,7 +83,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
                     {r.revenue !== null && ` · ${formatINR(r.revenue)}`}
                   </span>
                   {r.publicHref && (
-                    <Link href={r.publicHref} target="_blank" className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`View ${r.title} on local.`}>
+                    <Link href={r.publicHref} target="_blank" className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`View ${r.title} on tonite`}>
                       <ExternalLink className="size-4" />
                     </Link>
                   )}
@@ -91,7 +91,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
                     <Link
                       href={r.eventTools.href}
                       title={r.eventTools.on ? "Event tools (on)" : "Event tools: per-day entry, add-ons, passes, tap cards, booths and staff"}
-                      className={cn("flex h-9 items-center justify-center gap-1.5 rounded-lg max-md:px-2.5 md:w-9", r.eventTools.on ? "bg-tint text-brand-ink hover:bg-[#cbe9eb]" : "max-md:border max-md:border-line-strong hover:bg-field")}
+                      className={cn("flex h-9 items-center justify-center gap-1.5 rounded-lg max-md:px-2.5 md:w-9", r.eventTools.on ? "bg-tint text-brand-ink hover:bg-tint-hover" : "max-md:border max-md:border-line-strong hover:bg-field")}
                       aria-label={`Event tools for ${r.title}${r.eventTools.on ? " (on)" : ""}`}
                     >
                       <Tent className="size-4" />

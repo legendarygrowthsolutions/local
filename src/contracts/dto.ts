@@ -91,6 +91,8 @@ export interface VenueDetail {
   sportSummaries: { slug: string; name: string; courts: number; priceFrom: number }[];
   priceFrom: number;
   similar: ListingCard[];
+  /** Set while courts are booked on another site (see lib/sports-booking): the page to send people to. */
+  bookingUrl: string | null;
 }
 
 /** A host's public page (/b/<slug>): everything they have on sale, across cities. */

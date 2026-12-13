@@ -1,3 +1,4 @@
+import { sportsBookedElsewhere } from "../../src/lib/sports-booking";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { hasHorizontalOverflow, login, nagpur } from "./helpers";
@@ -15,7 +16,8 @@ const PUBLIC = [
   ["venue detail", `/nagpur/v/${venue.slug}`],
   ["login", "/login"],
   ["booking: tickets", `/book/e/${event.id}`],
-  ["booking: slots", `/book/v/${venue.id}`],
+  // Courts are booked on KheloMore for now, so the slot picker is not reachable.
+  ...(sportsBookedElsewhere() ? [] : ([["booking: slots", `/book/v/${venue.id}`]] as const)),
 ] as const;
 
 async function audit(page: import("@playwright/test").Page) {

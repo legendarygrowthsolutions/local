@@ -5,7 +5,7 @@ import { getMyBooking } from "@/services/bookings";
 import { or404 } from "@/lib/or404";
 import { BookingSuccess } from "@/features/booking/booking-success";
 
-export const metadata: Metadata = { title: "You're in!" };
+export const metadata: Metadata = { title: "You're booked." };
 
 export default async function DonePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

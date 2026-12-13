@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Bell, ChevronRight, Heart, Store, Ticket, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { LogoutButton } from "@/components/auth/logout-button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -26,12 +27,12 @@ export function AccountShell({ user, host, children }: { user: { name: string; p
         <div className="flex items-center gap-3 rounded-[20px] border border-line bg-surface p-4">
           <Avatar name={user.name} src={user.avatar} className="size-12 text-base" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-bold">{user.name}</p>
+            <p className="truncate font-semibold">{user.name}</p>
             <p className="text-xs text-muted">
               +91 {user.phone.slice(0, 5)} {user.phone.slice(5)}
             </p>
           </div>
-          <Link href="/me/edit" className="text-sm font-bold text-brand">
+          <Link href="/me/edit" className="text-sm font-semibold text-brand">
             Edit
           </Link>
         </div>
@@ -45,22 +46,32 @@ export function AccountShell({ user, host, children }: { user: { name: string; p
                 aria-current={active ? "page" : undefined}
                 className={cn("flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-semibold transition-colors", active ? "bg-tint text-brand-ink" : "text-ink hover:bg-field")}
               >
-                <n.icon className={cn("size-[18px]", active ? "text-brand" : "text-muted")} />
+                <n.icon className={cn("size-[20px]", active ? "text-brand" : "text-muted")} />
                 {n.label}
               </Link>
             );
           })}
         </nav>
         <Link href={host.href} className="flex items-center gap-3 rounded-[20px] bg-feature p-4 text-white">
-          <Store className="size-[18px] text-spark" />
-          <span className="flex-1 text-sm font-bold">{host.label}</span>
+          <Store className="size-[20px] text-spark" />
+          <span className="flex-1 text-sm font-semibold">{host.label}</span>
           <ChevronRight className="size-4 text-feature-muted" />
         </Link>
         <div className="overflow-hidden rounded-[20px] border border-line bg-surface">
           <LogoutButton />
         </div>
       </aside>
-      <div className="min-w-0">{children}</div>
+      <div className="min-w-0">
+        {children}
+        {/* Phones have no site header, so the profile page carries the theme switch (the header has it from md up). */}
+        {pathname === "/me" && (
+          <div className="mx-auto mt-[20px] max-w-2xl px-5 md:hidden">
+            <div className="overflow-hidden rounded-[20px] border border-line bg-surface">
+              <ThemeToggle withLabel className="h-[56px] w-full justify-start rounded-none px-4 text-[15px] font-medium" />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

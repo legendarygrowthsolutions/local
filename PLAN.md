@@ -1,6 +1,6 @@
-# local. — Phase 1 Plan (UI with mock APIs)
+# tonite — Phase 1 Plan (UI with mock APIs)
 
-> Working name **local.** (placeholder). This is a local-experiences web app for India: everything you can do in your city, all bookable in one place.
+> Working name **tonite** (placeholder). This is a local-experiences web app for India: everything you can do in your city, all bookable in one place.
 > References: District (Zomato), Playo, KheloMore.
 > Wireframes: https://claude.ai/artifact/Tp9XMH2q4A2Peuniz4FXRd (22 screens across 7 rows)
 
@@ -157,7 +157,7 @@ The dummy gateway screen offers **Pay**, **Simulate success** and **Simulate fai
 Route groups: `(public)`, `(auth)`, `(user)`, `(host)`, `(admin)`. Each gated area gets its own layout. Middleware does role checks against the mock session.
 
 ### SEO checklist
-- City and category URLs are server-rendered with `generateMetadata` (title templates like *"Pickleball courts in Andheri, Mumbai | local."*).
+- City and category URLs are server-rendered with `generateMetadata` (title templates like *"Pickleball courts in Andheri, Mumbai | tonite"*).
 - JSON-LD: `Event` (offers, location, organizer, eventStatus), `SportsActivityLocation`, `BreadcrumbList`, `Organization`.
 - `sitemap.ts` per city/category/listing, `robots.ts`, canonical URLs, `lang="en-IN"` (English only in v1).
 - Dynamic OG images via `next/og` for listings.
@@ -185,7 +185,7 @@ Route groups: `(public)`, `(auth)`, `(user)`, `(host)`, `(admin)`. Each gated ar
 - **Slots**: sport → date strip → court chips → slot grid (morning/afternoon/evening groups, peak markers, booked states) → review → pay → booking pass.
 
 ### 6.4 Account (15–16)
-Upcoming / Past / Cancelled bookings, booking detail (QR, cancel per policy), saved items, interests, city, and the **Host on local.** entry point.
+Upcoming / Past / Cancelled bookings, booking detail (QR, cancel per policy), saved items, interests, city, and the **Host on tonite** entry point.
 
 ### 6.5 Host (17, 19, 20)
 - **Apply**: host type → brand details → verification (PAN, bank, GST optional; required only for paid ticketing) → status tracker (*Submitted → In review → Approved / Changes requested*). Until approved, the host console stays locked behind the status screen.
@@ -202,14 +202,19 @@ Upcoming / Past / Cancelled bookings, booking detail (QR, cancel per policy), sa
 
 ## 7. Design system
 
-- **Look**: calm, neutral interface with one brand colour. Colour comes from the content (event posters, venue photos), not the chrome.
-  - **Neutrals (~85% of any screen)**: ground `#F7F7F4`, surface `#FFFFFF`, ink `#121A1B`, muted text `#536062`, hairlines `#E3E8E6`.
-  - **Brand (~10%)**: peacock teal `#0B6E79` only for primary CTAs, selected states (dates, slots, chips, tiers), links, the active tab, category icons and the logo dot. Tint `#DDF1F2` for focus rings and soft selected backgrounds. (Violet was dropped on 2026-10-12 because it reads as an AI-made app.)
-  - **Feature surface**: deep peacock `#0C2326` for the featured hero, payment amount, ticket header and the host promo card, giving contrast without adding a colour. On dark surfaces only, a gold spark `#E9B44C` (text `#2A1D02`) is used for hero shapes, the logo dot and chips, and a light teal `#7FD0D6` for overlines.
-  - **Functional colours (tiny doses, meaning only)**: green `#0B6B3A` = free / open now; coral `#9E2A0E` on `#FFECE6` = urgency (few left, hold timer, selling fast); amber on `#FFF3C4` = test mode / warnings; red `#B42318` = destructive.
-  - **No per-category colours.** Categories are told apart by icon and label (a small teal overline such as "WORKSHOP").
-  - **Fallback art** for listings without images: muted tone-on-tone shapes (`#E2ECEA`, `#E8EDE6`, `#F2E9E4`, `#E6EAF1`, picked by listing id), so the grid looks calm until real photos arrive.
-- **Type**: *Bricolage Grotesque* (display) + *DM Sans* (UI). Fluid type scale.
+- **Brand**: tonite (always lowercase). Palette from the brand playbook: plum `#470937`, tangerine `#FF6B00`, cream `#FFF0D9`. Logo files are in `public/brand`; the `Logo` / `Wordmark` / `LogoMark` components paint them in the current text colour.
+- **Look**: warm cream interface, plum for text and brand, tangerine for the one main action. Colour still comes mostly from the content (posters, venue photos).
+  - **Colours are roles, not hues** (`src/app/globals.css`). Components name a role (`bg-surface`, `text-ink`, `bg-action`) and never a literal colour, which is what lets the dark theme work.
+  - **Light theme** (a visitor with no saved choice gets light or dark from their device setting): ground `#FFF7EB`, surface `#FFFDFA`, ink and brand plum `#470937`, muted `#6E5566`, hairlines `#F1E3D0`, soft selected background (tint) `#FFE6D0`.
+  - **Dark theme**: plum page `#470937`, raised surface `#57113F`, cream text, brand becomes tangerine. Chosen with the theme switch and stored in the `tonite_theme` cookie so the server renders it (no flash).
+  - **Main action**: tangerine fill with plum text in both themes (`bg-action text-on-action`). Selected states and badges use `bg-brand text-on-brand`. Never white text on brand.
+  - **Tangerine is never text on cream or white** (2.54:1). It is a fill, or an accent on plum.
+  - **Feature surface**: plum panels for the hero, payment amount, ticket header and host promo, dark in both themes; white text and the tangerine spark are safe on them.
+  - **Functional colours (tiny doses, meaning only)**: green = free / open now; coral = urgency; amber = test mode / warnings; red = destructive. Each has a tint and a dark-theme value.
+  - **Per-sport colours** on sports pages are kept (`src/lib/sports/themes.ts`). Other categories are told apart by icon and label.
+  - **Must stay white**: QR codes, tickets and anything printed or scanned.
+  - **Fallback art** for listings without images: tone-on-tone shapes from `tone-0..3`.
+- **Type**: *DM Sans* throughout. Titles use `font-display` (DM Sans, medium, slightly tightened). *Bodoni Moda* is kept for the big hero lines and the tagline only (`font-display-hero`, used alone) and for the logo artwork. The theme font is named `--font-serif`: a theme font called `display` would generate its own `font-display` class and override the title utility. DM Sans covers everything else, including prices, dates, numbers, buttons and labels. Sentence case.
 - **Shape**: 12–24 px radii, 1 px hairlines, almost no shadows, 44 px minimum touch targets.
 - **Mobile-first**: bottom tab bar (Home / Explore / Bookings / Profile) under 768 px, top nav on desktop. Sticky bottom CTA bars on detail and booking screens. Sheets on mobile become dialogs on desktop.
 - **Motion** (Motion + View Transitions):
@@ -217,6 +222,7 @@ Upcoming / Past / Cancelled bookings, booking detail (QR, cancel per policy), sa
   - 150–250 ms ease-out for UI, spring for sheets
   - staggered list reveal, skeleton shimmer, count-up KPIs
   - slot selection "fill" animation, success checkmark draw, ticket slide-in
+  - first-visit intro (lamp on, beam reveals the wordmark; once per browser, replay with `?debug=true`), logo hover
   - `prefers-reduced-motion` respected everywhere
 - **States** for every list: loading skeleton, empty, error + retry, offline banner.
 
@@ -302,7 +308,7 @@ The user side (M1–M4) gets the most design attention, as you asked. Host and a
 
 | Topic | Decision |
 |---|---|
-| Brand | **local.** for now |
+| Brand | **tonite** for now |
 | Convenience fee | **Paid by the user**, shown as a separate line with GST on the fee (rate set per journey template) |
 | Paid ticketing | **Verification first.** An approved host can publish free listings right away. Paid ticketing unlocks once KYC (PAN, bank, GST if applicable) is verified. |
 | Login | Browsing is fully open. **Login is required only for booking and checkout** (the OTP sheet opens at the "Book" CTA and returns the user to the same step). |
@@ -347,7 +353,7 @@ Data model: `host_members(id, host_id, user_id, role[owner|manager], invited_by,
 | Nagpur launch data | ✅ 2026-10-12: Mumbai and Pune hidden; hidden cities 404 everywhere, booking links included. Nagpur's demo content is replaced by real listings crawled from District, BookMyShow and KheloMore (`scripts/crawl`, see its README): 37 events across music, comedy, theatre, garba, screenings, open mics, talks, a pickleball league, theme parks and arcades, plus 46 KheloMore venues with 90 courts at real hourly and peak prices. New categories (Activities; screenings, open mics, talks, table tennis, snooker & pool, gaming) and a "Ticketed — pick a date" template. The home page shows only categories with something on, plus a rail per event genre |
 | Production data | ✅ 2026-10-15: production holds only reference data (Nagpur, areas, categories, journey templates), loaded automatically on a fresh database. The demo dataset and the crawled Nagpur listings are dev/test only (`npm run db:demo`) and refuse `NODE_ENV=production`. The first superadmin comes from `SUPERADMIN_PHONES`. Removed the check-in "simulate scan" endpoint, the demo phone numbers on host apply, the drawn map placeholder (Google Maps Embed with a key; address card without one), and hardcoded venue hours and template names in the host listings table |
 | Coupons, payouts, legal | ✅ 2026-10-15: admin coupon management (`/admin/coupons`: city, dates, overall and per-person caps, usage and discount given, platform-funded). Manual payout ledger: host bank or UPI details, weekly statements (ticket value less the refunded share), payouts recorded with method, UTR, TDS and adjustments, voided rather than deleted, CSV exports for both sides. This replaced the made-up bank account, UTRs and "paid" status on the host payouts page. Draft help, terms, refunds, privacy and grievance pages for Legendary Growth Solutions LLP, Nagpur. Em dashes removed from all app copy |
-| Pay at the venue | ✅ 2026-10-17: a host can switch on **cash at the venue** (`/host/settings`, with a disclaimer they accept by enabling it). Guests of that host then get a "Pay at the venue" option on the payment screen (test gateway, Razorpay, and when no gateway is configured); it confirms the hold without the gateway at the ticket value (no convenience fee, no coupon), with the amount due stored on the booking and `payment_method = cash`. The ticket, success screen, booking page, My bookings row and confirmation message all say entry is only after paying at the venue and that local. isn't responsible for the payment. The host console flags these bookings (CASH AT VENUE badge, "Pay at venue" filter, check-in says to collect first) with one-tap **Mark paid** (any team member, any offline method) and **No-show** (once the booking has started; undoable). `no_show` is a booking status; the guest is messaged. No-shows are counted per account across every host (`bookings.noShowCounts`): after 2, pay at venue is refused server-side and the option explains why. Cancelling a pay-at-venue booking refunds nothing (nothing was paid) and clears the amount due; these bookings never enter payouts. Admin users list shows no-show counts; legal page has the guest and host clauses. No migration needed. |
+| Pay at the venue | ✅ 2026-10-17: a host can switch on **cash at the venue** (`/host/settings`, with a disclaimer they accept by enabling it). Guests of that host then get a "Pay at the venue" option on the payment screen (test gateway, Razorpay, and when no gateway is configured); it confirms the hold without the gateway at the ticket value (no convenience fee, no coupon), with the amount due stored on the booking and `payment_method = cash`. The ticket, success screen, booking page, My bookings row and confirmation message all say entry is only after paying at the venue and that tonite isn't responsible for the payment. The host console flags these bookings (CASH AT VENUE badge, "Pay at venue" filter, check-in says to collect first) with one-tap **Mark paid** (any team member, any offline method) and **No-show** (once the booking has started; undoable). `no_show` is a booking status; the guest is messaged. No-shows are counted per account across every host (`bookings.noShowCounts`): after 2, pay at venue is refused server-side and the option explains why. Cancelling a pay-at-venue booking refunds nothing (nothing was paid) and clears the amount due; these bookings never enter payouts. Admin users list shows no-show counts; legal page has the guest and host clauses. No migration needed. |
 | Venue operations (KheloMore parity) | ✅ 2026-10-17: six venue-management features, each configurable at the level that owns it. **Booking messages**: WhatsApp or SMS to guests (their preference) and alerts to the host team on new, cancelled and moved bookings, through the same MSG91 or Twilio provider as OTPs; every attempt is logged in `notifications` and deduplicated per booking, event and number, and a provider failure never breaks a booking. Hosts choose events, channel, managers, extra numbers and quiet hours (`/host/settings`); the platform maps message kinds to DLT or WhatsApp templates (`MSG91_TEMPLATES`, `TWILIO_WHATSAPP_TEMPLATES`). **Host-recorded bookings**: walk-ins and phone bookings from the court calendar or bookings list, for courts or event tickets, paid by cash, UPI, card, pay later or complimentary; priced from the slot rule with an owner price override; the guest's account is created from their number so it appears in My bookings; `source = host`, offline money in the `payments` ledger and never in payouts. **Bulk**: book or block a time across a date range, chosen weekdays and several courts (up to 200), skipping or refusing conflicts, with one confirmation for the batch. **Booking edits**: extend a court booking, add extras from the host's catalogue (per booking or per hour) or custom charges, collect part or all of the amount due, remove uncollected charges, cancel with a configured refund share; everything in `booking_events`. **Reschedule**: guests move a court booking to a same-length slot at the same or lower price, or a multi-date ticket to another date, within a policy set per journey template by admins (allowed, hours before, max moves) that hosts can inherit, switch off or tighten; the team can move any booking from the console. **Reports** (`/host/reports`): bookings and ticket value by day with online versus venue split, popular hours and weekdays, court occupancy against opening hours, sources and payment methods, repeat guests and top guests, CSV export; money hidden from managers. Permissions per host: who may record and change bookings, who may change prices, how far ahead the team may book. Migration 0005; 36 new integration tests |
 
 ### Implementation notes
@@ -367,3 +373,20 @@ Data model: `host_members(id, host_id, user_id, role[owner|manager], invited_by,
 - Performance work in M7: variable fonts (one file per family), `LazyMotion` (`m` components, features loaded after hydration), city sheet and toaster loaded on demand, and no streaming skeleton on the city home (data is in memory, so the skeleton only delayed the real content).
 - Real bug found by the E2E suite: stale slots stayed tappable while a new date loaded (and could revert the date). Fixed in `slot-select.tsx`.
 - `/city` asks for location on load by design (requirement: default city from location permission); Lighthouse marks this down on that one non-indexed page.
+
+### Sports booking is on KheloMore for now
+
+`src/lib/sports-booking.ts` holds one switch, `SPORTS_BOOKING`. While it is `"khelomore"`, venue pages show "Book on KheloMore" (the venue's KheloMore page from its rating source, or KheloMore's city list when we hold none), `/book/v/<id>` redirects there, and the hold API refuses court holds. The slot picker, the hold service and host walk-in bookings are unchanged; set the switch to `"here"` to take court bookings on the site again.
+
+## Header, home address and what sits under Events (Dec 2026)
+
+- **One city live:** `/` renders that city's home itself (no redirect) and the city picker is hidden in the header and on the phone home. `/<city>` still works and stays the canonical address. Both come back on their own when a second city is switched on (`src/app/page.tsx`, `pickCity` in the header).
+- **Header links:** Events and Sports only. "Find players" is out of the header; its pages still exist and are linked from sports pages.
+- **Theme switch:** in the account menu behind the avatar (`src/components/layout/profile-menu.tsx`), in the footer for visitors who are not signed in, and on the phone profile page.
+- **Meetups and Activities are shown under Events** (`src/lib/event-groups.ts`). The Events page lists them and has a chip for each one that has something on; `/<city>/meetups` and `/<city>/activities` keep working as that same page with their chip lit. Hosts still file listings under the real category; nothing changed in the data.
+
+## Booking without an account, staying signed in, booking emails (Dec 2026)
+
+- **Sign-in is the last step of booking.** A visitor picks tickets, fills in who they are for and sees the order on the review screen without an account. "Verify number to continue" opens a sheet over the booking (`src/features/booking/sign-in-sheet.tsx`) that sends a one-time code to the number they typed; once verified the seats are held, fees and offers are worked out, and they pay. No login page and no profile set-up in between; a new buyer's name is taken from the details form. A free RSVP with no review screen asks for the number right before it is confirmed. Holds still belong to a user: limits, coupons, member offers and festival passes depend on it.
+- **People stay signed in for 90 days from their last visit** (`src/lib/session-cookie.ts`). The database row slides as before, and the request proxy (`src/proxy.ts`) now runs on every page and re-issues the cookie, so the browser no longer drops it a fixed 30 days after sign-in.
+- **Booking emails go out through Resend** (`src/lib/providers/email.ts`): confirmation, change, new time, cancellation and no-show, to the "Email for tickets" address, alongside the SMS or WhatsApp message and logged in `notifications` with channel `email`. Set `RESEND_API_KEY`; the sender is `tonite <noreply@tonite.in>` unless `EMAIL_FROM` says otherwise, and tonite.in must be verified in Resend. With no key, development logs the email and production sends none. Login codes stay on SMS and WhatsApp.

@@ -24,13 +24,13 @@ export function SaveButton({ id, title, className, size = "sm" }: { id: string; 
         toggle.mutate(id);
       }}
       className={cn(
-        "grid place-items-center rounded-full bg-white/90 text-ink backdrop-blur transition-colors hover:bg-white",
+        "grid place-items-center rounded-full bg-surface/90 text-ink backdrop-blur transition-colors hover:bg-surface",
         size === "sm" ? "size-9" : "size-11 border border-line",
         className,
       )}
     >
       <m.span key={String(saved)} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 600, damping: 18 }}>
-        <Heart className={cn("size-[18px]", saved && "fill-brand text-brand")} />
+        <Heart className={cn("size-[20px]", saved && "fill-brand text-brand")} />
       </m.span>
     </button>
   );

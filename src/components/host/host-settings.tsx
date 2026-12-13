@@ -50,7 +50,7 @@ export function HostSettings({
           save.mutate(v, { onSuccess: () => (toast.success("Profile saved"), router.refresh()), onError: (er) => toast.error(er.message) });
         }}
       >
-        <h2 className="font-display text-lg font-bold">Public profile</h2>
+        <h2 className="text-lg font-semibold">Public profile</h2>
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold">Brand name</span>
           <input className={input} value={v.brandName} onChange={(e) => setV({ ...v, brandName: e.target.value })} />
@@ -143,8 +143,8 @@ export function HostSettings({
 
       <section className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4 md:p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold">Verification</h2>
-          <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold", host.kycStatus === "verified" ? "bg-free-tint text-free" : host.kycStatus === "pending" ? "bg-warn-tint text-warn" : "bg-field text-muted")}>
+          <h2 className="text-lg font-semibold">Verification</h2>
+          <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", host.kycStatus === "verified" ? "bg-free-tint text-free" : host.kycStatus === "pending" ? "bg-warn-tint text-warn" : "bg-field text-muted")}>
             <ShieldCheck className="size-3.5" /> {host.kycStatus === "verified" ? "Verified" : host.kycStatus === "pending" ? "In review" : "Not started"}
           </span>
         </div>
@@ -168,7 +168,7 @@ export function HostSettings({
             ))}
           </ul>
         ) : (
-          <p className="rounded-xl bg-field p-3 text-sm">No documents yet. To add verification documents, resubmit your application from Host on local.</p>
+          <p className="rounded-xl bg-field p-3 text-sm">No documents yet. To add verification documents, resubmit your application from Host on tonite.</p>
         )}
         {host.gstin && <p className="text-sm text-muted">GSTIN {host.gstin}</p>}
       </section>

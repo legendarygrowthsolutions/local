@@ -33,13 +33,13 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
       }
     >
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <ul className={cn("flex flex-col gap-0.5 self-start rounded-2xl border border-[#e6e6e1] bg-surface p-2", id && "max-lg:hidden")}>
+        <ul className={cn("flex flex-col gap-0.5 self-start rounded-2xl border border-line bg-surface p-2", id && "max-lg:hidden")}>
           {templates.map((t) => (
             <li key={t.id}>
-              <Link href={`/admin/templates?id=${t.id}`} scroll={false} className={cn("flex flex-col gap-0.5 rounded-xl px-3.5 py-3 text-sm transition-colors", selected?.id === t.id ? "bg-tint font-bold shadow-[inset_4px_0_0_var(--color-brand)]" : "hover:bg-field/60")}>
+              <Link href={`/admin/templates?id=${t.id}`} scroll={false} className={cn("flex flex-col gap-0.5 rounded-xl px-3.5 py-3 text-sm transition-colors", selected?.id === t.id ? "bg-tint font-semibold shadow-[inset_4px_0_0_var(--color-brand)]" : "hover:bg-field/60")}>
                 <span className="flex items-center gap-2">
                   {t.name}
-                  {!t.active && <span className="rounded bg-field px-1.5 text-[10px] font-bold text-muted">OFF</span>}
+                  {!t.active && <span className="rounded bg-field px-1.5 text-[11px] font-medium text-muted">OFF</span>}
                 </span>
                 <span className="text-xs font-normal text-muted">
                   {MODE[t.bookingMode]} · {SCHEDULE[t.schedule]} · {t.usage} listings
@@ -49,7 +49,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           ))}
         </ul>
         <div className={cn(!id && "max-lg:hidden")}>
-          <Link href="/admin/templates" className="mb-3 inline-block text-sm font-semibold text-muted lg:hidden">
+          <Link href="/admin/templates" className="mb-3 inline-block text-sm font-medium text-muted lg:hidden">
             ← All templates
           </Link>
           <TemplateEditor

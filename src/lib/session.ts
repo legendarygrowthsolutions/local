@@ -2,18 +2,17 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { repo } from "@/repositories";
-import { config } from "./config";
 import { randomToken, sha256 } from "./crypto";
+import { SESSION_COOKIE, SESSION_DAYS, sessionCookieOptions } from "./session-cookie";
 
-export const SESSION_COOKIE = "lcl_session";
-export const CITY_COOKIE = "lcl_city";
+export { SESSION_COOKIE };
+export const CITY_COOKIE = "tonite_city";
 
-const SESSION_DAYS = 30;
 const DAY = 86_400_000;
 
 /**
  * Sessions are opaque random tokens in an httpOnly cookie; the database stores only their SHA-256,
- * so a leaked database can't be replayed as live sessions. Sliding 30-day expiry.
+ * so a leaked database can't be replayed as live sessions. Sliding 90-day expiry (lib/session-cookie.ts).
  */
 export const getSessionUser = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -33,13 +32,7 @@ export async function setSession(userId: string) {
   const token = randomToken();
   const now = new Date();
   await repo.authSessions.create({ id: sha256(token), userId, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + SESSION_DAYS * DAY).toISOString() });
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
+  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());
 }
 
 export async function clearSession() {

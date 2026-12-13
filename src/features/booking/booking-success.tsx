@@ -15,7 +15,7 @@ function Check() {
       <m.path
         d="M20 33 l8 8 l16 -18"
         fill="none"
-        stroke="#fff"
+        stroke="var(--color-on-brand)"
         strokeWidth="5"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -36,12 +36,16 @@ export function BookingSuccess({ booking }: { booking: BookingView }) {
   const channels = booking.attendee?.email ? "SMS, WhatsApp & email" : "SMS & WhatsApp";
   const atVenue = booking.dueAtVenue && (booking.amountDue ?? 0) > 0;
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-[18px] px-5 pb-7 pt-7">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-[20px] px-5 pb-7 pt-7">
       <div className="flex flex-col items-center gap-2 text-center">
         <Check />
         <m.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.35 } }}>
-          <h1 className="font-display text-[30px] font-extrabold leading-tight">{requested ? "Request sent!" : "You\u2019re in!"}</h1>
-          <p className="mt-1 text-sm text-muted">{requested ? "The host will confirm shortly. We'll text you." : `${booking.kind === "venue" ? "Booking" : "Tickets"} sent to ${channels}.`}</p>
+          <h1 className="font-display text-[30px] font-medium leading-tight">{requested ? "Request sent." : "You\u2019re booked."}</h1>
+          <p className="mt-1 text-sm text-muted">
+            {requested
+              ? "The host will confirm shortly. We'll text you."
+              : `Your spot is reserved. The venue and when to arrive are on your ${booking.kind === "venue" ? "booking" : "ticket"} below, and we've sent ${booking.kind === "venue" ? "it" : "your tickets"} by ${channels}.`}
+          </p>
           {atVenue && (
             <p className="mt-2 text-sm font-semibold text-urgent">
               Bring {formatINR(booking.amountDue!)} in cash. You&apos;ll be let in once you&apos;ve paid the host.
@@ -52,9 +56,9 @@ export function BookingSuccess({ booking }: { booking: BookingView }) {
       <m.div initial={{ opacity: 0, y: 40, rotate: -1.5 }} animate={{ opacity: 1, y: 0, rotate: 0, transition: { delay: 0.5, type: "spring", stiffness: 200, damping: 22 } }}>
         <TicketCard booking={booking} />
       </m.div>
-      <m.div initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.8 } }} className="flex flex-1 flex-col gap-[18px]">
+      <m.div initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.8 } }} className="flex flex-1 flex-col gap-[20px]">
         <TicketActions booking={booking} />
-        <Link href="/me/bookings" className="mt-auto flex h-14 items-center justify-center rounded-2xl border-[1.5px] border-ink text-base font-bold transition-colors hover:bg-ink hover:text-white print:hidden">
+        <Link href="/me/bookings" className="mt-auto flex h-14 items-center justify-center rounded-2xl border-[1.5px] border-ink text-base font-semibold transition-colors hover:bg-ink hover:text-surface print:hidden">
           View my bookings
         </Link>
       </m.div>

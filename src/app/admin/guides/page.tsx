@@ -30,12 +30,12 @@ export default async function GuidesAdminPage() {
           <p className="max-w-sm text-sm text-muted">Write a guide for a city: pick listings and venues that are on sale, add places that aren&apos;t, and say why each one is on the list.</p>
         </div>
       ) : (
-        <section className="overflow-x-auto rounded-2xl border border-[#e6e6e1] bg-surface">
+        <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="text-left text-xs text-muted">
                 {["Guide", "City", "Items", "Updated", ""].map((h, i) => (
-                  <th key={i} className="border-b border-[#e6e6e1] px-4 py-2.5 font-semibold">
+                  <th key={i} className="border-b border-line px-4 py-2.5 font-semibold">
                     {h}
                   </th>
                 ))}
@@ -49,7 +49,7 @@ export default async function GuidesAdminPage() {
                       <Link href={`/admin/guides/${g.id}`} className="font-semibold hover:underline">
                         {g.title}
                       </Link>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", g.status === "published" ? "bg-free-tint text-free" : "bg-field text-muted")}>
+                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", g.status === "published" ? "bg-free-tint text-free" : "bg-field text-muted")}>
                         {g.status === "published" ? "Published" : "Draft"}
                       </span>
                     </span>

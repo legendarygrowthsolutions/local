@@ -6,7 +6,7 @@ export function OnboardingProgress({ step }: { step: 1 | 2 }) {
     <div className="flex h-11 items-center gap-3">
       <span className="h-[5px] flex-1 rounded-full bg-brand" aria-hidden />
       <span className={cn("h-[5px] flex-1 rounded-full", step === 2 ? "bg-brand" : "bg-line-strong")} aria-hidden />
-      <span className="text-xs font-semibold text-muted">{step} of 2</span>
+      <span className="text-xs font-medium text-muted">{step} of 2</span>
     </div>
   );
 }

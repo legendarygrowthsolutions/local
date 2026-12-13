@@ -70,18 +70,18 @@ export default async function GuidePage({ params }: { params: Params }) {
             Guides
           </Link>
         </nav>
-        <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">
+        <p className="text-xs font-semibold text-brand">
           City guide{category ? ` · ${category.name}` : ""} · {city.name}
         </p>
-        <h1 className="font-display text-[30px] font-extrabold leading-[1.06] md:text-[48px]">{guide.title}</h1>
+        <h1 className="font-display text-[30px] font-medium leading-[1.06] md:text-[48px]">{guide.title}</h1>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted">
             By <span className="font-semibold text-ink">{guide.authorName}</span> · Updated <time dateTime={guide.updatedAt}>{updated}</time>
           </p>
           <ShareButton title={guide.title} />
         </div>
-        {p.cover && <Cover media={[p.cover]} tone={0} icon="Sparkles" alt="" priority sizes="(max-width: 860px) 100vw, 860px" className="aspect-[16/9] w-full rounded-[24px]" />}
-        <PlainText text={guide.intro} className="flex flex-col gap-3 text-[16px] leading-relaxed text-ink-2 md:text-[17px]" />
+        {p.cover && <Cover media={[p.cover]} tone={0} icon="Sparkles" alt="" priority sizes="(max-width: 860px) 100vw, 860px" className="aspect-[16/9] w-full rounded-3xl" />}
+        <PlainText text={guide.intro} className="flex flex-col gap-3 text-base leading-relaxed text-ink-2 md:text-[18px]" />
       </header>
 
       <section aria-labelledby="guide-list" className="flex flex-col gap-3">
@@ -92,11 +92,11 @@ export default async function GuidePage({ params }: { params: Params }) {
           {items.map((it) => (
             <li key={it.id} className="flex flex-col gap-3 border-t border-line pt-6">
               <div className="flex items-start gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink font-display text-lg font-extrabold text-white" aria-hidden>
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-lg font-semibold text-surface" aria-hidden>
                   {it.n}
                 </span>
                 <div className="flex min-w-0 flex-col gap-1">
-                  <h3 className="font-display text-[22px] font-extrabold leading-tight md:text-[26px]">
+                  <h3 className="font-display text-[24px] font-medium leading-tight md:text-[28px]">
                     <span className="sr-only">{it.n}. </span>
                     {it.kind === "place" ? (
                       it.name
@@ -116,8 +116,8 @@ export default async function GuidePage({ params }: { params: Params }) {
               <PlainText text={it.blurb} className="flex flex-col gap-2 text-[15px] leading-relaxed text-ink-2" />
               {it.kind === "place" ? (
                 <>
-                  {it.image && <Cover media={[it.image]} tone={it.n % 4} icon="Landmark" alt={it.name} sizes="(max-width: 860px) 100vw, 860px" className="aspect-[16/9] w-full rounded-[18px]" />}
-                  <a href={it.mapsHref} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1.5 text-sm font-bold text-brand hover:underline">
+                  {it.image && <Cover media={[it.image]} tone={it.n % 4} icon="Landmark" alt={it.name} sizes="(max-width: 860px) 100vw, 860px" className="aspect-[16/9] w-full rounded-2xl" />}
+                  <a href={it.mapsHref} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
                     <ExternalLink className="size-4" aria-hidden /> Open in Google Maps
                   </a>
                 </>
@@ -140,7 +140,7 @@ export default async function GuidePage({ params }: { params: Params }) {
 
       {guide.faq.length > 0 && (
         <section aria-labelledby="guide-faq" className="flex flex-col gap-3">
-          <h2 id="guide-faq" className="font-display text-xl font-extrabold md:text-[28px]">
+          <h2 id="guide-faq" className="font-display text-xl font-medium md:text-[28px]">
             Questions people ask
           </h2>
           <div className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
@@ -158,7 +158,7 @@ export default async function GuidePage({ params }: { params: Params }) {
         <span>
           Written by <span className="font-semibold text-ink">{guide.authorName}</span> · Updated {updated}
         </span>
-        <Link href={`/${city.slug}/guides`} className="font-bold text-brand hover:underline">
+        <Link href={`/${city.slug}/guides`} className="font-semibold text-brand hover:underline">
           More {city.name} guides →
         </Link>
       </footer>

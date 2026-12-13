@@ -16,7 +16,7 @@
 .fh-dot {
   display: inline-block;
   animation:
-    fh-drop 700ms cubic-bezier(0.34, 1.56, 0.64, 1) 650ms both,
+    fh-drop 700ms var(--ease-out-soft) 650ms both,
     fh-breathe 3.2s ease-in-out 1.6s infinite;
 }
 @keyframes fh-drop {
@@ -33,10 +33,10 @@
 
 /* Decorative shapes drift slowly */
 .fh-float {
-  animation: fh-float 7s ease-in-out infinite;
+  animation: none;
 }
 .fh-float-slow {
-  animation: fh-float 11s ease-in-out infinite reverse;
+  animation: none;
 }
 @keyframes fh-float {
   50% {
@@ -78,7 +78,7 @@
   }
 }
 .fh-pop {
-  animation: fh-pop 500ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: fh-pop 500ms var(--ease-out-soft) both;
   animation-delay: calc(1300ms + var(--i, 0) * 110ms);
 }
 @keyframes fh-pop {
@@ -91,7 +91,7 @@
 /* Payout chip: arrives, then bobs */
 .fh-chip {
   animation:
-    fh-chip-in 700ms cubic-bezier(0.34, 1.56, 0.64, 1) 1700ms both,
+    fh-chip-in 700ms var(--ease-out-soft) 1700ms both,
     fh-bob 4s ease-in-out 2.4s infinite;
 }
 @keyframes fh-chip-in {
@@ -145,7 +145,7 @@
 .fh-card:hover {
   transform: translateY(-4px);
   border-color: color-mix(in oklab, var(--color-brand) 35%, transparent);
-  box-shadow: 0 18px 40px -18px rgb(12 35 38 / 0.25);
+  box-shadow: 0 18px 40px -18px rgb(71 9 55 / 0.14);
 }
 .fh-card:active {
   transform: translateY(-1px) scale(0.99);
@@ -154,11 +154,11 @@
   transition:
     background-color 250ms,
     color 250ms,
-    transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform 450ms var(--ease-out-soft);
 }
 .fh-card:hover .fh-icon {
   background-color: var(--color-brand);
-  color: white;
+  color: var(--color-on-brand);
   transform: rotate(-8deg) scale(1.08);
 }
 
@@ -176,27 +176,11 @@
   overflow: hidden;
   isolation: isolate;
 }
-.fh-shine::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(110deg, transparent 30%, rgb(127 208 214 / 0.45) 50%, transparent 70%);
-  transform: translateX(-120%);
-  animation: fh-sweep 3.6s ease-in-out 1s infinite;
-}
-@keyframes fh-sweep {
-  40%,
-  100% {
-    transform: translateX(120%);
-  }
-}
-
 /* ---------- Steps: line draws across as you scroll, numbers pop ---------- */
 .fh-step-num {
   transition:
     background-color 250ms,
-    transform 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform 400ms var(--ease-out-soft);
 }
 .fh-step:hover .fh-step-num {
   background-color: var(--color-brand);
@@ -229,7 +213,7 @@
 
 /* Pricing ticks pop when hovered */
 .fh-tickmark {
-  transition: transform 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 400ms var(--ease-out-soft);
 }
 li:hover > .fh-tickmark {
   transform: scale(1.2) rotate(-10deg);

@@ -170,7 +170,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
       <>
         <Card>
           <SectionTitle>Refund to the card</SectionTitle>
-          <p className="font-display text-3xl font-extrabold">{money ? rupees(Math.abs(row.amount)) : `${Math.abs(row.amount)} credit${Math.abs(row.amount) === 1 ? "" : "s"}`}</p>
+          <p className="text-3xl font-semibold">{money ? rupees(Math.abs(row.amount)) : `${Math.abs(row.amount)} credit${Math.abs(row.amount) === 1 ? "" : "s"}`}</p>
           <p className="text-base text-muted">{WORDS[row.type]} · {row.boothName ?? "No booth"} · {clock(row.createdAt)}{row.items?.length ? ` · ${row.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}` : ""}</p>
           <p className="mt-2 text-base">It goes back onto the card. No cash is handed over.</p>
         </Card>
@@ -237,17 +237,17 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
 
   return wrap(
     <>
-      <div className={cn("rounded-[24px] p-5 text-white", active ? "bg-feature" : "bg-danger")}>
+      <div className={cn("rounded-3xl p-5", active ? "bg-feature text-white" : "bg-danger text-surface")}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="truncate text-lg font-bold">{c.holderName ?? card.booking?.name ?? "No name"}</p>
+            <p className="truncate text-lg font-semibold">{c.holderName ?? card.booking?.name ?? "No name"}</p>
             <p className="font-mono text-base opacity-90">{c.uid}{c.holderPhone ? ` · ${c.holderPhone}` : ""}</p>
             <MemberTags tags={card.memberTags} onDark className="mt-1.5" />
           </div>
-          {!active && <span className="rounded-lg bg-white px-2 py-1 text-sm font-extrabold uppercase text-danger">{c.status}</span>}
+          {!active && <span className="rounded-lg bg-surface px-2 py-1 text-sm font-semibold text-danger">{c.status}</span>}
         </div>
-        <p className="mt-3 text-sm font-bold uppercase tracking-wide opacity-80">Balance</p>
-        <p className="font-display text-6xl font-extrabold tabular-nums">{rupees(card.cash)}</p>
+        <p className="mt-3 text-sm font-semibold opacity-80">Balance</p>
+        <p className="text-6xl font-semibold tabular-nums">{rupees(card.cash)}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -283,7 +283,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
           {card.memberTags.length === 0 ? <p className="text-base text-muted">None. Tags unlock member discounts wherever this person pays or books.</p> : (
             <ul className="flex flex-wrap gap-2">
               {card.memberTags.map((t) => (
-                <li key={t} className="inline-flex items-center gap-1 rounded-full bg-spark py-1 pl-3 pr-1 text-base font-bold text-spark-ink">
+                <li key={t} className="inline-flex items-center gap-1 rounded-full bg-spark py-1 pl-3 pr-1 text-base font-semibold text-spark-ink">
                   {t}
                   {canTag && (
                     <button type="button" disabled={tag.isPending} onClick={() => window.confirm(`Remove ${t} from this person?`) && tag.mutate({ tag: t, on: false })} aria-label={`Remove ${t}`} className="grid size-9 place-items-center rounded-full hover:bg-white/50">
@@ -316,7 +316,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
             {card.credits.filter((x) => x.balance > 0).map((x) => (
               <li key={x.purse} className="flex items-center justify-between gap-3 py-2">
                 <span><b>{x.balance} × {x.label}</b><span className="block text-sm text-muted">{x.dayLabel ? `Valid ${x.dayLabel} only` : "Valid any day"}</span></span>
-                <span className={cn("shrink-0 rounded-lg px-2 py-1 text-sm font-bold", x.validToday ? "bg-free-tint text-free" : "bg-field text-muted")}>{x.validToday ? "Usable today" : "Not today"}</span>
+                <span className={cn("shrink-0 rounded-lg px-2 py-1 text-sm font-semibold", x.validToday ? "bg-free-tint text-free" : "bg-field text-muted")}>{x.validToday ? "Usable today" : "Not today"}</span>
               </li>
             ))}
           </ul>
@@ -346,7 +346,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
                     {refunded.has(r.id) && <p className="text-sm font-semibold text-warn">Refunded</p>}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className={cn("text-lg font-bold tabular-nums", r.amount > 0 ? "text-free" : r.amount < 0 ? "text-ink" : "text-muted")}>
+                    <span className={cn("text-lg font-semibold tabular-nums", r.amount > 0 ? "text-free" : r.amount < 0 ? "text-ink" : "text-muted")}>
                       {r.type === "card_fee" ? rupees(r.collected) : money ? `${r.amount > 0 ? "+" : "−"}${rupees(Math.abs(r.amount))}` : `${r.amount > 0 ? "+" : "−"}${Math.abs(r.amount)}`}
                     </span>
                     {canRefund && <Button variant="secondary" className="h-12" onClick={() => { setNote(""); setMode({ kind: "refund", row: r }); }}><Undo2 className="size-4" /> Refund</Button>}

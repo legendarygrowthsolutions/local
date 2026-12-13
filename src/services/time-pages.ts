@@ -1,7 +1,9 @@
 import "server-only";
+import { onCategoryPage } from "@/lib/event-groups";
 import type { City, ListingCard } from "@/contracts";
 import { repo } from "@/repositories";
 import { addDays, fromISO, todayIST, weekdayOf } from "@/lib/time";
+import { SITE_NAME } from "@/lib/utils";
 import { allCards, MIN_INDEXABLE } from "./discover";
 
 /**
@@ -170,7 +172,7 @@ export function monthEntries(entries: Entry[], info: Pick<MonthInfo, "first" | "
     return [...dates].filter((d) => d >= info.first && d <= info.last).sort()[0] ?? null;
   };
   return entries
-    .filter((e) => e.card.kind === "event" && (!opts.category || e.card.categorySlug === opts.category))
+    .filter((e) => e.card.kind === "event" && (!opts.category || onCategoryPage(e.card.categorySlug, opts.category)))
     .map((e) => ({ e, d: firstIn(e) }))
     .filter((x): x is { e: Entry; d: string } => x.d !== null)
     .sort((a, b) => a.d.localeCompare(b.d) || (a.e.card.startsAt ?? "").localeCompare(b.e.card.startsAt ?? ""))
@@ -233,7 +235,7 @@ export async function loadWindowPage(citySlug: string, w: TimeWindow, now = new 
     dates,
     path: `/${city.slug}/${w}`,
     title,
-    description: `${what || "What's on"} in ${city.name} ${WINDOW_PHRASE[w]} (${formatDateRun(dates)}): shows, workshops, meetups and more, with dates, prices and booking on local.`,
+    description: `${what || "What's on"} in ${city.name} ${WINDOW_PHRASE[w]} (${formatDateRun(dates)}): shows, workshops, meetups and more, with dates, prices and booking on ${SITE_NAME}.`,
     items,
     indexable: clearsBar(items.length),
   };
@@ -267,8 +269,8 @@ export async function loadMonthPage(
   const n = items.length;
   const description =
     info.status === "past"
-      ? `What was on in ${city.name} in ${info.label}${category ? ` (${category.name.toLowerCase()})` : ""}, and what's coming up next on local.`
-      : `${n ? `${n} ${n === 1 ? "thing" : "things"} to book` : "What's on"} in ${city.name} in ${info.label}${category ? ` (${category.name.toLowerCase()})` : ""}: dates, prices and booking on local.`;
+      ? `What was on in ${city.name} in ${info.label}${category ? ` (${category.name.toLowerCase()})` : ""}, and what's coming up next on ${SITE_NAME}.`
+      : `${n ? `${n} ${n === 1 ? "thing" : "things"} to book` : "What's on"} in ${city.name} in ${info.label}${category ? ` (${category.name.toLowerCase()})` : ""}: dates, prices and booking on ${SITE_NAME}.`;
   return {
     city,
     info,

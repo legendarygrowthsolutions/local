@@ -113,3 +113,59 @@ export function prefersMarkdown(accept: string | null | undefined): boolean {
 
 /** Where the proxy rewrites markdown requests (an internal route handler; robots.txt disallows /api/). */
 export const MARKDOWN_HANDLER_PREFIX = "/api/markdown";
+
+/**
+ * Dualmark AEO spec (https://dualmark.dev/docs/spec/overview) version we implement, sent as `X-AEO-Version`.
+ */
+export const AEO_VERSION = "1.0";
+
+/** Negotiated responses depend on both headers: Accept, and User-Agent for the AI crawlers below. */
+export const NEGOTIATION_VARY = "Accept, User-Agent";
+
+/**
+ * AI crawlers and AI fetchers that get the markdown twin even when they don't ask for it (spec §5 lets a
+ * server do this). Search-engine crawlers (Googlebot, Bingbot, Applebot…) are deliberately NOT here: they
+ * index the HTML page. Robots-only tokens (Google-Extended, Applebot-Extended) never appear in a
+ * User-Agent, so they aren't listed either.
+ */
+const AI_AGENT_UA =
+  /\b(GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-User|Claude-SearchBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|CCBot|Bytespider|Amazonbot|meta-externalagent|meta-externalfetcher|cohere-ai|cohere-training-data-crawler|DuckAssistBot|YouBot|MistralAI-User|Diffbot|Timpibot|AI2Bot|PanguBot|Kangaroo Bot|Novellum|ImagesiftBot)\b/i;
+
+/** Whether a User-Agent is a known AI crawler or AI fetcher (see AI_AGENT_UA). */
+export function isAiAgent(ua: string | null | undefined): boolean {
+  return !!ua && AI_AGENT_UA.test(ua);
+}
+
+const ACCEPTABLE_TYPES = new Set(["text/html", "application/xhtml+xml", "text/markdown", "text/x-markdown", "text/*", "*/*"]);
+
+/**
+ * Whether an Accept header allows HTML or markdown (or a wildcard) at all. A missing or empty header
+ * accepts anything. False → the page answers 406 Not Acceptable (spec §3).
+ */
+export function acceptsPage(accept: string | null | undefined): boolean {
+  if (!accept || !accept.trim()) return true;
+  return accept.split(",").some((part) => {
+    const [type, ...rest] = part.trim().toLowerCase().split(";");
+    const qParam = rest.map((s) => s.trim()).find((s) => s.startsWith("q="));
+    const q = qParam ? Number(qParam.slice(2)) : 1;
+    return ACCEPTABLE_TYPES.has(type.trim()) && !(q <= 0) && !Number.isNaN(q);
+  });
+}
+
+/**
+ * Headers every markdown twin response carries, 404s and errors included (spec §4). `noindex` keeps the
+ * twins out of search results: the HTML page is the one that ranks.
+ */
+export function markdownHeaders(cacheControl: string): Record<string, string> {
+  return {
+    "content-type": "text/markdown; charset=utf-8",
+    vary: NEGOTIATION_VARY,
+    "cache-control": cacheControl,
+    "x-content-type-options": "nosniff",
+    "x-robots-tag": "noindex",
+    "x-aeo-version": AEO_VERSION,
+  };
+}
+
+/** Rough token estimate for `X-Markdown-Tokens` (about 4 characters a token). Informational only. */
+export const estimateTokens = (body: string) => Math.ceil(body.length / 4);

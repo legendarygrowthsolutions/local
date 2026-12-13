@@ -27,13 +27,13 @@ export function RunProgress({ initial }: { initial: ImportRun }) {
   const p = run.progress;
   const pct = p && p.total ? Math.round((p.done / p.total) * 100) : null;
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
+    <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
       <p className="flex items-center gap-2">
-        <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", s.cls)}>{s.label}</span>
+        <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", s.cls)}>{s.label}</span>
         <span className="text-sm text-muted">{progressLabel(run)}</span>
       </p>
       {pct !== null && (
-        <div className="h-2 overflow-hidden rounded-full bg-[#efefea]" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-2 overflow-hidden rounded-full bg-field" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
         </div>
       )}

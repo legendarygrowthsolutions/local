@@ -5,8 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronUp } from "lucide-react";
-import type { Booking, HoldRequest } from "@/contracts";
-import { useAvailability, useFestivalHeld, useHold, useMe, useUpdateAttendee } from "@/lib/api/hooks";
+import { richTextIsEmpty, termsToAccept, type Booking, type HoldRequest } from "@/contracts";
+import { useAvailability, useFestivalHeld, useHold, useMe, useUpdateAttendee, useUpdateMe } from "@/lib/api/hooks";
 import { NO_HELD_ENTRY } from "@/lib/festival/cart";
 import { useDraft } from "@/stores/booking-draft";
 import { Button } from "@/components/ui/button";
@@ -23,8 +23,10 @@ import { FestivalBreakdown, FestivalSelect } from "./festival-select";
 import { festivalCart, festivalPick, pickSummary } from "./festival-format";
 import { SlotSelect, slotSummary } from "./slot-select";
 import { DetailsForm, detailsErrors } from "./details-form";
-import { Review, reviewDetailsErrors } from "./review";
+import { GuestReview, Review, reviewDetailsErrors } from "./review";
+import { SignInSheet } from "./sign-in-sheet";
 import { HoldChip } from "./hold-timer";
+import { TermsAgree } from "./terms-agree";
 import { draftKey, type JourneyTarget } from "./types";
 import { useDraftHydrated } from "./use-hydrated";
 
@@ -51,6 +53,9 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   const [held, setHeld] = useState<{ booking: Booking | null; busy: boolean }>({ booking: null, busy: false });
   const confirmFree = useHold();
   const saveAttendee = useUpdateAttendee(held.booking?.id ?? "");
+  // Sign-in is the last step: it opens over the booking when the next move needs an account.
+  const [signInOpen, setSignInOpen] = useState(false);
+  const updateMe = useUpdateMe();
 
   // Slot availability (shared cache with SlotSelect) for the summary.
   const venueId = target.kind === "v" ? target.detail.venue.id : "";
@@ -84,10 +89,14 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   // Review edits who it's for when there's no separate details screen (wireframe 12).
   const reviewEditsDetails = !screens.some((s) => s.id === "details");
   const reviewFields = fields.filter((f) => !f.required);
+  // The event's terms: shown on the first screen; agreeing is required there when the organiser asks.
+  const terms = listing?.terms && !richTextIsEmpty(listing.terms.doc) ? listing.terms : null;
+  const mustAgree = !!listing && !!termsToAccept(listing);
+  const agreed = !mustAgree || !!draft.termsAccepted;
 
-  // Guard: you can't land on a later screen without a selection.
+  // Guard: you can't land on a later screen without a selection (or without agreeing to the terms).
   const idx = Math.max(0, screens.findIndex((s) => s.id === requested));
-  const current = !hasSelection && idx > 0 ? screens[0] : screens[idx];
+  const current = (!hasSelection || !agreed) && idx > 0 ? screens[0] : screens[idx];
   const stepNo = screens.indexOf(current) + 1;
 
   // Venue page's sport picker deep-links here with ?sport=
@@ -112,11 +121,13 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
     if (target.kind === "v") {
       return { kind: "venue", targetId: target.detail.venue.id, slots: { resourceId: draft.sel!.resourceId, date: avail.data!.date, startMins: draft.sel!.startMins, endMins: draft.sel!.endMins }, attendee: att };
     }
-    if (fest) return { kind: "listing", targetId: target.detail.listing.id, shareToken: token, sessionId: null, tickets: fest.pick.selection, attendee: att };
+    const acceptTerms = mustAgree ? !!draft.termsAccepted : undefined;
+    if (fest) return { kind: "listing", targetId: target.detail.listing.id, shareToken: token, acceptTerms, sessionId: null, tickets: fest.pick.selection, attendee: att };
     return {
       kind: "listing",
       targetId: target.detail.listing.id,
       shareToken: token,
+      acceptTerms,
       sessionId: draft.passMode ? null : draft.sessionId ?? null,
       tickets: Object.entries(draft.tickets)
         .filter(([, q]) => q > 0)
@@ -130,19 +141,37 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
     const i = screens.indexOf(current);
     const nextScreen = screens[i + 1];
     if (current.id === "details" && !detailsOk) return setShowErrors(true);
-    if (!me) {
-      // Login only at checkout (decision 2026-10-11); come back to the same step.
-      const resume = nextScreen?.id ?? current.id;
-      return router.push(`/login?next=${encodeURIComponent(`${pathname}?step=${resume}`)}`);
+    if (current.id === "select" && !agreed) {
+      setShowErrors(true);
+      // The box sits below the ticket list: bring it into view so the block isn't silent.
+      const box = document.getElementById("terms-agree");
+      box?.scrollIntoView({ behavior: "smooth", block: "center" });
+      box?.focus({ preventScroll: true });
+      return;
     }
+    // Nobody signs in to browse or fill things in: the account comes last, on the review screen or,
+    // where there is none (a free RSVP), right before the place is confirmed.
     if (nextScreen) return go(nextScreen.id);
-    // No review screen (free RSVP): confirm straight away.
+    if (!me) return setSignInOpen(true);
+    confirmNow();
+  };
+
+  // No review screen (free RSVP): confirm straight away.
+  const confirmNow = () =>
     confirmFree.mutate(request(), {
       onSuccess: (b) => {
         clear();
         router.replace(`/book/done/${b.id}`);
       },
     });
+
+  // The buyer has just proved their number. On review the hold starts by itself now that there is an
+  // account (Review mounts); a free RSVP is confirmed here. A first-time buyer keeps the name they typed.
+  const onSignedIn = (user: { name: string | null }) => {
+    setSignInOpen(false);
+    const typed = draft.attendee?.name?.trim();
+    if (!user.name && typed && typed.length >= 2) updateMe.mutate({ name: typed });
+    if (current.id !== "review") confirmNow();
   };
 
   const back = () => {
@@ -166,6 +195,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
         ? `${slotSel.resource.name} · ${formatDate(avail.data.date).replace(",", "")} · ${formatMins(draft.sel.startMins, { compact: true })}–${formatMins(draft.sel.endMins, { compact: true })}`
         : "Pick a time slot";
   }
+  const summaryText = summary;
   // Before anything is picked, show the starting price as a hint instead of a "Free" / ₹0 total.
   const priceFrom = target.detail.card.priceFrom;
   const hint = current.id !== "review" && !hasSelection ? (priceFrom ? `from ${formatINR(priceFrom)}` : "Free entry") : null;
@@ -174,7 +204,17 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   let ctaDisabled = !hasSelection || (!!fest && !fest.cart.ok);
   let ctaLoading = confirmFree.isPending;
   let onCta = next;
-  if (current.id === "review") {
+  if (current.id === "review" && !me) {
+    // Signed out: nothing is held yet, so this is the order's own total, before fees.
+    summary = "Subtotal";
+    ctaLabel = meLoading ? "Continue" : "Verify number to continue";
+    ctaDisabled = meLoading || !hasSelection || (!!fest && !fest.cart.ok);
+    ctaLoading = false;
+    onCta = () => {
+      if (reviewEditsDetails && Object.keys(reviewDetailsErrors(reviewFields, attendee)).length) return setShowErrors(true);
+      setSignInOpen(true);
+    };
+  } else if (current.id === "review") {
     total = held.booking?.price.total ?? null;
     summary = held.booking ? "Total payable" : "Holding your spot…";
     ctaLabel = held.booking ? (held.booking.price.total > 0 ? `Proceed to pay ${formatINR(held.booking.price.total)}` : "Confirm") : "Proceed to pay";
@@ -190,7 +230,6 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
   } else if (!screens[screens.indexOf(current) + 1]) {
     ctaLabel = tpl.bookingMode === "rsvp" ? "Confirm RSVP" : "Confirm";
   }
-  if (!me && current.id === "select") ctaLabel = `${ctaLabel} · log in`;
   const stepper = [
     tpl.bookingMode === "slot" ? "Slot" : tpl.bookingMode === "registration" ? "Division" : tpl.bookingMode === "rsvp" ? "RSVP" : "Tickets",
     ...(screens.some((x) => x.id === "details" || x.id === "review") ? ["Details"] : []),
@@ -223,16 +262,16 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
       <div className="sticky top-0 z-30 bg-ground/95 px-5 pb-1 pt-4 backdrop-blur-md md:hidden">
         <div className="flex h-11 items-center gap-1.5">
           <button type="button" onClick={back} className="-ml-2.5 grid size-11 flex-none place-items-center" aria-label="Back">
-            <ChevronLeft className="size-[22px]" strokeWidth={1.8} />
+            <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
           </button>
           {onReview ? (
             <>
-              <h1 className="min-w-0 flex-1 truncate font-display text-2xl font-extrabold">{current.title}</h1>
+              <h1 className="min-w-0 flex-1 truncate font-display text-2xl font-medium">{current.title}</h1>
               <HoldChip expiresAt={held.booking?.holdExpiresAt} />
             </>
           ) : (
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-[15px] font-bold">{headerTitle}</h1>
+              <h1 className="truncate text-[15px] font-semibold">{headerTitle}</h1>
               <p className="truncate text-xs text-muted">{headerSub}</p>
             </div>
           )}
@@ -253,7 +292,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
       <div className="mx-auto grid max-w-[1100px] gap-10 px-5 pt-4 md:grid-cols-[minmax(0,1fr)_360px] md:px-8 md:pt-10">
         <div className="min-w-0">
           <div className="mb-6 hidden items-center justify-between gap-4 md:flex">
-            <h1 className="font-display text-3xl font-extrabold">{onReview ? current.title : headerTitle}</h1>
+            <h1 className="font-display text-3xl font-medium">{onReview ? current.title : headerTitle}</h1>
             {onReview && <HoldChip expiresAt={held.booking?.holdExpiresAt} />}
           </div>
           <AnimatePresence mode="wait" initial={false}>
@@ -266,11 +305,46 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
                 ) : (
                   <SlotSelect d={target.detail} draft={draft} patch={patch} />
                 ))}
+              {current.id === "select" && terms && (
+                <TermsAgree terms={terms} accepted={!!draft.termsAccepted} onChange={(termsAccepted) => patch({ termsAccepted })} showError={showErrors} />
+              )}
               {current.id === "details" && (
                 <DetailsForm fields={fields} attendee={attendee} onChange={(a) => patch({ attendee: a })} team={current.steps.includes("team_details")} showErrors={showErrors} />
               )}
-              {current.id === "review" && !festReady && <ReviewWaiting />}
-              {current.id === "review" && festReady && (
+              {current.id === "review" && (meLoading || (me && !festReady)) && <ReviewWaiting />}
+              {current.id === "review" && !me && !meLoading && (
+                <GuestReview
+                  card={target.detail.card}
+                  title={title}
+                  where={[fest || !firstSession ? target.detail.card.whenLabel : formatDate(fromISO(firstSession.startsAt).ymd), target.kind === "e" ? target.detail.listing.venueName : target.detail.venue.name].filter(Boolean).join(" · ")}
+                  subtotal={total ?? 0}
+                  details={reviewEditsDetails ? { attendee, onChange: (a) => patch({ attendee: a }), fields: reviewFields, showErrors } : undefined}
+                  onBack={() => router.replace(stepHref("select"))}
+                  policy={policy}
+                >
+                  {fest ? (
+                    <FestivalBreakdown pick={fest.pick} cart={fest.cart} />
+                  ) : (
+                    <ul className="flex flex-col gap-1.5 text-sm">
+                      {ticketSel?.lines.map((l) => (
+                        <li key={l.t.id} className="flex justify-between gap-3">
+                          <span className="min-w-0">
+                            {l.qty} × {l.t.name}
+                          </span>
+                          <span className="flex-none tabular-nums">{formatINR(l.qty * l.t.price, { free: "Free" })}</span>
+                        </li>
+                      ))}
+                      {target.kind === "v" && (
+                        <li className="flex justify-between gap-3">
+                          <span className="min-w-0">{summaryText}</span>
+                          <span className="flex-none tabular-nums">{formatINR(total ?? 0, { free: "Free" })}</span>
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                </GuestReview>
+              )}
+              {current.id === "review" && me && festReady && (
                 <Review
                   festivalDays={festivalDetail ? festivalSessions : undefined}
                   request={request()}
@@ -289,7 +363,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
 
         {/* Desktop summary */}
         <aside className="hidden md:block">
-          <div className="sticky top-8 flex flex-col gap-5 rounded-[24px] border border-line bg-surface p-5">
+          <div className="sticky top-8 flex flex-col gap-5 rounded-3xl border border-line bg-surface p-5">
             <div className="flex gap-3">
               <Cover media={target.detail.card.media} tone={target.detail.card.tone} icon={target.detail.card.icon} alt="" className="size-16 shrink-0 rounded-xl" sizes="64px" />
               <div className="min-w-0">
@@ -320,9 +394,9 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
             )}
             <div className="flex items-baseline justify-between border-t border-line pt-4">
               <span className="text-sm text-muted">{summary}</span>
-              {hint ? <span className="text-sm font-semibold text-muted">{hint}</span> : <span className="font-display text-2xl font-extrabold">{total === null ? "-" : formatINR(total, { free: "Free" })}</span>}
+              {hint ? <span className="text-sm font-medium text-muted">{hint}</span> : <span className="text-2xl font-semibold">{total === null ? "-" : formatINR(total, { free: "Free" })}</span>}
             </div>
-            <Button size="lg" block disabled={ctaDisabled} loading={ctaLoading} onClick={onCta} className="font-bold">
+            <Button size="lg" block disabled={ctaDisabled} loading={ctaLoading} onClick={onCta} className="font-semibold">
               {ctaLabel}
             </Button>
             {!hint && current.id !== "review" && total !== null && total > 0 && <p className="-mt-2 text-center text-xs text-muted">Convenience fee and GST shown at review</p>}
@@ -330,10 +404,12 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
         </aside>
       </div>
 
+      <SignInSheet open={signInOpen} onOpenChange={setSignInOpen} phone={draft.attendee?.phone} onVerified={onSignedIn} />
+
       {/* Phone bottom bar: summary + total + CTA, or one wide button on review */}
       <AnimatePresence>
         {fest && showOrder && orderOpen && (
-          <m.button type="button" key="order-scrim" aria-label="Close order summary" onClick={() => setOrderOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-30 bg-ink/40 md:hidden" />
+          <m.button type="button" key="order-scrim" aria-label="Close order summary" onClick={() => setOrderOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-30 bg-black/40 md:hidden" />
         )}
       </AnimatePresence>
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface md:hidden">
@@ -342,7 +418,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
           {fest && showOrder && orderOpen && (
             <m.div key="order" id="fest-order" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden border-b border-line">
               <div className="max-h-[55dvh] overflow-y-auto px-5 pb-4 pt-4">
-                <p className="mb-3 font-display text-[17px] font-extrabold">Your order</p>
+                <p className="mb-3 text-[18px] font-semibold">Your order</p>
                 <FestivalBreakdown pick={fest.pick} cart={fest.cart} />
                 {fest.cart.total > 0 && <p className="mt-3 text-xs text-muted">Convenience fee and GST are added at review.</p>}
               </div>
@@ -360,18 +436,18 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
               <span className="flex items-center gap-1 text-xs text-muted">
                 <span className="truncate">{summary}</span>
                 <ChevronUp className={cn("size-3.5 flex-none transition-transform", orderOpen && "rotate-180")} aria-hidden />
-                <span className="flex-none font-bold text-brand">{orderOpen ? "Hide" : "Details"}</span>
+                <span className="flex-none font-semibold text-brand">{orderOpen ? "Hide" : "Details"}</span>
               </span>
-              <span className="block truncate font-display text-2xl font-extrabold leading-tight">{formatINR(total ?? 0, { free: hasSelection ? "Free" : "₹0" })}</span>
+              <span className="block truncate text-2xl font-semibold leading-tight">{formatINR(total ?? 0, { free: hasSelection ? "Free" : "₹0" })}</span>
             </button>
           )}
           {!onReview && !(fest && showOrder) && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs text-muted">{summary}</p>
-              {hint ? <p className="truncate text-[15px] font-semibold leading-tight text-muted">{hint}</p> : <p className="truncate font-display text-2xl font-extrabold leading-tight">{total === null ? "-" : formatINR(total, { free: "Free" })}</p>}
+              {hint ? <p className="truncate text-[15px] font-medium leading-tight text-muted">{hint}</p> : <p className="truncate text-2xl font-semibold leading-tight">{total === null ? "-" : formatINR(total, { free: "Free" })}</p>}
             </div>
           )}
-          <Button size="lg" disabled={ctaDisabled} loading={ctaLoading} onClick={onCta} className={cn("font-bold", onReview ? "flex-1" : "px-8")}>
+          <Button size="lg" disabled={ctaDisabled} loading={ctaLoading} onClick={onCta} className={cn("font-semibold", onReview ? "flex-1" : "px-8")}>
             {ctaLabel}
           </Button>
         </div>
@@ -383,7 +459,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
 /** "Tickets ━ Details ━ Payment": labels and bars fill up to the current step (wireframe 09). */
 function Stepper({ labels, at, className }: { labels: string[]; at: number; className?: string }) {
   return (
-    <ol className={cn("flex items-center gap-1.5 text-xs font-bold", className)} aria-label="Booking steps">
+    <ol className={cn("flex items-center gap-1.5 text-xs font-semibold", className)} aria-label="Booking steps">
       {labels.map((l, i) => (
         <li key={l} className={cn("flex items-center gap-1.5", i < labels.length - 1 && "flex-1")} aria-current={i === at ? "step" : undefined}>
           <span className={i <= at ? "text-brand" : "text-subtle"}>{l}</span>
@@ -398,8 +474,8 @@ function Stepper({ labels, at, className }: { labels: string[]; at: number; clas
 function ReviewWaiting() {
   return (
     <div className="flex flex-col gap-3.5" aria-busy>
-      <Skeleton className="h-[88px] rounded-[18px]" />
-      <Skeleton className="h-56 rounded-[18px]" />
+      <Skeleton className="h-[88px] rounded-2xl" />
+      <Skeleton className="h-56 rounded-2xl" />
       <Skeleton className="h-12 rounded-xl" />
     </div>
   );

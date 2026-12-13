@@ -37,7 +37,7 @@ export function CitySwitcher({
           variant === "stacked"
             ? "flex flex-col items-start text-left"
             : variant === "outlined"
-              ? "inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-bold text-ink transition-colors hover:border-line-strong"
+              ? "inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:border-line-strong"
               : "inline-flex h-10 items-center gap-1.5 rounded-full pl-2.5 pr-3 text-[15px] font-semibold transition-colors",
           variant === "pill" && (onDark ? "text-white hover:bg-white/10" : "text-ink hover:bg-field"),
           className,
@@ -47,15 +47,15 @@ export function CitySwitcher({
       >
         {variant === "stacked" ? (
           <>
-            <span className="text-[11px] font-semibold text-muted">Exploring</span>
-            <span className="flex items-center gap-1 font-display text-[22px] font-extrabold leading-tight">
+            <span className="text-[11px] font-medium text-muted">Exploring</span>
+            <span className="flex items-center gap-1 font-display text-[24px] font-medium leading-tight">
               {cityName}
-              <ChevronDown className="size-[18px] text-brand" strokeWidth={2.4} />
+              <ChevronDown className="size-[20px] text-brand" strokeWidth={1.8} />
             </span>
           </>
         ) : (
           <>
-            <MapPin className={cn("text-brand", variant === "outlined" ? "size-4" : "size-[18px]")} />
+            <MapPin className={cn("text-brand", variant === "outlined" ? "size-4" : "size-[20px]")} />
             {cityName}
             <ChevronDown className={cn(variant === "outlined" ? "size-3.5 text-ink" : "size-4 text-muted")} />
           </>

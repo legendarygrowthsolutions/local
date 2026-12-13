@@ -60,9 +60,9 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
             const p = dateStripParts(d);
             const on = d === data.date;
             return (
-              <button key={d} role="radio" aria-checked={on} onClick={() => setDate(d)} className={cn("flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl border text-center", on ? "border-brand bg-brand text-white" : "border-line bg-surface")}>
-                <span className={cn("text-[10px] font-semibold uppercase", on ? "text-white/90" : "text-muted")}>{d === today ? "Today" : p.weekday}</span>
-                <span className="text-sm font-bold">{p.day}</span>
+              <button key={d} role="radio" aria-checked={on} onClick={() => setDate(d)} className={cn("flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl border text-center", on ? "border-brand bg-brand text-on-brand" : "border-line bg-surface")}>
+                <span className={cn("text-[11px] font-semibold", on ? "text-on-brand/90" : "text-muted")}>{d === today ? "Today" : p.weekday}</span>
+                <span className="text-sm font-semibold">{p.day}</span>
               </button>
             );
           })}
@@ -82,7 +82,7 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
         <Legend cls="border border-line-strong bg-surface" label="Free" />
         <Legend cls="bg-tint" label="Booked" />
         <Legend cls="bg-free-tint" label="Checked in" />
-        <Legend cls="bg-[repeating-linear-gradient(45deg,#ECF0EF,#ECF0EF_4px,#DDE3E1_4px,#DDE3E1_8px)]" label="Blocked" />
+        <Legend cls="bg-[repeating-linear-gradient(45deg,var(--color-field),var(--color-field)_4px,var(--color-line-strong)_4px,var(--color-line-strong)_8px)]" label="Blocked" />
         <span className="inline-flex items-center gap-1">
           <Zap className="size-3" /> Peak
         </span>
@@ -92,7 +92,7 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
         <table className="w-full min-w-[560px] border-collapse text-sm">
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 w-20 bg-surface px-3 py-3 text-left text-xs font-semibold text-muted">{formatDate(data.date).split(", ")[1]}</th>
+              <th className="sticky left-0 z-10 w-20 bg-surface px-3 py-3 text-left text-xs font-medium text-muted">{formatDate(data.date).split(", ")[1]}</th>
               {data.resources.map((r) => (
                 <th key={r.resource.id} className="px-2 py-3 text-left">
                   <span className="block font-semibold">{r.resource.name}</span>
@@ -106,7 +106,7 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
           <tbody>
             {allStarts.map((start) => (
               <tr key={start} className="border-t border-line">
-                <td className="sticky left-0 z-10 bg-surface px-3 py-1 text-xs font-semibold tabular-nums text-muted">{formatMins(start, { compact: true })}</td>
+                <td className="sticky left-0 z-10 bg-surface px-3 py-1 text-xs font-medium tabular-nums text-muted">{formatMins(start, { compact: true })}</td>
                 {data.resources.map((r) => {
                   const s = r.slots.find((x) => x.startMins === start);
                   if (!s) return <td key={r.resource.id} className="px-1 py-1" />;
@@ -130,7 +130,7 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
                         className={cn(
                           "flex h-11 w-full min-w-24 items-center justify-between gap-1 rounded-lg px-2 text-left text-xs transition-colors",
                           blocked
-                            ? "bg-[repeating-linear-gradient(45deg,#ECF0EF,#ECF0EF_4px,#DDE3E1_4px,#DDE3E1_8px)] text-muted"
+                            ? "bg-[repeating-linear-gradient(45deg,var(--color-field),var(--color-field)_4px,var(--color-line-strong)_4px,var(--color-line-strong)_8px)] text-muted"
                             : booked
                               ? s.booking?.status === "checked_in"
                                 ? "bg-free-tint text-free"
@@ -142,8 +142,8 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
                       >
                         <span className="truncate font-semibold">{blocked ? s.block!.reason : booked ? (s.booking?.customer ?? "Booked") : s.isPast ? "Past" : "Free"}</span>
                         <span className="flex shrink-0 items-center gap-0.5 text-muted">
-                          {s.booking?.source === "host" && <span className="rounded bg-surface/70 px-1 text-[10px] font-bold">DESK</span>}
-                          {s.booking && (s.booking.amountDue ?? 0) > 0 && <span className="rounded bg-warn-tint px-1 text-[10px] font-bold text-warn">DUE</span>}
+                          {s.booking?.source === "host" && <span className="rounded bg-surface/70 px-1 text-[11px] font-semibold">DESK</span>}
+                          {s.booking && (s.booking.amountDue ?? 0) > 0 && <span className="rounded bg-warn-tint px-1 text-[11px] font-semibold text-warn">DUE</span>}
                           {s.peak && !booked && !blocked && !s.isPast && <Zap className="size-3" />}
                           {isOwner && !booked && !blocked && !s.isPast && s.price !== null && formatINR(s.price)}
                           {blocked && <Ban className="size-3" />}
@@ -211,7 +211,7 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
               <span className="text-sm font-semibold">Block reason</span>
               <div className="flex flex-wrap gap-2">
                 {REASONS.map((r) => (
-                  <button key={r} type="button" onClick={() => setReason(r)} className={cn("h-10 rounded-full border px-4 text-sm font-semibold", reason === r ? "border-brand bg-brand text-white" : "border-line-strong")}>
+                  <button key={r} type="button" onClick={() => setReason(r)} className={cn("h-10 rounded-full border px-4 text-sm font-semibold", reason === r ? "border-brand bg-brand text-on-brand" : "border-line-strong")}>
                     {r}
                   </button>
                 ))}

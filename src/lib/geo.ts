@@ -18,5 +18,5 @@ export function nearestCity<T extends { lat: number; lng: number }>(point: { lat
 }
 
 export function rememberCity(slug: string) {
-  document.cookie = `lcl_city=${slug}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+  document.cookie = `tonite_city=${slug}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
 }

@@ -41,7 +41,7 @@ export function HoldChip({ expiresAt }: { expiresAt: string | null | undefined }
   const left = useCountdown(expiresAt);
   if (left === null) return null;
   return (
-    <span className="inline-flex h-[30px] flex-none items-center gap-1.5 rounded-lg bg-urgent-tint px-2.5 text-[13px] font-bold text-urgent" role="timer" aria-live="off" aria-label={left > 0 ? `Spot held for ${Math.floor(left / 60)} minutes ${left % 60} seconds` : "Hold expired"}>
+    <span className="inline-flex h-[32px] flex-none items-center gap-1.5 rounded-lg bg-urgent-tint px-2.5 text-[13px] font-semibold text-urgent" role="timer" aria-live="off" aria-label={left > 0 ? `Spot held for ${Math.floor(left / 60)} minutes ${left % 60} seconds` : "Hold expired"}>
       <Timer className="size-4" aria-hidden />
       <span className="tabular-nums" suppressHydrationWarning aria-hidden>
         {left > 0 ? `Held ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Expired"}

@@ -11,26 +11,43 @@ import { abs } from "@/lib/seo";
 export const OG_SIZE = { width: 1200, height: 630 };
 
 export const OG = {
-  bg: "#0C2326",
-  bg2: "#163639",
-  spark: "#E9B44C",
-  brandSoft: "#7FD0D6",
-  muted: "#A9C3C4",
-  display: "Bricolage Grotesque",
+  bg: "#470937", // plum
+  bg2: "#5A1247",
+  bgRgb: "71,9,55",
+  spark: "#FF6B00", // tangerine
+  sparkInk: "#470937",
+  brandSoft: "#FF8A33",
+  cream: "#FFF0D9",
+  muted: "#DFC3D0",
+  soldOut: "#6E1D59",
+  display: "Bodoni Moda",
   sans: "DM Sans",
 } as const;
 
+type OgFont = { name: string; data: Buffer; weight: 500 | 700; style: "normal" };
+
 // Fonts don't depend on the request, so they're read once per server process.
-let fonts: Promise<{ name: string; data: Buffer; weight: 500 | 700 | 800; style: "normal" }[]> | null = null;
+// Headlines use Bodoni Moda when src/assets/og/bodonimoda-500.ttf is present; until that file is added they
+// fall back to DM Sans bold under the same family name, so the routes don't need to know.
+let fonts: Promise<OgFont[]> | null = null;
 export function ogFonts() {
   const dir = join(process.cwd(), "src/assets/og");
+  const font = (file: string, name: string, weight: 500 | 700) => readFile(join(dir, file)).then((data): OgFont => ({ name, data, weight, style: "normal" }));
   fonts ??= Promise.all([
-    readFile(join(dir, "bricolage-800.ttf")).then((data) => ({ name: OG.display, data, weight: 800 as const, style: "normal" as const })),
-    readFile(join(dir, "dmsans-500.ttf")).then((data) => ({ name: OG.sans, data, weight: 500 as const, style: "normal" as const })),
-    readFile(join(dir, "dmsans-700.ttf")).then((data) => ({ name: OG.sans, data, weight: 700 as const, style: "normal" as const })),
+    font("bodonimoda-500.ttf", OG.display, 500).catch(() => font("dmsans-700.ttf", OG.display, 700)),
+    font("dmsans-500.ttf", OG.sans, 500),
+    font("dmsans-700.ttf", OG.sans, 700),
   ]);
   return fonts;
 }
+
+// The tangerine wordmark, read once and inlined (Satori draws SVG images from a data URI).
+let wordmark: Promise<string> | null = null;
+export function ogWordmark() {
+  wordmark ??= readFile(join(process.cwd(), "public/brand/tonite-wordmark-tangerine.svg")).then((svg) => `data:image/svg+xml;base64,${svg.toString("base64")}`);
+  return wordmark;
+}
+const WORDMARK_RATIO = 1196 / 356;
 
 export interface OgImage {
   src: string;
@@ -81,12 +98,10 @@ export async function loadOgImage(media: string | undefined): Promise<OgImage | 
   }
 }
 
-export function Wordmark({ size = 40 }: { size?: number }) {
-  return (
-    <div style={{ display: "flex", fontFamily: OG.display, fontSize: size, fontWeight: 800, color: "#fff", letterSpacing: -1 }}>
-      local<span style={{ color: OG.spark }}>.</span>
-    </div>
-  );
+/** The tonite wordmark for share images. `src` comes from ogWordmark(); `size` is its height in px. */
+export function Wordmark({ src, size = 40 }: { src: string; size?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+  return <img src={src} width={Math.round(size * WORDMARK_RATIO)} height={size} style={{ width: Math.round(size * WORDMARK_RATIO), height: size }} />;
 }
 
 /** Font size that keeps a title within three lines of the text column. */

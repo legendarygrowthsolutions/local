@@ -18,12 +18,12 @@ const BOOKING: Record<string, { label: string; cls: string }> = {
 
 export function ListingStatus({ status }: { status: string }) {
   const s = LISTING[status] ?? LISTING.draft;
-  return <span className={cn("inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-bold", s.cls)}>{s.label}</span>;
+  return <span className={cn("inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold", s.cls)}>{s.label}</span>;
 }
 
 export function BookingStatusPill({ status }: { status: string }) {
   const s = BOOKING[status] ?? { label: status, cls: "bg-field text-muted" };
-  return <span className={cn("inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-bold", s.cls)}>{s.label}</span>;
+  return <span className={cn("inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold", s.cls)}>{s.label}</span>;
 }
 
 /** KPI card (wireframe 19): label, big number, green/red week-over-week trend. */
@@ -45,12 +45,12 @@ export function Kpi({
   trendSuffix?: string;
 }) {
   return (
-    <div className={cn("flex flex-col gap-1.5 rounded-2xl border p-[18px]", dark ? "border-feature bg-feature text-white" : "border-[#e6e6e1] bg-surface")}>
+    <div className={cn("flex flex-col gap-1.5 rounded-2xl border p-[20px]", dark ? "border-feature bg-feature text-white" : "border-line bg-surface")}>
       <p className={cn("text-[13px]", dark ? "text-feature-muted" : "text-muted")}>
         {label}
-        {lock && <span className={cn("ml-1.5 rounded px-1 py-px text-[10px] font-bold", dark ? "bg-white/10" : "bg-field")}>OWNER ONLY</span>}
+        {lock && <span className={cn("ml-1.5 rounded px-1 py-px text-[11px] font-semibold", dark ? "bg-white/10" : "bg-field")}>Owner only</span>}
       </p>
-      <p className="font-display text-[28px] font-bold leading-tight">{value}</p>
+      <p className="text-[28px] font-semibold leading-tight">{value}</p>
       {trend !== undefined && trend !== null && (
         <p className={cn("text-xs font-semibold", trend >= 0 ? "text-free" : "text-danger")}>
           <span aria-hidden>{trend >= 0 ? "▲" : "▼"}</span>
@@ -67,7 +67,7 @@ export function Panel({ title, action, children, className }: { title?: string; 
     <section className={cn("rounded-[20px] border border-line bg-surface", className)}>
       {title && (
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 md:px-5">
-          <h2 className="font-display text-lg font-bold">{title}</h2>
+          <h2 className="text-lg font-semibold">{title}</h2>
           {action}
         </div>
       )}

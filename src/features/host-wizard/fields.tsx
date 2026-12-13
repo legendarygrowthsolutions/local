@@ -70,7 +70,7 @@ export function Toggle({ checked, onChange, label, sub }: { checked: boolean; on
         {sub && <span className="block text-sm text-muted">{sub}</span>}
       </span>
       <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", checked ? "bg-brand" : "bg-line-strong")}>
-        <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-[left]", checked ? "left-6" : "left-1")} />
+        <span className={cn("absolute top-1 size-5 rounded-full bg-surface shadow transition-[left]", checked ? "left-6" : "left-1")} />
       </span>
     </button>
   );
@@ -81,7 +81,7 @@ export function Card({ title, sub, children, className }: { title?: string; sub?
     <section className={cn("flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-4 md:p-5", className)}>
       {title && (
         <div>
-          <h2 className="font-display text-lg font-bold">{title}</h2>
+          <h2 className="text-lg font-semibold">{title}</h2>
           {sub && <p className="text-sm text-muted">{sub}</p>}
         </div>
       )}

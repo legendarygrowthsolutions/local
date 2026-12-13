@@ -19,18 +19,18 @@ export function BeginnerCard({ theme, gearVenues, onShowGear }: { theme: SportTh
         <dl className="grid gap-3 sm:grid-cols-2">
           {b.rules.map((r, i) => (
             <div key={r.term} className="flex gap-3">
-              <span className="grid size-7 flex-none place-items-center rounded-full font-display text-sm font-bold" style={{ background: theme.colors.bg, color: theme.colors.accent }} aria-hidden>
+              <span className="grid size-7 flex-none place-items-center rounded-full text-sm font-semibold" style={{ background: theme.colors.bg, color: theme.colors.accent }} aria-hidden>
                 {i + 1}
               </span>
               <div>
-                <dt className="text-sm font-bold">{r.term}</dt>
+                <dt className="text-sm font-semibold">{r.term}</dt>
                 <dd className="text-[13px] leading-snug text-muted">{r.text}</dd>
               </div>
             </div>
           ))}
         </dl>
         <div>
-          <p className="mb-1.5 text-sm font-bold">Bring</p>
+          <p className="mb-1.5 text-sm font-semibold">Bring</p>
           <ul className="flex flex-wrap gap-1.5">
             {b.bring.map((x) => (
               <li key={x} className="rounded-xl bg-field px-2.5 py-1.5 text-[13px]">
@@ -40,7 +40,7 @@ export function BeginnerCard({ theme, gearVenues, onShowGear }: { theme: SportTh
           </ul>
         </div>
         {gearVenues > 0 && (
-          <button type="button" onClick={onShowGear} className="self-start rounded-full bg-ink px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-ink/90">
+          <button type="button" onClick={onShowGear} className="self-start rounded-full bg-ink px-4 py-2.5 text-[13px] font-semibold text-surface hover:bg-ink-2">
             Show the {gearVenues} {gearVenues === 1 ? "venue" : "venues"} with {theme.gear.toLowerCase()}
           </button>
         )}

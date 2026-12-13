@@ -1,5 +1,5 @@
 import "server-only";
-import { isPayAtVenue, NO_SHOW_LIMIT, type Booking, type Entitlement, type HoldRequest, type Listing, type PayRequest, type RescheduleRequest, type Session, type TicketType } from "@/contracts";
+import { isPayAtVenue, NO_SHOW_LIMIT, termsToAccept, type Booking, type Entitlement, type HoldRequest, type Listing, type PayRequest, type RescheduleRequest, type Session, type TicketType } from "@/contracts";
 import { repo } from "@/repositories";
 import { computePrice, couponAmount, formatINR } from "@/lib/pricing";
 import { bookableDates } from "@/lib/slots/engine";
@@ -131,6 +131,10 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
   for (const f of listing.formFields.filter((f) => f.required)) {
     if (!req.attendee?.answers?.[f.id]) throw badRequest(`${f.label} is required`);
   }
+  // Every online booking starts as a hold (free places are confirmed right here), so this one check
+  // covers paying online, paying at the venue and free confirmations alike.
+  const mustAccept = !!termsToAccept(listing);
+  if (mustAccept && !req.acceptTerms) throw badRequest("Please agree to the event's terms & conditions to continue", "terms_required");
 
   if (coupon) await assertCouponUsable(userId, coupon, subtotal, { now, cityId: listing.cityId });
   // A rule discount for this buyer (member tag, first booking, or everyone) is applied without a code.
@@ -161,6 +165,7 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
     startsAt,
     endsAt,
     holdExpiresAt: free ? null : new Date(now.getTime() + Math.max(1, tpl.rules.seatHoldMins) * 60_000).toISOString(),
+    ...(mustAccept ? { termsAcceptedAt: now.toISOString() } : {}),
   });
 }
 

@@ -10,7 +10,7 @@ export function PriceBreakdown({ price, coupon, itemsLabel = "Subtotal" }: { pri
       {price.convenienceFee > 0 && <Row label="Convenience fee" value={formatINR(price.convenienceFee)} />}
       {price.gstOnFee > 0 && <Row label="GST on fee (18%)" value={formatINR(price.gstOnFee)} />}
       <div className="h-px bg-line" />
-      <div className="flex items-baseline justify-between text-[17px] font-extrabold text-ink">
+      <div className="flex items-baseline justify-between text-[18px] font-semibold text-ink">
         <dt>Total</dt>
         <dd className="tabular-nums">{formatINR(price.total, { free: "Free" })}</dd>
       </div>

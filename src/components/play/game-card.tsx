@@ -41,10 +41,10 @@ export function GameCard({
     <article className={cn("flex flex-col gap-3.5 rounded-[var(--radius-card)] border bg-surface p-4", inGame ? "border-brand/40 shadow-[0_0_0_3px_var(--color-tint)]" : "border-line")}>
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13px] font-bold text-brand-ink">
+          <p className="text-[13px] font-semibold text-brand-ink">
             {formatDay(fromISO(game.startsAt).ymd)} · {formatRange(game.startsAt, game.endsAt)}
           </p>
-          <h3 className="mt-0.5 truncate font-display text-[17px] font-bold leading-snug">
+          <h3 className="mt-0.5 truncate text-[18px] font-semibold leading-snug">
             <Link href={game.venue.href} className="hover:underline">
               {game.venue.name}
             </Link>
@@ -58,9 +58,9 @@ export function GameCard({
           </p>
         </div>
         {inGame ? (
-          <span className="flex-none rounded-full bg-tint px-2.5 py-1 text-[12px] font-bold text-brand-ink">{game.role === "host" ? "Your game" : "You're in"}</span>
+          <span className="flex-none rounded-full bg-tint px-2.5 py-1 text-xs font-semibold text-brand-ink">{game.role === "host" ? "Your game" : "You're in"}</span>
         ) : (
-          <span className={cn("flex-none rounded-full px-2.5 py-1 text-[12px] font-bold", game.spotsLeft ? "bg-free-tint text-free" : "bg-field text-muted")}>{spotsLabel(game.spotsLeft)}</span>
+          <span className={cn("flex-none rounded-full px-2.5 py-1 text-xs font-semibold", game.spotsLeft ? "bg-free-tint text-free" : "bg-field text-muted")}>{spotsLabel(game.spotsLeft)}</span>
         )}
       </header>
 
@@ -78,9 +78,9 @@ export function GameCard({
             <div className="rounded-2xl bg-field px-3.5 py-3">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[13px] font-semibold text-ink-2">{people === 1 ? "Each pays, if every spot fills" : game.role === "host" ? "Each of you pays" : `Your share, to ${host.name === "Player" ? "the host" : host.name}`}</span>
-                <b className="font-display text-xl">{formatINR(people === 1 ? game.split.ifFull : game.split.now)}</b>
+                <b className="text-xl">{formatINR(people === 1 ? game.split.ifFull : game.split.now)}</b>
               </div>
-              <p className="mt-0.5 text-[12px] text-muted">
+              <p className="mt-0.5 text-xs text-muted">
                 Court {game.perHour != null && `${formatINR(game.perHour)}/hr, `}
                 {formatINR(game.totalCost)} for this game
                 {people > 1 && `, split between ${people} players`}
@@ -142,7 +142,7 @@ function PlayerRow({ player, message }: { player: PlayPlayerView; message: strin
       <div className="min-w-0 flex-1 leading-tight">
         <p className="truncate text-sm font-semibold">
           {player.you ? "You" : player.name}
-          {player.host && <span className="ml-1.5 rounded-full bg-field px-1.5 py-0.5 text-[11px] font-bold text-muted">Host</span>}
+          {player.host && <span className="ml-1.5 rounded-full bg-field px-1.5 py-0.5 text-[11px] font-medium text-muted">Host</span>}
         </p>
         {player.phone && !player.you && <p className="text-[13px] tabular-nums text-muted">+91 {player.phone.replace(/(\d{5})(\d{5})/, "$1 $2")}</p>}
       </div>

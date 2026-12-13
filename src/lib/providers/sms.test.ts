@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { deliverOtp, smsProvider } from "./sms";
+import { deliverLoginCode, deliverOtp, otpChannels, smsProvider, whatsappProvider } from "./sms";
 
-const ENV = ["OTP_PROVIDER", "MSG91_AUTH_KEY", "MSG91_OTP_TEMPLATE_ID", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM", "TWILIO_WHATSAPP_FROM", "TWILIO_WHATSAPP_CONTENT_SID", "APP_HOST"];
+const ENV = [
+  "OTP_PROVIDER", "MSG91_AUTH_KEY", "MSG91_OTP_TEMPLATE_ID", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM", "TWILIO_WHATSAPP_FROM", "TWILIO_WHATSAPP_CONTENT_SID", "APP_HOST",
+  "APITXT_AUTH_KEY", "APITXT_TEMPLATE_ID", "APITXT_API_BASE",
+  "OTP_WHATSAPP", "META_WA_TOKEN", "META_WA_PHONE_NUMBER_ID", "META_WA_OTP_TEMPLATE", "META_WA_OTP_LANG", "META_GRAPH_BASE", "META_GRAPH_VERSION",
+];
 afterEach(() => {
   vi.unstubAllGlobals();
   for (const k of ENV) delete process.env[k];
@@ -48,7 +52,7 @@ describe("MSG91", () => {
 
 describe("Twilio", () => {
   it("sends an SMS with a Web OTP line", async () => {
-    Object.assign(process.env, { TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "tok", TWILIO_FROM: "+15550001111", APP_HOST: "local.example" });
+    Object.assign(process.env, { TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "tok", TWILIO_FROM: "+15550001111", APP_HOST: "tonite.example" });
     const f = capture(201, "{}");
     expect(await deliverOtp("twilio", "9876543210", "654321", "sms")).toBe("sms");
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
@@ -57,7 +61,7 @@ describe("Twilio", () => {
     expect(form.get("To")).toBe("+919876543210");
     expect(form.get("From")).toBe("+15550001111");
     expect(form.get("Body")).toContain("654321");
-    expect(form.get("Body")).toContain("@local.example #654321");
+    expect(form.get("Body")).toContain("@tonite.example #654321");
   });
   it("uses the approved WhatsApp template when configured, SMS otherwise", async () => {
     Object.assign(process.env, { TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "tok", TWILIO_FROM: "+15550001111" });
@@ -118,5 +122,133 @@ describe("DEV=1", () => {
     } finally {
       delete process.env.DEV;
     }
+  });
+});
+
+describe("WhatsApp via Meta Cloud API", () => {
+  const META = { OTP_WHATSAPP: "meta", META_WA_TOKEN: "test-token", META_WA_PHONE_NUMBER_ID: "100200300" };
+  const MSG91 = { OTP_PROVIDER: "msg91", MSG91_AUTH_KEY: "k", MSG91_OTP_TEMPLATE_ID: "t" };
+  const accepted = () => new Response('{"messaging_product":"whatsapp","messages":[{"id":"wamid.TEST1","message_status":"accepted"}]}', { status: 200 });
+  const refused = (code: number) => new Response(JSON.stringify({ error: { code, message: "refused" } }), { status: 400 });
+
+  it("is on only with OTP_WHATSAPP=meta and its credentials", () => {
+    expect(whatsappProvider()).toBe("none");
+    process.env.OTP_WHATSAPP = "meta";
+    expect(whatsappProvider()).toBe("none");
+    Object.assign(process.env, META);
+    expect(whatsappProvider()).toBe("meta");
+  });
+
+  it("prefers WhatsApp when Meta is set up and works with no SMS provider at all", () => {
+    process.env.OTP_PROVIDER = "none";
+    expect(otpChannels()).toMatchObject({ available: false });
+    Object.assign(process.env, META);
+    expect(otpChannels()).toEqual({ whatsapp: true, sms: false, preferred: "whatsapp", available: true });
+    Object.assign(process.env, MSG91);
+    expect(otpChannels()).toEqual({ whatsapp: true, sms: true, preferred: "whatsapp", available: true });
+  });
+
+  it("sends the Authentication template with the code in the body and the copy-code button", async () => {
+    Object.assign(process.env, META);
+    const f = vi.fn(async () => accepted());
+    vi.stubGlobal("fetch", f);
+    expect(await deliverLoginCode("9876543210", "246810", "whatsapp")).toEqual({ channel: "whatsapp", via: "meta", ref: "wamid.TEST1" });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://graph.facebook.com/v25.0/100200300/messages");
+    expect(init.headers).toMatchObject({ authorization: "Bearer test-token" });
+    expect(JSON.parse(String(init.body))).toEqual({
+      messaging_product: "whatsapp",
+      to: "919876543210",
+      type: "template",
+      template: {
+        name: "tonite_otp",
+        language: { code: "en" },
+        components: [
+          { type: "body", parameters: [{ type: "text", text: "246810" }] },
+          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "246810" }] },
+        ],
+      },
+    });
+  });
+
+  it("falls back to SMS when WhatsApp refuses at send time", async () => {
+    Object.assign(process.env, META, MSG91);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = vi.fn(async (url: string) => (url.includes("graph.facebook.com") ? refused(131037) : new Response('{"type":"success"}')));
+    vi.stubGlobal("fetch", f);
+    expect(await deliverLoginCode("9876543210", "135790", "whatsapp")).toEqual({ channel: "sms", via: "msg91", ref: null });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(String((f.mock.calls[1] as unknown as [string])[0])).toContain("msg91");
+  });
+
+  it("without an SMS provider a WhatsApp refusal is the error", async () => {
+    Object.assign(process.env, META, { OTP_PROVIDER: "none" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn(async () => refused(131037)));
+    await expect(deliverLoginCode("9876543210", "135790", "whatsapp")).rejects.toMatchObject({ status: 502, code: "whatsapp_failed", metaCode: 131037 });
+  });
+
+  it("asking for SMS skips WhatsApp; with no SMS provider the code still goes by WhatsApp", async () => {
+    Object.assign(process.env, META, MSG91);
+    let f = vi.fn(async () => new Response('{"type":"success"}'));
+    vi.stubGlobal("fetch", f);
+    expect(await deliverLoginCode("9876543210", "112233", "sms")).toEqual({ channel: "sms", via: "msg91", ref: null });
+    expect(String((f.mock.calls[0] as unknown as [string])[0])).toContain("msg91");
+    process.env.OTP_PROVIDER = "none";
+    f = vi.fn(async () => accepted());
+    vi.stubGlobal("fetch", f);
+    expect(await deliverLoginCode("9876543210", "112233", "sms")).toEqual({ channel: "whatsapp", via: "meta", ref: "wamid.TEST1" });
+  });
+
+  it("DEV=1 never calls Meta", () => {
+    Object.assign(process.env, META);
+    process.env.DEV = "1";
+    try {
+      expect(whatsappProvider()).toBe("none");
+      expect(otpChannels().preferred).toBe("sms");
+    } finally {
+      delete process.env.DEV;
+    }
+  });
+});
+
+describe("apitxt", () => {
+  it("needs its key, then sends the code through the OTP API by SMS", async () => {
+    process.env.OTP_PROVIDER = "apitxt";
+    expect(smsProvider()).toBe("none");
+    process.env.APITXT_AUTH_KEY = "test-key";
+    expect(smsProvider()).toBe("apitxt");
+    const f = capture(200, '{"status":"success","message":"Sms OTP Sent Successfully","data":{"request_id":"SMS-OTP-1"}}');
+    expect(await deliverOtp("apitxt", "9876543210", "314159", "whatsapp")).toBe("sms");
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://apitxt.com/api/sendOTP");
+    const form = new URLSearchParams(String(init.body));
+    expect(Object.fromEntries(form)).toEqual({ authkey: "test-key", mobile: "919876543210", otp: "314159", channel: "sms", country: "91" });
+    // The key travels in the body, never the URL.
+    expect(url).not.toContain("test-key");
+    process.env.APITXT_TEMPLATE_ID = "42";
+    const g = capture(200, '{"status":"success"}');
+    await deliverOtp("apitxt", "9876543210", "314159", "sms");
+    expect(new URLSearchParams(String((g.mock.calls[0] as unknown as [string, RequestInit])[1].body)).get("template_id")).toBe("42");
+  });
+
+  it("turns apitxt errors (200 with status error, 429 cooldown) into a retryable 502", async () => {
+    process.env.APITXT_AUTH_KEY = "k";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    capture(200, '{"status":"error","message":"Insufficient balance","code":402}');
+    await expect(deliverOtp("apitxt", "9876543210", "111111", "sms")).rejects.toMatchObject({ status: 502, code: "sms_failed" });
+    capture(429, '{"status":"error","message":"Please wait 15 seconds","code":429}');
+    await expect(deliverOtp("apitxt", "9876543210", "111111", "sms")).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("is the fallback when WhatsApp refuses", async () => {
+    Object.assign(process.env, { OTP_WHATSAPP: "meta", META_WA_TOKEN: "t", META_WA_PHONE_NUMBER_ID: "1", OTP_PROVIDER: "apitxt", APITXT_AUTH_KEY: "k" });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = vi.fn(async (url: string) =>
+      url.includes("graph.facebook.com") ? new Response('{"error":{"code":131037,"message":"display name"}}', { status: 400 }) : new Response('{"status":"success"}'),
+    );
+    vi.stubGlobal("fetch", f);
+    expect(await deliverLoginCode("9876543210", "271828", "whatsapp")).toEqual({ channel: "sms", via: "apitxt", ref: null });
+    expect(String((f.mock.calls[1] as unknown as [string])[0])).toBe("https://apitxt.com/api/sendOTP");
   });
 });

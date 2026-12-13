@@ -33,7 +33,7 @@ export function DetailsForm({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h2 className="font-display text-xl font-bold">{team ? "Captain's details" : "Who's coming?"}</h2>
+        <h2 className="font-display text-xl font-medium">{team ? "Captain's details" : "Who's coming?"}</h2>
         <p className="text-sm text-muted">{team ? "We'll send fixtures and updates to the captain." : "Tickets will be sent to this number."}</p>
       </div>
       <Field label={team ? "Captain's name" : "Full name"} error={errs.name} id="att-name">
@@ -51,7 +51,7 @@ export function DetailsForm({
       </Field>
       {fields.length > 0 && (
         <div className="flex flex-col gap-5 border-t border-line pt-5">
-          {!team && <p className="text-sm font-semibold text-muted">A few questions from the host</p>}
+          {!team && <p className="text-sm font-medium text-muted">A few questions from the host</p>}
           {fields.map((f) => (
             <Field key={f.id} label={f.label + (f.required ? "" : "")} error={errs[f.id]} id={`f-${f.id}`}>
               {f.type === "select" ? (

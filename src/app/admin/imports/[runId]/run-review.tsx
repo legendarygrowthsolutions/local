@@ -9,8 +9,8 @@ import type { ApplyResult, MissingRow, Review, VenueRow } from "@/services/impor
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const card = "rounded-2xl border border-[#e6e6e1] bg-surface";
-const chip = "rounded-full px-2 py-0.5 text-[11px] font-bold";
+const card = "rounded-2xl border border-line bg-surface";
+const chip = "rounded-full px-2 py-0.5 text-[11px] font-semibold";
 
 function toggle<T>(set: Set<T>, v: T, on: boolean) {
   const next = new Set(set);
@@ -23,7 +23,7 @@ function Section({ title, sub, count, children, open = true }: { title: string; 
   return (
     <details open={open && count > 0} className={cn(card, "group")}>
       <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4">
-        <h2 className="font-display text-lg font-bold">
+        <h2 className="text-lg font-semibold">
           {title} <span className="text-muted">· {count}</span>
         </h2>
         <span className="ml-auto text-xs text-muted group-open:hidden">Show</span>
@@ -59,7 +59,7 @@ function VenueLine({
             {row.area ?? "no area"} · {row.courts} {row.courts === 1 ? "court" : "courts"} · {row.price} · KheloMore #{row.sourceId}
           </span>
           {row.protected && <span className={cn(chip, "bg-warn-tint text-warn")}>Claimed: {row.hostName}</span>}
-          {row.status === "draft" && <span className={cn(chip, "bg-[#efefea] text-muted")}>paused</span>}
+          {row.status === "draft" && <span className={cn(chip, "bg-field text-muted")}>paused</span>}
           {row.fetchErrors.length > 0 && <span className={cn(chip, "bg-danger-tint text-danger")}>incomplete fetch</span>}
         </p>
         {row.changes.length > 0 && (
@@ -133,7 +133,7 @@ export function RunReview({ review }: { review: Review }) {
           <span className="text-xs font-normal text-muted">
             {m.status} · {m.venueId}
           </span>
-          {m.paused && <span className={cn(chip, "bg-[#efefea] text-muted")}>already paused</span>}
+          {m.paused && <span className={cn(chip, "bg-field text-muted")}>already paused</span>}
           {m.protected && <span className={cn(chip, "bg-warn-tint text-warn")}>Claimed: {m.hostName}</span>}
         </p>
         <p className="text-[13px] text-muted">{m.reason}</p>

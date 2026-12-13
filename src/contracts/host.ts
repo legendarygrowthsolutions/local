@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HOST_SLUG_HINT, HOST_SLUG_RE } from "@/lib/slug";
 import { FormFieldSchema } from "./listing";
+import { ListingTermsSchema } from "./rich-text";
 import { PhoneSchema } from "./user";
 import { OFFLINE_METHODS, PaymentMethodSchema } from "./booking";
 
@@ -165,6 +166,8 @@ export const EventListingInputSchema = z.object({
   thingsToKnow: z.array(z.string().trim().min(1).max(160)).max(10),
   formFields: z.array(FormFieldSchema).max(6),
   externalUrl: z.string().trim().max(200).nullable(),
+  /** Terms & conditions; null = none. */
+  terms: ListingTermsSchema.nullable().optional(),
 });
 export type EventListingInput = z.infer<typeof EventListingInputSchema>;
 

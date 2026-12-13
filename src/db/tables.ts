@@ -52,6 +52,8 @@ export interface ListingsTable {
   rating?: number | null; ratingCount?: number;
   /** See 0017_festival: JSON FestivalConfig (null = an ordinary listing), and the staff-catalogue version (only repo.listings.bumpOpsVersion writes it). */
   festival?: Json | null; opsVersion?: number;
+  /** See 0024_listing_terms: JSON ListingTerms; null = none. */
+  terms?: Json | null;
 }
 export interface ListingSessionsTable { id: string; listingId: string; startsAt: string; endsAt: string; capacity: number; sold: number; label: string }
 export interface TicketTypesTable {
@@ -100,6 +102,8 @@ export interface BookingsTable {
   createdBy: string | null; groupId: string | null;
   /** JSON of the discount rule applied automatically (see TicketDiscount); null = none, or a coupon. */
   discountRule: Json | null;
+  /** See 0024_listing_terms. */
+  termsAcceptedAt?: string | null;
 }
 /** Another platform selling the same imported event. `priceFrom` is paise; null = free. */
 export interface ListingOffersTable { listingId: string; source: string; url: string; priceFrom: number | null; soldOut: Bool; checkedAt: string }
@@ -113,7 +117,8 @@ export interface BookingItemsTable {
   startsAt: string | null; endsAt: string | null; label: string; qty: number; unitPrice: number;
 }
 export interface PaymentsTable { id: string; bookingId: string; provider: string; method: string; status: string; amount: number; ref: string; orderId: string | null; createdAt: string }
-export interface OtpCodesTable { phone: string; codeHash: string; expiresAt: string; attempts: number; sentAt: string }
+/** See 0025_otp_delivery for `channel` and `deliveryRef`. */
+export interface OtpCodesTable { phone: string; codeHash: string; expiresAt: string; attempts: number; sentAt: string; channel: string | null; deliveryRef: string | null }
 export interface AuthSessionsTable { id: string; userId: string; createdAt: string; expiresAt: string }
 export interface RateLimitsTable { key: string; count: number; resetAt: string }
 export interface MediaTable { id: string; ownerId: string; contentType: string; private: number; bytes: number; data: string; createdAt: string }

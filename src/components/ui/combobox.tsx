@@ -145,7 +145,7 @@ export function Combobox({
       </button>
 
       {open && (
-        <div className="absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-[0_16px_40px_-12px_rgb(12_35_38/0.28)]">
+        <div className="absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-lift">
           {searchable && (
             <div className="flex items-center gap-2 border-b border-line px-3.5">
               <Search className="size-4 flex-none text-muted" aria-hidden />

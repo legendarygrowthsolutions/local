@@ -8,13 +8,14 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-brand text-white hover:bg-brand-hover disabled:bg-line-strong disabled:text-muted disabled:opacity-100",
-        secondary: "border border-line-strong bg-surface text-ink hover:border-ink/30",
+        // The one main action on a screen: tangerine fill with plum text, the same in both themes (playbook slide 24).
+        primary: "bg-action text-on-action hover:bg-action-hover disabled:bg-line-strong disabled:text-muted disabled:opacity-100",
+        secondary: "border border-ink/35 bg-surface text-ink hover:border-ink/60",
         ghost: "text-ink hover:bg-field",
-        soft: "bg-tint text-brand-ink hover:bg-[#cbe9eb]",
-        dark: "bg-ink text-white hover:bg-ink-2",
-        onDark: "bg-white text-ink hover:bg-white/90",
-        danger: "border border-[#f1c6bc] bg-surface text-danger hover:bg-danger-tint",
+        soft: "bg-tint text-brand-ink hover:bg-tint-hover",
+        dark: "bg-ink text-surface hover:bg-ink-2",
+        onDark: "bg-spark text-spark-ink hover:bg-action-hover",
+        danger: "border border-danger-line bg-surface text-danger hover:bg-danger-tint",
         link: "h-auto px-0 text-brand underline-offset-4 hover:underline",
       },
       size: {
@@ -40,7 +41,7 @@ export function Button({ className, variant, size, block, asChild, loading, chil
         children
       ) : (
         <>
-          {loading && <LoaderCircle className="size-[18px] animate-spin" aria-hidden />}
+          {loading && <LoaderCircle className="size-[20px] animate-spin" aria-hidden />}
           {children}
         </>
       )}

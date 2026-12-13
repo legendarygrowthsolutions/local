@@ -5,7 +5,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const SITE_NAME = "local.";
+/** Always lowercase, even at the start of a sentence (brand playbook). */
+export const SITE_NAME = "tonite";
+export const SITE_TAGLINE = "See you out there.";
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 /** The business behind the platform, as named in the terms, privacy policy and invoices. */

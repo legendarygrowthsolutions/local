@@ -30,7 +30,7 @@ export async function GoogleRating({ placeId, placeName }: { placeId: string | n
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {data.rating !== null && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="text-lg font-extrabold leading-none">{data.rating.toFixed(1)}</span>
+            <span className="text-lg font-semibold leading-none">{data.rating.toFixed(1)}</span>
             <Stars value={data.rating} />
           </span>
         )}
@@ -131,7 +131,7 @@ function AuthorPhoto({ name, src, href }: { name: string; src: string | null; hr
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={name} width={32} height={32} loading="lazy" referrerPolicy="no-referrer" className="size-8 rounded-full object-cover" />
   ) : (
-    <span className="grid size-8 place-items-center rounded-full bg-tone-0 text-xs font-bold text-brand-ink" aria-hidden>
+    <span className="grid size-8 place-items-center rounded-full bg-tone-0 text-xs font-semibold text-brand-ink" aria-hidden>
       {name.trim().charAt(0).toUpperCase() || "G"}
     </span>
   );

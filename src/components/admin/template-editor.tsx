@@ -44,7 +44,7 @@ const BLANK: TemplateInput = {
   active: true,
 };
 
-const input = "h-10 w-full rounded-[10px] border-[1.5px] border-[#dcdcd6] bg-surface px-3 text-sm outline-none focus:border-brand";
+const input = "h-10 w-full rounded-lg border-[1.5px] border-line-strong bg-surface px-3 text-sm outline-none focus:border-brand";
 
 type Item = StepConfig & { key: string };
 
@@ -87,10 +87,10 @@ export function TemplateEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <input value={t.name} onChange={(e) => set({ name: e.target.value })} placeholder="Template name" className="w-full bg-transparent font-display text-xl font-bold outline-none placeholder:text-subtle" aria-label="Template name" />
+            <input value={t.name} onChange={(e) => set({ name: e.target.value })} placeholder="Template name" className="w-full bg-transparent font-display text-xl font-medium outline-none placeholder:text-subtle" aria-label="Template name" />
             <input value={t.description} onChange={(e) => set({ description: e.target.value })} placeholder="When should hosts use this?" className="mt-0.5 w-full bg-transparent text-[13px] text-muted outline-none" aria-label="Description" />
           </div>
           <span className="text-[13px] text-muted">{id ? `Used by ${usage.total} listings` : "New template"}</span>
@@ -103,7 +103,7 @@ export function TemplateEditor({
         </div>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
+      <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
         <span className="text-[13px] font-semibold">User journey (drag to reorder · dashed = optional)</span>
         <Reorder.Group axis="x" values={steps} onReorder={setSteps} className="no-scrollbar flex items-stretch gap-2 overflow-x-auto pb-1">
           {steps.map((s, i) => (
@@ -126,7 +126,7 @@ export function TemplateEditor({
         {steps.length === 0 && <p className="rounded-xl bg-field p-3 text-sm text-muted">No booking steps: people see details, directions and a calendar button.</p>}
         {unused.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-muted">Add:</span>
+            <span className="text-xs font-medium text-muted">Add:</span>
             {unused.map((s) => (
               <button key={s} type="button" onClick={() => setSteps([...steps, { type: s, required: true, config: {}, key: `${s}-${Date.now()}` }])} className="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-line-strong px-3 text-xs font-semibold text-brand hover:border-brand">
                 <Plus className="size-3" /> {STEP_INFO[s].label}
@@ -135,7 +135,7 @@ export function TemplateEditor({
           </div>
         )}
         <div className="flex flex-col gap-2 rounded-xl bg-field/60 p-3">
-          <p className="text-xs font-semibold text-muted">What users see</p>
+          <p className="text-xs font-medium text-muted">What users see</p>
           {t.bookingMode === "none" ? (
             <p className="text-sm">Listing page → “{t.ctaLabel}” (directions)</p>
           ) : (
@@ -161,7 +161,7 @@ export function TemplateEditor({
       </section>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <section className="flex flex-col rounded-2xl border border-[#e6e6e1] bg-surface p-5">
+        <section className="flex flex-col rounded-2xl border border-line bg-surface p-5">
           <span className="mb-1.5 text-[13px] font-semibold">Rules</span>
           <Switch label={`Hold seats during checkout (${t.rules.seatHoldMins || 10} min)`} on={t.rules.seatHoldMins > 0} set={(v) => set({ rules: { ...t.rules, seatHoldMins: v ? 10 : 0 } })} />
           <Switch label="Waitlist when sold out" on={t.rules.waitlist} set={(v) => set({ rules: { ...t.rules, waitlist: v } })} />
@@ -172,7 +172,7 @@ export function TemplateEditor({
             <input className={input} value={t.ctaLabel} onChange={(e) => set({ ctaLabel: e.target.value })} />
           </label>
         </section>
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#e6e6e1] bg-surface p-5">
+        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
           <span className="text-[13px] font-semibold">Limits &amp; fees</span>
           <div className="grid grid-cols-2 gap-3">
             <Num label="Max tickets / order" value={t.rules.maxPerOrder} set={(n) => set({ rules: { ...t.rules, maxPerOrder: n } })} min={1} max={20} />
@@ -218,7 +218,7 @@ export function TemplateEditor({
               {categories.map((c) => {
                 const on = t.allowedCategories.includes(c.slug);
                 return (
-                  <button key={c.slug} type="button" aria-pressed={on} onClick={() => set({ allowedCategories: on ? t.allowedCategories.filter((x) => x !== c.slug) : [...t.allowedCategories, c.slug] })} className={cn("h-8 rounded-full border px-3 text-xs font-semibold", on ? "border-brand bg-brand text-white" : "border-line-strong")}>
+                  <button key={c.slug} type="button" aria-pressed={on} onClick={() => set({ allowedCategories: on ? t.allowedCategories.filter((x) => x !== c.slug) : [...t.allowedCategories, c.slug] })} className={cn("h-8 rounded-full border px-3 text-xs font-semibold", on ? "border-brand bg-brand text-on-brand" : "border-line-strong")}>
                     {c.name}
                   </button>
                 );
@@ -231,7 +231,7 @@ export function TemplateEditor({
         </section>
       </div>
 
-      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[#e6e6e1] bg-surface/95 p-4 backdrop-blur">
+      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface/95 p-4 backdrop-blur">
         <Switch label="Available to hosts" on={t.active} set={(v) => set({ active: v })} compact />
         <div className="min-w-0 flex-1">
           {errors.length ? (
@@ -260,11 +260,11 @@ function StepCard({ item, index, count, onMove, onToggle, onRemove }: { item: It
   return (
     <Reorder.Item value={item} dragListener={false} dragControls={controls} className="flex flex-none select-none items-stretch gap-2">
       {index > 0 && (
-        <span className="self-center text-lg text-[#8e8e94]" aria-hidden>
+        <span className="self-center text-lg text-subtle" aria-hidden>
           →
         </span>
       )}
-      <div className={cn("flex min-w-[132px] flex-col gap-1 rounded-[14px] border-[1.5px] bg-surface p-3", item.required ? "border-line" : "border-dashed border-line-strong")}>
+      <div className={cn("flex min-w-[132px] flex-col gap-1 rounded-xl border-[1.5px] bg-surface p-3", item.required ? "border-line" : "border-dashed border-line-strong")}>
         <div className="flex items-start gap-1">
           <button type="button" onPointerDown={(e) => controls.start(e)} className="-ml-1 grid size-6 cursor-grab touch-none place-items-center rounded text-subtle hover:bg-field active:cursor-grabbing" aria-label={`Drag ${info.label}`}>
             <GripVertical className="size-3.5" />
@@ -300,7 +300,7 @@ function Seg({ label, value, onChange, options, disabled, className }: { label: 
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>
       <span className="text-[13px] font-semibold">{label}</span>
-      <div className={cn("flex gap-[3px] rounded-[10px] bg-[#efefea] p-[3px]", disabled && "opacity-60")} role="radiogroup" aria-label={label} title={disabled ? "Can't change while listings use this template" : undefined}>
+      <div className={cn("flex gap-[3px] rounded-lg bg-field p-[3px]", disabled && "opacity-60")} role="radiogroup" aria-label={label} title={disabled ? "Can't change while listings use this template" : undefined}>
         {options.map(([v, l]) => (
           <button
             key={v}
@@ -309,7 +309,7 @@ function Seg({ label, value, onChange, options, disabled, className }: { label: 
             aria-checked={value === v}
             disabled={disabled}
             onClick={() => onChange(v)}
-            className={cn("h-[34px] min-w-0 flex-1 truncate whitespace-nowrap rounded-lg px-2 text-[13px] font-semibold transition-colors", value === v ? "bg-brand text-white" : "text-muted hover:text-ink")}
+            className={cn("h-[36px] min-w-0 flex-1 truncate whitespace-nowrap rounded-lg px-2 text-[13px] font-semibold transition-colors", value === v ? "bg-brand text-on-brand" : "text-muted hover:text-ink")}
           >
             {l}
           </button>
@@ -345,9 +345,9 @@ function Num({ label, value, set, min = 0, max, step = 1 }: { label: string; val
 
 function Switch({ label, on, set, compact }: { label: string; on: boolean; set: (v: boolean) => void; compact?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} onClick={() => set(!on)} className={cn("flex items-center justify-between gap-3 text-left text-sm", compact ? "" : "min-h-11 w-full border-b border-[#eeeee9] last:border-0")}>
+    <button type="button" role="switch" aria-checked={on} onClick={() => set(!on)} className={cn("flex items-center justify-between gap-3 text-left text-sm", compact ? "" : "min-h-11 w-full border-b border-line last:border-0")}>
       <span>{label}</span>
-      <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", on ? "bg-brand" : "bg-[#cfd8d6]")}>
+      <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", on ? "bg-brand" : "bg-line-strong")}>
         <span className={cn("absolute top-1 size-4 rounded-full bg-white transition-[left]", on ? "left-5" : "left-1")} />
       </span>
     </button>

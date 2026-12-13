@@ -102,6 +102,8 @@ export const BookingSchema = z.object({
   createdBy: z.string().nullable().optional(),
   /** Links the bookings made by one bulk action. */
   groupId: z.string().nullable().optional(),
+  /** When the guest agreed to the event's terms & conditions at checkout; null = not asked. */
+  termsAcceptedAt: z.string().nullable().optional(),
 });
 export type Booking = z.infer<typeof BookingSchema>;
 
@@ -117,6 +119,8 @@ export const HoldRequestSchema = z.object({
   kind: z.enum(["listing", "venue"]),
   targetId: z.string().max(60),
   shareToken: z.string().max(60).nullable().optional(),
+  /** The guest ticked "I agree" to the event's terms (required when the listing asks for it). */
+  acceptTerms: z.boolean().optional(),
   sessionId: z.string().max(60).nullable().optional(),
   tickets: z
     .array(z.object({ ticketTypeId: z.string().max(60), qty: z.number().int().min(1).max(50) }))

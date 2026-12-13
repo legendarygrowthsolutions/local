@@ -98,7 +98,7 @@ export function FestivalActivityLog({ endpoint, day: dashboardDay, days }: { end
           {rows.map((r) => (
             <li key={r.id} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-4 py-3 text-sm md:px-5">
               <p className="min-w-0">
-                <span className={cn("mr-2 inline-flex h-5 items-center rounded px-1.5 text-[11px] font-bold", TONE[r.kind] ?? "bg-field text-muted")}>{kindLabel(r.kind)}</span>
+                <span className={cn("mr-2 inline-flex h-5 items-center rounded px-1.5 text-[11px] font-semibold", TONE[r.kind] ?? "bg-field text-muted")}>{kindLabel(r.kind)}</span>
                 <span className="font-semibold">{r.summary}</span>
               </p>
               <p className="text-right font-semibold tabular-nums">{r.amount !== null && r.amount !== 0 ? `${r.amount < 0 ? "−" : "+"}${inr(Math.abs(r.amount))}` : ""}</p>

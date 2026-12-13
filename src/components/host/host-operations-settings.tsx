@@ -44,7 +44,7 @@ function AlertsCard({ s, g, onSave, saving }: { s: HostSettings["alerts"]; g: Ho
   return (
     <section className={card}>
       <div>
-        <h2 className="font-display text-lg font-bold">Booking alerts and guest messages</h2>
+        <h2 className="text-lg font-semibold">Booking alerts and guest messages</h2>
         <p className="text-sm text-muted">Instant WhatsApp or SMS to your team when something changes, and confirmations to guests.</p>
       </div>
       <div className="rounded-xl border border-line px-4">
@@ -60,7 +60,7 @@ function AlertsCard({ s, g, onSave, saving }: { s: HostSettings["alerts"]; g: Ho
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold">Quiet hours</span>
           <div className="flex items-center gap-2">
-            <button type="button" role="switch" aria-checked={quiet} onClick={() => setA({ ...a, quietFromMins: quiet ? null : 23 * 60, quietToMins: quiet ? null : 7 * 60 })} className={`h-10 rounded-full border px-4 text-sm font-semibold ${quiet ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+            <button type="button" role="switch" aria-checked={quiet} onClick={() => setA({ ...a, quietFromMins: quiet ? null : 23 * 60, quietToMins: quiet ? null : 7 * 60 })} className={`h-10 rounded-full border px-4 text-sm font-semibold ${quiet ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
               {quiet ? "On" : "Off"}
             </button>
             {quiet && (
@@ -115,9 +115,9 @@ function AlertsCard({ s, g, onSave, saving }: { s: HostSettings["alerts"]; g: Ho
 
 /** What the host takes on by accepting cash. Enabling the setting is the host's acceptance of this. */
 export const PAY_AT_VENUE_HOST_TERMS = [
-  "Guests who choose this pay you directly, in cash, when they arrive. local. collects nothing for these bookings, so there's no convenience fee and no payout: the money is yours on the day.",
+  "Guests who choose this pay you directly, in cash, when they arrive. tonite collects nothing for these bookings, so there's no convenience fee and no payout: the money is yours on the day.",
   "Entry is on payment. Mark each booking paid once you've collected, or a no-show if the guest never came. That's how we know who turned up.",
-  "local. isn't responsible if a guest doesn't pay, pays less, or doesn't turn up. There's no recourse through us for money owed on a pay-at-venue booking.",
+  "tonite isn't responsible if a guest doesn't pay, pays less, or doesn't turn up. There's no recourse through us for money owed on a pay-at-venue booking.",
   `A guest with ${NO_SHOW_LIMIT} no-shows on record (at any host) can't choose pay at venue again; they must pay online.`,
 ];
 
@@ -126,8 +126,8 @@ function PayAtVenueCard({ s, onSave, saving }: { s: HostSettings["payAtVenue"]; 
   return (
     <section className={card}>
       <div>
-        <h2 className="font-display text-lg font-bold">Cash at the venue</h2>
-        <p className="text-sm text-muted">Let guests book online and pay you in cash when they arrive, instead of paying through local.</p>
+        <h2 className="text-lg font-semibold">Cash at the venue</h2>
+        <p className="text-sm text-muted">Let guests book online and pay you in cash when they arrive, instead of paying through tonite.</p>
       </div>
       <div className="rounded-xl border border-line px-4">
         <Toggle label="Accept cash at the venue" sub="Adds a “Pay at the venue” option at checkout for all your events and courts" on={v.enabled} set={(x) => setV({ ...v, enabled: x })} />
@@ -137,7 +137,7 @@ function PayAtVenueCard({ s, onSave, saving }: { s: HostSettings["payAtVenue"]; 
         <ul className="flex flex-col gap-1.5">
           {PAY_AT_VENUE_HOST_TERMS.map((t) => (
             <li key={t} className="flex gap-2">
-              <span className="mt-[7px] size-1.5 flex-none rounded-full bg-warn" aria-hidden />
+              <span className="mt-[8px] size-1.5 flex-none rounded-full bg-warn" aria-hidden />
               <span>{t}</span>
             </li>
           ))}
@@ -158,7 +158,7 @@ function HostBookingsCard({ s, c, onSave, saving }: { s: HostSettings["hostBooki
   return (
     <section className={card}>
       <div>
-        <h2 className="font-display text-lg font-bold">Bookings from the console</h2>
+        <h2 className="text-lg font-semibold">Bookings from the console</h2>
         <p className="text-sm text-muted">Walk-ins, phone bookings, bulk bookings and changes to bookings in progress. Money recorded here stays with you and isn&apos;t part of payouts.</p>
       </div>
       <div className="rounded-xl border border-line px-4">
@@ -167,7 +167,7 @@ function HostBookingsCard({ s, c, onSave, saving }: { s: HostSettings["hostBooki
       <Field label="Payment methods the team can record">
         <div className="flex flex-wrap gap-2">
           {(["cash", "upi", "card", "pay_later", "complimentary"] as const).map((m) => (
-            <button key={m} type="button" aria-pressed={v.methods.includes(m)} onClick={() => toggleMethod(m)} className={`h-10 rounded-full border px-4 text-sm font-semibold ${v.methods.includes(m) ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+            <button key={m} type="button" aria-pressed={v.methods.includes(m)} onClick={() => toggleMethod(m)} className={`h-10 rounded-full border px-4 text-sm font-semibold ${v.methods.includes(m) ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
               {{ cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary" }[m]}
             </button>
           ))}
@@ -194,7 +194,7 @@ function RescheduleCard({ s, tpl, onSave, saving }: { s: HostSettings["reschedul
   return (
     <section className={card}>
       <div>
-        <h2 className="font-display text-lg font-bold">Guests moving their booking</h2>
+        <h2 className="text-lg font-semibold">Guests moving their booking</h2>
         <p className="text-sm text-muted">Let guests pick another slot or date themselves instead of cancelling. A move never costs them more; a cheaper slot isn&apos;t refunded. Your team can always move bookings from the console.</p>
       </div>
       <Seg value={v.mode} onChange={(m) => setV({ ...v, mode: m })} options={[["inherit", `Platform default (${inherit})`], ["custom", "My own limits"], ["off", "Not allowed"]]} />
@@ -226,7 +226,7 @@ function ExtrasCard({ s, onSave, saving }: { s: HostSettings["extras"]; onSave: 
   return (
     <section className={card}>
       <div>
-        <h2 className="font-display text-lg font-bold">Extras</h2>
+        <h2 className="text-lg font-semibold">Extras</h2>
         <p className="text-sm text-muted">Things your team can add to a booking: racket rental, lights, a coach, shuttles. Priced once per booking or per hour of court time.</p>
       </div>
       {list.length > 0 && (
@@ -236,7 +236,7 @@ function ExtrasCard({ s, onSave, saving }: { s: HostSettings["extras"]; onSave: 
               <span className="min-w-0 flex-1">
                 <b>{x.name}</b> <span className="text-muted">· ₹{x.price} {x.per === "hour" ? "/ hour" : "/ booking"}</span>
               </span>
-              <button type="button" onClick={() => setList(list.map((y, j) => (j === i ? { ...y, active: !y.active } : y)))} className={`rounded-full px-2.5 py-1 text-xs font-bold ${x.active ? "bg-free-tint text-free" : "bg-field text-muted"}`}>
+              <button type="button" onClick={() => setList(list.map((y, j) => (j === i ? { ...y, active: !y.active } : y)))} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${x.active ? "bg-free-tint text-free" : "bg-field text-muted"}`}>
                 {x.active ? "On sale" : "Hidden"}
               </button>
               <button type="button" aria-label={`Remove ${x.name}`} onClick={() => setList(list.filter((_, j) => j !== i))} className="grid size-8 place-items-center rounded-full hover:bg-field">

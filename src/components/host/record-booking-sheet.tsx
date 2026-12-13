@@ -129,7 +129,7 @@ function RecordForm({ open, onOpenChange, preset, settings, isOwner }: { open: b
               {starts.length ? (
                 <div className="flex flex-wrap gap-1.5">
                   {starts.map((s) => (
-                    <button key={s.startMins} type="button" aria-pressed={startMins === s.startMins} onClick={() => setStartMins(s.startMins)} className={`h-9 rounded-lg border px-2.5 text-[13px] font-semibold tabular-nums ${startMins === s.startMins ? "border-brand bg-brand text-white" : "border-line-strong"}`}>
+                    <button key={s.startMins} type="button" aria-pressed={startMins === s.startMins} onClick={() => setStartMins(s.startMins)} className={`h-9 rounded-lg border px-2.5 text-[13px] font-semibold tabular-nums ${startMins === s.startMins ? "border-brand bg-brand text-on-brand" : "border-line-strong"}`}>
                       {formatMins(s.startMins, { compact: true })}
                     </button>
                   ))}

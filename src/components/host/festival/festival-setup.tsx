@@ -91,7 +91,7 @@ export function FestivalSetupScreen({ initial }: { initial: FestivalSetup }) {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-brand-ink">Event tools</p>
-            <h1 className="font-display text-[28px] font-bold leading-tight md:text-[32px]">{setup.listing.title}</h1>
+            <h1 className="font-display text-[28px] font-medium leading-tight md:text-[32px]">{setup.listing.title}</h1>
           </div>
           <div className="flex flex-wrap gap-2">
             {live ? (
@@ -144,7 +144,7 @@ export function FestivalSetupScreen({ initial }: { initial: FestivalSetup }) {
       </div>
 
       {dirty && (
-        <div className="sticky bottom-[84px] z-30 flex items-center gap-3 rounded-2xl bg-feature px-4 py-3 text-white shadow-[0_12px_32px_-12px_rgb(12_35_38/0.6)] md:bottom-4" role="region" aria-label="Unsaved changes">
+        <div className="sticky bottom-[84px] z-30 flex items-center gap-3 rounded-2xl bg-feature px-4 py-3 text-white shadow-lift md:bottom-4" role="region" aria-label="Unsaved changes">
           <p className="min-w-0 flex-1 text-sm">
             <span className="font-semibold">Unsaved changes</span>
             <span className="text-feature-muted max-sm:hidden"> · staff devices update a few seconds after you save</span>

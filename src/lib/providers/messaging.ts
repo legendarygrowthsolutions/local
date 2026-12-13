@@ -1,6 +1,7 @@
 import "server-only";
 import { ServiceError } from "@/services/errors";
 import { NO_SHOW_LIMIT } from "@/contracts";
+import { SITE_NAME } from "@/lib/utils";
 import { smsProvider, type OtpChannel, type SmsProvider } from "./sms";
 
 /**
@@ -53,7 +54,7 @@ export const TEMPLATE_VARS: Record<MessageKind, (keyof MessageVars)[]> = {
   claim_rejected: ["title", "change", "code"],
 };
 
-const SIGN = " - local.";
+const SIGN = ` - ${SITE_NAME}`;
 
 export function renderMessage(kind: MessageKind, v: MessageVars): string {
   const due = v.due ? ` ${v.due} is due at the venue.` : "";
@@ -76,7 +77,7 @@ export function renderMessage(kind: MessageKind, v: MessageVars): string {
     case "host_rescheduled":
       return `Moved at ${v.venue}: ${v.customer ?? "Guest"}, ${v.title}, now ${v.when} (was ${v.oldWhen ?? "earlier"}). Code ${v.code}.${SIGN}`;
     case "claim_approved":
-      return `${v.title} is now yours on local. Open the host console to update your locations and list events. Ref ${v.code}.${SIGN}`;
+      return `${v.title} is now yours on ${SITE_NAME}. Open the host console to update your locations and list events. Ref ${v.code}.${SIGN}`;
     case "claim_rejected":
       return `We couldn't approve your claim for ${v.title} (ref ${v.code}).${v.change ? ` ${v.change}` : ""} You can try again with other proof.${SIGN}`;
   }
@@ -171,5 +172,6 @@ export async function deliverMessage(phone: string, kind: MessageKind, vars: Mes
     } catch {}
     return { status: "sent", channel: waTpl ? "whatsapp" : "sms", provider, ref, body };
   }
+  if (provider === "apitxt") return { status: "skipped", channel, provider, ref: null, reason: "apitxt sends login codes only", body };
   return { status: "skipped", channel, provider, ref: null, reason: "no messaging provider configured", body };
 }

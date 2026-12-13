@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { trackView } from "@/services/views";
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import { SPORTS_BOOKING_PARTNER } from "@/lib/sports-booking";
 import { getVenueDetail } from "@/services/discover";
 import { or404 } from "@/lib/or404";
 import { SaveButton } from "@/components/listing/save-button";
@@ -53,13 +55,13 @@ export default async function VenuePage({ params }: { params: Params }) {
         <div className="flex min-w-0 flex-col">
           <DetailHero id={venue.id} title={venue.name} media={venue.media} tone={card.tone} icon="Activity" fallback={`/${d.city.slug}/sports`} variant={2} short />
 
-          <div className="relative -mt-6 flex flex-col gap-[18px] rounded-t-[28px] bg-ground px-5 pt-[22px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
+          <div className="relative -mt-6 flex flex-col gap-[20px] rounded-t-[28px] bg-ground px-5 md:bg-transparent pt-[24px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
             <header className="flex flex-col gap-1.5">
-              <h1 className="font-display text-[28px] font-extrabold leading-tight md:text-[44px]">{venue.name}</h1>
+              <h1 className="font-display text-[28px] font-medium leading-tight md:text-[44px]">{venue.name}</h1>
               <p className="text-[13px] text-muted">
                 {d.area.name} · {d.resources.length} {d.resources.length === 1 ? "court" : "courts"}
               </p>
-              <p className={cn("text-[13px] font-bold", open ? "text-free" : "text-muted")}>{open ? `Open now · ${venue.hoursLabel}` : `Closed now · ${card.whenLabel}`}</p>
+              <p className={cn("text-[13px] font-semibold", open ? "text-free" : "text-muted")}>{open ? `Open now · ${venue.hoursLabel}` : `Closed now · ${card.whenLabel}`}</p>
             </header>
 
             <VenueSports detail={d} />
@@ -92,11 +94,11 @@ export default async function VenuePage({ params }: { params: Params }) {
           </div>
         </div>
         <aside className="hidden md:block">
-          <div className="sticky top-24 flex flex-col gap-4 rounded-[24px] border border-line bg-surface p-6">
+          <div className="sticky top-24 flex flex-col gap-4 rounded-3xl border border-line bg-surface p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-muted">Courts from</p>
-                <p className="font-display text-3xl font-extrabold">
+                <p className="text-3xl font-semibold">
                   {formatINR(d.priceFrom)}
                   <span className="font-sans text-base font-medium text-muted">/hr</span>
                 </p>
@@ -111,10 +113,21 @@ export default async function VenuePage({ params }: { params: Params }) {
                 {formatINR(split.each)} each for {split.label}
               </p>
             )}
-            <p className="text-sm text-muted">Peak pricing on weekday evenings and weekends.</p>
-            <Link href={`/book/v/${venue.id}`} className="inline-flex h-[54px] items-center justify-center rounded-2xl bg-brand text-base font-bold text-white hover:bg-brand-hover">
-              Book a slot
-            </Link>
+            {d.bookingUrl ? (
+              <>
+                <a href={d.bookingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-[56px] items-center justify-center gap-2 rounded-2xl bg-action text-base font-semibold text-on-action hover:bg-action-hover">
+                  Book on {SPORTS_BOOKING_PARTNER} <ArrowUpRight className="size-4" aria-hidden />
+                </a>
+                <p className="text-sm text-muted">Opens {SPORTS_BOOKING_PARTNER}, where you pick a slot and pay. Prices there can differ at peak times.</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted">Peak pricing on weekday evenings and weekends.</p>
+                <Link href={`/book/v/${venue.id}`} className="inline-flex h-[56px] items-center justify-center rounded-2xl bg-action text-base font-semibold text-on-action hover:bg-action-hover">
+                  Book a slot
+                </Link>
+              </>
+            )}
           </div>
         </aside>
       </div>
