@@ -9,6 +9,7 @@ import { formatWhen, istParts } from "@/lib/time";
 import { ServiceError, badRequest, conflict, notFound } from "./errors";
 import { applyListing, listingInputFor, resolveHostContext } from "./host";
 import { cancelWithRefund } from "./payments";
+import { gatewayView } from "./gateway-accounts";
 import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { queueNotification } from "./notifications";
 import { newId } from "@/lib/crypto";
@@ -91,12 +92,13 @@ export async function adminBadges() {
 export type HostTab = "pending" | "changes" | "approved" | "rejected" | "kyc";
 
 export async function listApplications(tab: HostTab) {
-  const [hosts, cities, members, listings, venues] = await Promise.all([
+  const [hosts, cities, members, listings, venues, gateways] = await Promise.all([
     repo.hosts.list(),
     repo.cities.listAll(),
     Promise.all((await repo.hosts.list()).map((h) => repo.members.listByHost(h.id))),
     repo.listings.listAll(),
     repo.venues.listAll(),
+    repo.gatewayAccounts.list(),
   ]);
   const rows = hosts
     .map((h, i) => ({ h, members: members[i] }))
@@ -117,6 +119,8 @@ export async function listApplications(tab: HostTab) {
       owner: members.find((m) => m.role === "owner") ?? null,
       teamSize: members.length,
       listingCount: listings.filter((l) => l.hostId === h.id).length + venues.filter((v) => v.hostId === h.id).length,
+      // Never a secret: only what the panel shows.
+      gateway: gatewayView(gateways.find((g) => g.hostId === h.id) ?? null),
     })),
   };
 }

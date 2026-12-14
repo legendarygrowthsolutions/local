@@ -7,19 +7,25 @@ import { cancelBooking, holdBooking, payBooking } from "./bookings";
 import { handleRazorpayWebhook, startCheckout } from "./payments";
 import { adminRefund } from "./admin";
 import { ServiceError } from "./errors";
+import type { Host } from "@/contracts";
+import { connectGatewayAccount, gatewayAccountView, setGatewayAccountEnabled } from "./gateway-accounts";
+import { adminPayouts, hostPayouts } from "./payouts";
+import { resolveHostContext } from "./host";
 
 setupTestDb();
 
 const KEY = "rzp_test_key";
 const SECRET = "rzp_test_secret";
 const HOOK = "rzp_webhook_secret";
+/** Every Razorpay account the fake knows: the platform's, plus hosts' own (added per test). */
+const accounts = new Map<string, string>([[KEY, SECRET]]);
 const sign = (secret: string, data: string) => createHmac("sha256", secret).update(data).digest("hex");
 
 /** A tiny fake of the Razorpay API, driven through fetch. */
 const gw = {
-  orders: new Map<string, { amount: number }>(),
+  orders: new Map<string, { amount: number; account: string }>(),
   payments: new Map<string, { id: string; order_id: string; amount: number; currency: string; status: string; method: string }>(),
-  refunds: [] as { payment: string; amount: number }[],
+  refunds: [] as { payment: string; amount: number; account?: string }[],
   failRefunds: false,
   calls: [] as string[],
 };
@@ -27,25 +33,29 @@ let n = 0;
 const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
   const path = url.replace("https://api.razorpay.com/v1", "");
   gw.calls.push(`${init.method} ${path}`);
-  expect(init.headers).toMatchObject({ authorization: "Basic " + Buffer.from(`${KEY}:${SECRET}`).toString("base64") });
+  // Like Razorpay: the key pair names the account, and an account only sees its own orders and payments.
+  const [account, secret] = Buffer.from(String((init.headers as Record<string, string>).authorization).replace("Basic ", ""), "base64").toString().split(":");
+  if (accounts.get(account) !== secret) return new Response(JSON.stringify({ error: { description: "Authentication failed" } }), { status: 401 });
+  gw.calls[gw.calls.length - 1] += account === KEY ? "" : ` as ${account}`;
+  if (init.method === "GET" && path === "/payments?count=1") return new Response(JSON.stringify({ count: 0, items: [] }), { status: 200 });
   const body = init.body ? JSON.parse(String(init.body)) : {};
   const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200 });
   if (init.method === "POST" && path === "/orders") {
     const id = `order_${++n}`;
-    gw.orders.set(id, { amount: body.amount });
+    gw.orders.set(id, { amount: body.amount, account });
     return ok({ id, amount: body.amount, currency: body.currency, status: "created" });
   }
   const m = /^\/payments\/([^/]+)(\/capture|\/refund)?$/.exec(path);
   if (m) {
     const p = gw.payments.get(m[1]);
-    if (!p) return new Response(JSON.stringify({ error: { description: "not found" } }), { status: 404 });
+    if (!p || gw.orders.get(p.order_id)?.account !== account) return new Response(JSON.stringify({ error: { description: "not found" } }), { status: 404 });
     if (m[2] === "/capture") {
       p.status = "captured";
       return ok(p);
     }
     if (m[2] === "/refund") {
       if (gw.failRefunds) return new Response(JSON.stringify({ error: { description: "refund failed" } }), { status: 400 });
-      gw.refunds.push({ payment: p.id, amount: body.amount });
+      gw.refunds.push({ payment: p.id, amount: body.amount, ...(account === KEY ? {} : { account }) });
       return ok({ id: `rfnd_${gw.refunds.length}`, amount: body.amount, status: "processed" });
     }
     return ok(p);
@@ -54,10 +64,10 @@ const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
 });
 
 /** What a guest's browser would do: pay in the Razorpay sheet, then hand us the signed result. */
-function payInSheet(orderId: string, status: "authorized" | "captured" | "failed" = "authorized", amount?: number) {
+function payInSheet(orderId: string, status: "authorized" | "captured" | "failed" = "authorized", amount?: number, secret = SECRET) {
   const id = `pay_${++n}`;
   gw.payments.set(id, { id, order_id: orderId, amount: amount ?? gw.orders.get(orderId)!.amount, currency: "INR", status, method: "upi" });
-  return { razorpayOrderId: orderId, razorpayPaymentId: id, razorpaySignature: sign(SECRET, `${orderId}|${id}`) };
+  return { razorpayOrderId: orderId, razorpayPaymentId: id, razorpaySignature: sign(secret, `${orderId}|${id}`) };
 }
 
 async function err(p: Promise<unknown>) {
@@ -188,6 +198,191 @@ describe("refunds go back through the gateway", () => {
     const results = await Promise.allSettled([adminRefund(b.id, 100), adminRefund(b.id, 100)]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(gw.refunds).toHaveLength(1);
+  });
+});
+
+describe("a host's own Razorpay account", () => {
+  let h = 0;
+  const hook = (paymentId: string, orderId: string) => JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { id: paymentId, order_id: orderId } } } });
+
+  /** An approved host with a listing and their own Razorpay account connected. */
+  async function connectedHost() {
+    h++;
+    const keyId = `rzp_test_vendor${h}`;
+    const keySecret = `vendor_secret_${h}`;
+    const webhookSecret = `vendor_hook_${h}`;
+    accounts.set(keyId, keySecret);
+    const admin = await makeUser({ role: "admin" });
+    const owner = await makeUser();
+    const host: Host = {
+      id: `h_gw_${h}_${Date.now()}`, userId: owner.id, type: "organiser", mode: "marketplace", slug: `gw-host-${h}-${Date.now()}`, brandName: `Gateway Host ${h}`, cityId: "c_mumbai", bio: "", instagram: null,
+      kycStatus: "verified", status: "approved", since: "2026", contactName: "Owner", contactPhone: owner.phone, email: null, website: null, gstin: null,
+      expectedPerMonth: "", wantsPaid: true, documents: [], reviewNote: null, submittedAt: new Date().toISOString(),
+    };
+    await repo.hosts.insert(host);
+    await repo.members.insert({ id: `hm_gw_${h}`, hostId: host.id, userId: owner.id, phone: owner.phone, name: owner.name, role: "owner", status: "active", invitedBy: null, createdAt: new Date().toISOString(), scope: null });
+    const view = await connectGatewayAccount(admin, host.id, { keyId, keySecret, webhookSecret });
+    const { listing, tickets } = await makeListing({ listing: { hostId: host.id }, tickets: [{ price: 500, qty: 10 }] });
+    const hold = async () => {
+      const u = await makeUser();
+      const b = await holdBooking(u.id, { kind: "listing", targetId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty: 2 }], attendee: attendee() });
+      return { u, b };
+    };
+    return { admin, owner, host, keyId, keySecret, webhookSecret, view, token: view.webhookUrl!.split("/").pop()!, hold };
+  }
+
+  it("checks the keys with Razorpay, stores the secrets sealed, and never hands them back", async () => {
+    const v = await connectedHost();
+    expect(v.view).toMatchObject({ connected: true, enabled: true, inUse: true, keyId: v.keyId, mode: "test" });
+    expect(JSON.stringify(v.view)).not.toContain(v.keySecret);
+    expect(JSON.stringify(v.view)).not.toContain(v.webhookSecret);
+    const row = (await repo.gatewayAccounts.get(v.host.id))!;
+    expect(row.keySecretEnc).not.toContain(v.keySecret);
+    expect(row.webhookSecretEnc).not.toContain(v.webhookSecret);
+
+    const other = await connectedHost();
+    expect(await err(connectGatewayAccount(v.admin, other.host.id, { keyId: "rzp_test_nobody", keySecret: "wrong-secret", webhookSecret: "hook-secret" }))).toMatchObject({ status: 400, code: "bad_keys" });
+    expect(await err(connectGatewayAccount(v.admin, other.host.id, { keyId: "rzp_live_vendor", keySecret: "whatever-1", webhookSecret: "hook-secret" }))).toMatchObject({ status: 400, code: "mode_mismatch" });
+    expect(await err(connectGatewayAccount(v.admin, other.host.id, { keyId: KEY, keySecret: SECRET, webhookSecret: "hook-secret" }))).toMatchObject({ status: 400, code: "own_key" });
+    expect(await gatewayAccountView(other.host.id)).toMatchObject({ keyId: other.keyId });
+  });
+
+  it("guests pay into the host's account: order, signature, capture and refund all use the host's keys", async () => {
+    const v = await connectedHost();
+    const { u, b } = await v.hold();
+    const order = await startCheckout(u.id, b.id);
+    expect(order.keyId).toBe(v.keyId);
+    expect(gw.orders.get(order.orderId)!.account).toBe(v.keyId);
+
+    // Signed with the platform's secret instead of the host's: not accepted.
+    expect(await err(payBooking(u.id, b.id, payInSheet(order.orderId)))).toMatchObject({ status: 400, code: "payment_unverified" });
+    const r = await payBooking(u.id, b.id, payInSheet(order.orderId, "authorized", undefined, v.keySecret));
+    expect(r.outcome).toBe("success");
+    expect(gw.calls).toContain(`POST /payments/${r.booking.paymentRef}/capture as ${v.keyId}`);
+    expect((await repo.payments.listByBooking(b.id)).find((p) => p.status === "success")).toMatchObject({ gatewayHostId: v.host.id });
+
+    await adminRefund(b.id, 100);
+    expect((await repo.bookings.byId(b.id))!.status).toBe("refunded");
+    expect(gw.refunds).toMatchObject([{ payment: r.booking.paymentRef, account: v.keyId }]);
+    expect((await repo.payments.listByBooking(b.id)).find((p) => p.status === "refund")).toMatchObject({ gatewayHostId: v.host.id });
+  });
+
+  it("a host without their own account, or with it switched off, is paid through the platform's", async () => {
+    const plain = await heldBooking();
+    expect((await startCheckout(plain.u.id, plain.b.id)).keyId).toBe(KEY);
+
+    const v = await connectedHost();
+    await setGatewayAccountEnabled(v.admin, v.host.id, false);
+    const { u, b } = await v.hold();
+    const order = await startCheckout(u.id, b.id);
+    expect(order.keyId).toBe(KEY);
+    expect((await payBooking(u.id, b.id, payInSheet(order.orderId))).outcome).toBe("success");
+    expect((await repo.payments.listByBooking(b.id))[0].gatewayHostId).toBeUndefined();
+  });
+
+  it("a payment taken before the host was disconnected is still refunded from the host's account", async () => {
+    const v = await connectedHost();
+    const { u, b } = await v.hold();
+    const order = await startCheckout(u.id, b.id);
+    const r = await payBooking(u.id, b.id, payInSheet(order.orderId, "captured", undefined, v.keySecret));
+    await setGatewayAccountEnabled(v.admin, v.host.id, false);
+    expect((await gatewayAccountView(v.host.id)).inUse).toBe(false);
+    await adminRefund(b.id, 100);
+    expect(gw.refunds).toMatchObject([{ payment: r.booking.paymentRef, account: v.keyId }]);
+  });
+
+  it("an order opened on the host's account settles there even if the host is disconnected mid-checkout", async () => {
+    const v = await connectedHost();
+    const { u, b } = await v.hold();
+    const order = await startCheckout(u.id, b.id);
+    await setGatewayAccountEnabled(v.admin, v.host.id, false);
+    expect((await payBooking(u.id, b.id, payInSheet(order.orderId, "authorized", undefined, v.keySecret))).outcome).toBe("success");
+  });
+
+  it("each host has their own webhook: only their secret, and only their payments, are accepted", async () => {
+    const v = await connectedHost();
+    const w = await connectedHost();
+    const { u, b } = await v.hold();
+    const order = await startCheckout(u.id, b.id);
+    const paid = payInSheet(order.orderId, "captured", undefined, v.keySecret);
+    const body = hook(paid.razorpayPaymentId, order.orderId);
+
+    expect(await err(handleRazorpayWebhook(body, sign(v.webhookSecret, body), "no-such-token-0123456789abcdef"))).toMatchObject({ status: 404 });
+    // The platform's secret on the host's URL, and the host's secret on the platform's URL.
+    expect(await err(handleRazorpayWebhook(body, sign(HOOK, body), v.token))).toMatchObject({ status: 401 });
+    expect(await err(handleRazorpayWebhook(body, sign(v.webhookSecret, body)))).toMatchObject({ status: 401 });
+    // Correctly signed, but by an account that didn't take this payment.
+    expect(await handleRazorpayWebhook(body, sign(w.webhookSecret, body), w.token)).toEqual({ ignored: true });
+    expect(await handleRazorpayWebhook(body, sign(HOOK, body))).toEqual({ ignored: true });
+    expect((await repo.bookings.byId(b.id))!.status).toBe("held");
+    // The host's other sales (not through tonite) arrive here too.
+    const foreign = hook("pay_elsewhere", "order_elsewhere");
+    expect(await handleRazorpayWebhook(foreign, sign(v.webhookSecret, foreign), v.token)).toEqual({ ignored: true });
+
+    expect(await handleRazorpayWebhook(body, sign(v.webhookSecret, body), v.token)).toEqual({ outcome: "success" });
+    expect((await repo.bookings.byId(b.id))!.status).toBe("confirmed");
+  });
+
+  it("a stored account that can't be used any more never breaks checkout: the platform takes the payment", async () => {
+    // The secrets key changed since the keys were saved (e.g. the database was copied elsewhere).
+    const v = await connectedHost();
+    process.env.GATEWAY_SECRETS_KEY = "a-different-secrets-key-0123456789abcdef";
+    try {
+      const { u, b } = await v.hold();
+      expect((await startCheckout(u.id, b.id)).keyId).toBe(KEY);
+      expect(await gatewayAccountView(v.host.id)).toMatchObject({ connected: true, inUse: false });
+    } finally {
+      delete process.env.GATEWAY_SECRETS_KEY;
+    }
+    expect(await gatewayAccountView(v.host.id)).toMatchObject({ inUse: true });
+
+    // The platform moved to live keys while the host is still on test keys.
+    const w = await connectedHost();
+    accounts.set("rzp_live_platform", SECRET);
+    process.env.RAZORPAY_KEY_ID = "rzp_live_platform";
+    try {
+      const { u, b } = await w.hold();
+      expect((await startCheckout(u.id, b.id)).keyId).toBe("rzp_live_platform");
+      expect(await gatewayAccountView(w.host.id)).toMatchObject({ connected: true, inUse: false });
+    } finally {
+      process.env.RAZORPAY_KEY_ID = KEY;
+    }
+  });
+
+  it("keys from a different Razorpay account are refused once the host has taken payments", async () => {
+    const v = await connectedHost();
+    const { u, b } = await v.hold();
+    const order = await startCheckout(u.id, b.id);
+    await payBooking(u.id, b.id, payInSheet(order.orderId, "captured", undefined, v.keySecret));
+    accounts.set("rzp_test_someoneelse", "someone_else_secret");
+    expect(await err(connectGatewayAccount(v.admin, v.host.id, { keyId: "rzp_test_someoneelse", keySecret: "someone_else_secret", webhookSecret: "hook-secret" }))).toMatchObject({ status: 400, code: "different_account" });
+    expect(await gatewayAccountView(v.host.id)).toMatchObject({ keyId: v.keyId, inUse: true });
+  });
+
+  it("replacing the keys keeps the same webhook URL", async () => {
+    const v = await connectedHost();
+    accounts.set("rzp_test_rotated", "rotated_secret");
+    const next = await connectGatewayAccount(v.admin, v.host.id, { keyId: "rzp_test_rotated", keySecret: "rotated_secret", webhookSecret: "rotated_hook" });
+    expect(next.webhookUrl).toBe(v.view.webhookUrl);
+    expect(next.keyId).toBe("rzp_test_rotated");
+  });
+
+  it("bookings the host collected are left out of payouts, and the platform's fee shows as owed", async () => {
+    const v = await connectedHost();
+    const { u, b } = await v.hold();
+    const order = await startCheckout(u.id, b.id);
+    await payBooking(u.id, b.id, payInSheet(order.orderId, "captured", undefined, v.keySecret));
+
+    const ctx = (await resolveHostContext((await repo.users.byId(v.owner.id))!, v.host.id))!;
+    const mine = await hostPayouts(ctx);
+    expect(mine.collectsDirectly).toBe(true);
+    expect(mine.cycles.reduce((s, c) => s + c.bookings, 0)).toBe(0);
+
+    const admin = await adminPayouts();
+    expect(admin.due.filter((d) => d.hostId === v.host.id)).toEqual([]);
+    const row = admin.direct.find((d) => d.hostId === v.host.id)!;
+    expect(row).toMatchObject({ bookings: 1, collected: b.price.total });
+    expect(row.owed).toBeCloseTo(b.price.convenienceFee + b.price.gstOnFee, 2);
   });
 });
 

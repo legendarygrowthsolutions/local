@@ -50,13 +50,15 @@ CREATE TABLE "guides" ("id" varchar(255) primary key, "city_id" varchar(255) not
 
 CREATE TABLE "host_documents" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "kind" varchar(255) not null, "file_name" varchar(255) not null, "media_id" varchar(255), "status" varchar(255) not null, "sort" integer default 0 not null, constraint "host_documents_host_id_fk" foreign key ("host_id") references "hosts" ("id") on delete cascade);
 
+CREATE TABLE "host_gateway_accounts" ("host_id" varchar(255) primary key, "provider" varchar(255) not null, "key_id" varchar(255) not null, "key_secret_enc" text not null, "webhook_secret_enc" text not null, "webhook_token" varchar(255) not null, "enabled" integer default 1 not null, "created_at" varchar(255) not null, "updated_at" varchar(255) not null, "updated_by" varchar(255), constraint "host_gateway_accounts_host_fk" foreign key ("host_id") references "hosts" ("id") on delete cascade);
+
 CREATE TABLE "host_members" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "user_id" varchar(255), "phone" varchar(255) not null, "name" varchar(255), "role" varchar(255) not null, "status" varchar(255) not null, "invited_by" varchar(255), "created_at" varchar(255) not null, "scope" text, "role_id" varchar(255), constraint "host_members_host_id_fk" foreign key ("host_id") references "hosts" ("id") on delete cascade);
 
 CREATE TABLE "host_payout_accounts" ("host_id" varchar(255) primary key, "method" varchar(255) not null, "holder_name" varchar(255) not null, "account_number" varchar(255), "ifsc" varchar(255), "bank_name" varchar(255), "upi_id" varchar(255), "updated_at" varchar(255) not null, "updated_by" varchar(255), constraint "host_payout_accounts_host_fk" foreign key ("host_id") references "hosts" ("id") on delete cascade);
 
 CREATE TABLE "host_roles" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "name" varchar(255) not null, "permissions" text not null, "created_at" varchar(255) not null, constraint "host_roles_host_id_fk" foreign key ("host_id") references "hosts" ("id") on delete cascade);
 
-CREATE TABLE "hosts" ("id" varchar(255) primary key, "user_id" varchar(255), "type" varchar(255) not null, "brand_name" varchar(255) not null, "city_id" varchar(255) not null, "bio" text not null, "instagram" varchar(255), "kyc_status" varchar(255) not null, "status" varchar(255) not null, "since" varchar(255) not null, "contact_name" varchar(255) not null, "contact_phone" varchar(255) not null, "email" varchar(255), "website" varchar(255), "gstin" varchar(255), "expected_per_month" varchar(255) not null, "wants_paid" integer default 0 not null, "review_note" text, "submitted_at" varchar(255) not null, "slug" varchar(255), "settings" text, "claimed" integer default 1 not null, "updated_at" varchar(255), "rating" double precision, "rating_count" integer default 0 not null, "public_phone" varchar(255), "links" text, "mode" varchar(255) default 'marketplace' not null);
+CREATE TABLE "hosts" ("id" varchar(255) primary key, "user_id" varchar(255), "type" varchar(255) not null, "brand_name" varchar(255) not null, "city_id" varchar(255) not null, "bio" text not null, "instagram" varchar(255), "kyc_status" varchar(255) not null, "status" varchar(255) not null, "since" varchar(255) not null, "contact_name" varchar(255) not null, "contact_phone" varchar(255) not null, "email" varchar(255), "website" varchar(255), "gstin" varchar(255), "expected_per_month" varchar(255) not null, "wants_paid" integer default 0 not null, "review_note" text, "submitted_at" varchar(255) not null, "slug" varchar(255), "settings" text, "mode" varchar(255) default 'marketplace' not null, "claimed" integer default 1 not null, "updated_at" varchar(255), "rating" double precision, "rating_count" integer default 0 not null, "public_phone" varchar(255), "links" text);
 
 CREATE TABLE "import_runs" ("id" varchar(255) primary key, "source" varchar(255) not null, "city_id" varchar(255) not null, "status" varchar(255) not null, "started_by" varchar(255), "started_at" varchar(255) not null, "finished_at" varchar(255), "progress" text, "error" text, "snapshot" text, "summary" text, constraint "import_runs_city_id_fk" foreign key ("city_id") references "cities" ("id"));
 
@@ -84,7 +86,7 @@ CREATE TABLE "ops_requests" ("listing_id" varchar(255) not null, "key" varchar(2
 
 CREATE TABLE "otp_codes" ("phone" varchar(255) primary key, "code_hash" varchar(255) not null, "expires_at" varchar(255) not null, "attempts" integer default 0 not null, "sent_at" varchar(255) not null, "channel" varchar(255), "delivery_ref" varchar(255));
 
-CREATE TABLE "payments" ("id" varchar(255) primary key, "booking_id" varchar(255) not null, "provider" varchar(255) not null, "method" varchar(255) not null, "status" varchar(255) not null, "amount" integer not null, "ref" varchar(255) not null, "order_id" varchar(255), "created_at" varchar(255) not null, constraint "payments_booking_id_fk" foreign key ("booking_id") references "bookings" ("id") on delete cascade);
+CREATE TABLE "payments" ("id" varchar(255) primary key, "booking_id" varchar(255) not null, "provider" varchar(255) not null, "method" varchar(255) not null, "status" varchar(255) not null, "amount" integer not null, "ref" varchar(255) not null, "order_id" varchar(255), "created_at" varchar(255) not null, "gateway_host_id" varchar(255), constraint "payments_booking_id_fk" foreign key ("booking_id") references "bookings" ("id") on delete cascade);
 
 CREATE TABLE "payouts" ("id" varchar(255) primary key, "host_id" varchar(255) not null, "cycle_from" varchar(255) not null, "cycle_to" varchar(255) not null, "bookings" integer not null, "gross" integer not null, "refunds" integer not null, "deductions" integer default 0 not null, "adjustment" integer default 0 not null, "amount" integer not null, "method" varchar(255) not null, "reference" varchar(255) not null, "paid_on" varchar(255) not null, "paid_to" varchar(255) not null, "notes" text, "recorded_by" varchar(255) not null, "created_at" varchar(255) not null, "voided_at" varchar(255), "voided_by" varchar(255), "void_reason" text, constraint "payouts_host_fk" foreign key ("host_id") references "hosts" ("id"));
 
@@ -195,6 +197,8 @@ CREATE INDEX "guide_items_guide_idx" on "guide_items" ("guide_id", "position");
 CREATE INDEX "guides_city_status_idx" on "guides" ("city_id", "status");
 
 CREATE INDEX "host_documents_host_idx" on "host_documents" ("host_id");
+
+CREATE UNIQUE INDEX "host_gateway_accounts_token_idx" on "host_gateway_accounts" ("webhook_token");
 
 CREATE INDEX "host_members_host_idx" on "host_members" ("host_id");
 

@@ -17,6 +17,10 @@ import { assertCan } from "./host-permissions";
  * Statement per booking: the host earns the ticket value (`subtotal`). Coupons are funded by the
  * platform and the convenience fee is the platform's, so neither touches the host's share.
  * Refunds take back the same fraction of the ticket value as the guest got back.
+ *
+ * Bookings paid into a host's own Razorpay account (see gateway-accounts.ts) never passed through
+ * the platform, so they are left out of every statement here. For those the money runs the other
+ * way: the host holds the platform's fee and owes it back (`directCollections`).
  */
 
 const PAID_STATUSES: Booking["status"][] = ["confirmed", "checked_in", "cancelled", "refunded"];
@@ -44,37 +48,84 @@ export interface CycleStatement {
   bookingIds: string[];
 }
 
-/** What each host earned per weekly cycle, for bookings made from `fromYmd` up to today. */
-async function statements(hostIds: string[] | null, fromYmd: string, now: Date) {
+/** Paid bookings made from `fromYmd` up to now, split by whose gateway account took the money. */
+async function paidBookings(hostIds: string[] | null, fromYmd: string, now: Date) {
   const [listings, venues] = await Promise.all([repo.listings.listAll(), repo.venues.listAll()]);
   const hostOf = new Map<string, string>([...listings.map((l) => [l.id, l.hostId] as const), ...venues.map((v) => [v.id, v.hostId] as const)]);
   const wanted = hostIds ? new Set(hostIds) : null;
   const since = new Date(Date.parse(`${fromYmd}T00:00:00+05:30`)).toISOString();
-  const bookings = (await repo.bookings.listCreatedSince(since)).filter((b) => {
+  const all = (await repo.bookings.listCreatedSince(since)).filter((b) => {
     const h = hostOf.get(b.listingId ?? b.venueId ?? "");
     return h && (!wanted || wanted.has(h)) && b.paymentRef && b.price.total > 0 && PAID_STATUSES.includes(b.status) && new Date(b.createdAt) <= now;
   });
-  const refunded = await repo.payments.refundTotals(bookings.filter((b) => b.status === "refunded" || b.status === "cancelled").map((b) => b.id));
+  const direct = await repo.payments.vendorCollected(all.map((b) => b.id));
+  const refunded = await repo.payments.refundTotals(all.filter((b) => b.status === "refunded" || b.status === "cancelled").map((b) => b.id));
+  return {
+    platform: all.filter((b) => !direct.has(b.id)),
+    direct: all.filter((b) => direct.has(b.id)),
+    hostOf: (b: Booking) => hostOf.get(b.listingId ?? b.venueId ?? "")!,
+    refunded,
+  };
+}
+
+/** The organiser's share of one booking, and how much of it a refund took back. */
+function ticketShare(b: Booking, back: number) {
+  // The organiser is paid the ticket value, less any discount their own rule gave. Coupons and platform rules are the platform's cost.
+  // Ticket GST is the organiser's to remit, so it is paid out to them with the ticket value.
+  const ticket = r2(b.price.subtotal - hostFundedDiscount(b.price) + (b.price.gstOnTickets ?? 0));
+  const paidForTickets = ticketsPaid(b.price);
+  const share = back <= 0 ? 0 : paidForTickets > 0 ? Math.min(1, back / paidForTickets) : 1;
+  return { ticket, refund: r2(ticket * share) };
+}
+
+/** What each host earned per weekly cycle, for bookings made from `fromYmd` up to today. Only money the platform collected. */
+async function statements(hostIds: string[] | null, fromYmd: string, now: Date) {
+  const { platform, hostOf, refunded } = await paidBookings(hostIds, fromYmd, now);
   const out = new Map<string, CycleStatement>();
-  for (const b of bookings) {
-    const hostId = hostOf.get(b.listingId ?? b.venueId ?? "")!;
+  for (const b of platform) {
+    const hostId = hostOf(b);
     const from = cycleStart(istParts(new Date(b.createdAt)).ymd);
     const key = `${hostId}:${from}`;
     const s = out.get(key) ?? { hostId, from, to: cycleEnd(from), bookings: 0, gross: 0, refunds: 0, net: 0, bookingIds: [] };
-    // The organiser is paid the ticket value, less any discount their own rule gave. Coupons and platform rules are the platform's cost.
-    // Ticket GST is the organiser's to remit, so it is paid out to them with the ticket value.
-    const ticket = r2(b.price.subtotal - hostFundedDiscount(b.price) + (b.price.gstOnTickets ?? 0));
-    const paidForTickets = ticketsPaid(b.price);
-    const back = refunded.get(b.id) ?? 0;
-    const share = back <= 0 ? 0 : paidForTickets > 0 ? Math.min(1, back / paidForTickets) : 1;
+    const { ticket, refund } = ticketShare(b, refunded.get(b.id) ?? 0);
     s.bookings++;
     s.gross = r2(s.gross + ticket);
-    s.refunds = r2(s.refunds + ticket * share);
+    s.refunds = r2(s.refunds + refund);
     s.net = r2(s.gross - s.refunds);
     s.bookingIds.push(b.id);
     out.set(key, s);
   }
   return out;
+}
+
+export interface DirectCollection {
+  hostId: string;
+  from: string;
+  bookings: number;
+  /** What guests paid into the host's own account, less what was refunded from it. */
+  collected: number;
+  /** The part of that which is the platform's: fees and their GST, less discounts the platform funded. Negative = the platform owes the host. */
+  owed: number;
+}
+
+/** Per host and week: money that went straight into the host's own gateway account, and the platform's part of it. */
+async function directCollections(fromYmd: string, now: Date) {
+  const { direct, hostOf, refunded } = await paidBookings(null, fromYmd, now);
+  const out = new Map<string, DirectCollection>();
+  for (const b of direct) {
+    const hostId = hostOf(b);
+    const from = cycleStart(istParts(new Date(b.createdAt)).ymd);
+    const key = `${hostId}:${from}`;
+    const s = out.get(key) ?? { hostId, from, bookings: 0, collected: 0, owed: 0 };
+    const back = refunded.get(b.id) ?? 0;
+    const { ticket, refund } = ticketShare(b, back);
+    const kept = r2(b.price.total - back);
+    s.bookings++;
+    s.collected = r2(s.collected + kept);
+    s.owed = r2(s.owed + kept - (ticket - refund));
+    out.set(key, s);
+  }
+  return [...out.values()];
 }
 
 export function maskAccount(a: PayoutAccount | null) {
@@ -93,10 +144,11 @@ export async function hostPayouts(ctx: HostContext, now = new Date()) {
   const thisCycle = cycleStart(today);
   const weeks = 8;
   const firstCycle = addDays(thisCycle, -7 * (weeks - 1));
-  const [stmts, records, account] = await Promise.all([
+  const [stmts, records, account, gateway] = await Promise.all([
     statements([ctx.host.id], firstCycle, now),
     repo.payouts.list({ hostId: ctx.host.id }),
     repo.payoutAccounts.get(ctx.host.id),
+    repo.gatewayAccounts.get(ctx.host.id),
   ]);
   const paid = records.filter((p) => !p.voidedAt);
   const cycles = Array.from({ length: weeks }, (_, i) => {
@@ -128,6 +180,8 @@ export async function hostPayouts(ctx: HostContext, now = new Date()) {
   return {
     account: account && { ...account, accountNumber: account.accountNumber ? `···· ${account.accountNumber.slice(-4)}` : null, label: maskAccount(account)! },
     kycStatus: ctx.host.kycStatus,
+    /** True when guests pay into this host's own Razorpay account, so those bookings aren't paid out from here. */
+    collectsDirectly: !!gateway?.enabled,
     next: next && next.net > 0 ? { amount: next.net, date: next.payoutDate, label: next.label } : null,
     cycles,
     totalPaid: r2(paid.reduce((s, p) => s + p.amount, 0)),
@@ -172,12 +226,13 @@ export async function adminPayouts(now = new Date()) {
   const today = istParts(now).ymd;
   const thisCycle = cycleStart(today);
   const firstCycle = addDays(thisCycle, -7 * LOOKBACK_WEEKS);
-  const [hosts, cities, templates, stmts, records] = await Promise.all([
+  const [hosts, cities, templates, stmts, records, direct] = await Promise.all([
     repo.hosts.list(),
     repo.cities.listAll(),
     repo.templates.list(),
     statements(null, firstCycle, now),
     repo.payouts.list(),
+    directCollections(firstCycle, now),
   ]);
   const staffIds = [...new Set(records.flatMap((p) => [p.recordedBy, p.voidedBy]).filter((x): x is string => !!x))];
   const users = (await Promise.all(staffIds.map((id) => repo.users.byId(id)))).filter((u): u is User => !!u);
@@ -213,7 +268,10 @@ export async function adminPayouts(now = new Date()) {
   const current = [...stmts.values()].filter((s) => s.from === thisCycle);
   // Platform side of the same bookings: fees collected and coupon discounts the platform funded.
   const sinceIso = new Date(Date.parse(`${thisCycle}T00:00:00+05:30`)).toISOString();
-  const cycleBookings = (await repo.bookings.listCreatedSince(sinceIso)).filter((b) => b.paymentRef && PAID_STATUSES.includes(b.status));
+  const paidThisCycle = (await repo.bookings.listCreatedSince(sinceIso)).filter((b) => b.paymentRef && PAID_STATUSES.includes(b.status));
+  // Fees on bookings a host collected in their own account haven't reached the platform: they show under `direct`.
+  const collectedByHost = await repo.payments.vendorCollected(paidThisCycle.map((b) => b.id));
+  const cycleBookings = paidThisCycle.filter((b) => !collectedByHost.has(b.id));
   const userName = (id: string) => users.find((u) => u.id === id)?.name ?? "Superadmin";
 
   return {
@@ -225,6 +283,11 @@ export async function adminPayouts(now = new Date()) {
       couponCost: r2(cycleBookings.reduce((s, b) => s + b.price.discount - hostFundedDiscount(b.price), 0)),
     },
     dueTotal: r2(due.reduce((s, d) => s + d.net, 0)),
+    /** Money hosts collected in their own Razorpay accounts, newest week first, with the platform's part to invoice. */
+    direct: direct
+      .map((d) => ({ ...d, key: `${d.hostId}:${d.from}`, brandName: hostName(d.hostId), label: cycleLabel(d.from) }))
+      .sort((a, b) => b.from.localeCompare(a.from) || a.brandName.localeCompare(b.brandName)),
+    directOwed: r2(direct.reduce((s, d) => s + d.owed, 0)),
     due,
     history: records.map((p) => ({
       ...p,

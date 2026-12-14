@@ -6,6 +6,14 @@ export const HostDecisionSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
+/** A host's own Razorpay keys, entered by a superadmin. */
+export const GatewayConnectSchema = z.object({
+  keyId: z.string().trim().regex(/^rzp_(live|test)_[A-Za-z0-9]{6,40}$/, "Enter the key ID from Razorpay. It starts with rzp_live_ or rzp_test_."),
+  keySecret: z.string().trim().min(8, "Enter the key secret").max(200),
+  webhookSecret: z.string().trim().min(8, "Use a webhook secret of at least 8 characters").max(200),
+});
+export const GatewayEnabledSchema = z.object({ enabled: z.boolean() });
+
 export const DocumentDecisionSchema = z.object({ status: z.enum(["verified", "rejected", "uploaded"]) });
 
 export const ListingDecisionSchema = z.object({

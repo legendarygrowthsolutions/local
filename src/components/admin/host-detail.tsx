@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useAdminAction } from "./use-admin-action";
+import { HostGateway, type GatewayInfo } from "./host-gateway";
 
 const DOC: Record<string, string> = { pan: "PAN card", bank: "Bank proof", gst: "GST certificate", id_proof: "ID proof" };
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -16,7 +17,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   rejected: { label: "Rejected", cls: "bg-danger-tint text-danger" },
 };
 
-type Row = Host & { cityName: string; owner: HostMember | null; teamSize: number; listingCount: number; typeLabel: string };
+type Row = Host & { cityName: string; owner: HostMember | null; teamSize: number; listingCount: number; typeLabel: string; gateway: GatewayInfo };
 
 export function HostDetail({ host }: { host: Row }) {
   const [note, setNote] = useState(host.reviewNote ?? "");
@@ -115,6 +116,8 @@ export function HostDetail({ host }: { host: Row }) {
           Check {host.instagram} <ExternalLink className="size-3.5" />
         </a>
       )}
+
+      {host.status === "approved" && <HostGateway hostId={host.id} brandName={host.brandName} gateway={host.gateway} />}
 
       {host.status !== "approved" ? (
         <div className="flex flex-col gap-3 border-t border-line pt-5">

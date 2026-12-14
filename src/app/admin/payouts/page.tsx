@@ -34,6 +34,39 @@ export default async function PayoutsPage() {
         <PayoutHistory rows={d.history} />
       </section>
 
+      {d.direct.length > 0 && (
+        <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
+          <div className="px-5 pb-1 pt-4">
+            <h2 className="text-lg font-semibold">Collected by hosts directly</h2>
+            <p className="mt-0.5 text-[13px] text-muted">
+              These hosts take payments in their own Razorpay account, so there is nothing to pay out. Invoice them for tonite&apos;s share. Last 12 weeks: {formatINR(d.directOwed)} in total.
+            </p>
+          </div>
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted">
+                {["Host", "Week", "Bookings", "Collected by host", "Owed to tonite"].map((h) => (
+                  <th key={h} className="border-b border-line px-5 py-2.5 font-semibold">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {d.direct.map((r) => (
+                <tr key={r.key} className="border-b border-line last:border-0">
+                  <td className="px-5 py-3 font-semibold">{r.brandName}</td>
+                  <td className="px-5 py-3">{r.label}</td>
+                  <td className="px-5 py-3">{r.bookings}</td>
+                  <td className="px-5 py-3">{formatINR(r.collected)}</td>
+                  <td className="px-5 py-3 font-semibold">{formatINR(r.owed)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       <section className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <div className="flex items-center justify-between px-5 pb-1 pt-4">
           <h2 className="text-lg font-semibold">Fees by journey template</h2>

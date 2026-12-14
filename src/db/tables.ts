@@ -93,6 +93,11 @@ export interface HostPayoutAccountsTable {
   hostId: string; method: string; holderName: string; accountNumber: string | null; ifsc: string | null; bankName: string | null;
   upiId: string | null; updatedAt: string; updatedBy: string | null;
 }
+/** See 0034_host_gateway_accounts. The two `…Enc` columns are sealed with src/lib/secret-box.ts. */
+export interface HostGatewayAccountsTable {
+  hostId: string; provider: string; keyId: string; keySecretEnc: string; webhookSecretEnc: string; webhookToken: string; enabled: number;
+  createdAt: string; updatedAt: string; updatedBy: string | null;
+}
 export interface PayoutsTable {
   id: string; hostId: string; cycleFrom: string; cycleTo: string; bookings: number; gross: number; refunds: number; deductions: number;
   adjustment: number; amount: number; method: string; reference: string; paidOn: string; paidTo: string; notes: string | null;
@@ -137,7 +142,7 @@ export interface BookingItemsTable {
   /** See 0028_booking_gst: hundredths of a percent; 0 = none. */
   gstRate?: number;
 }
-export interface PaymentsTable { id: string; bookingId: string; provider: string; method: string; status: string; amount: number; ref: string; orderId: string | null; createdAt: string }
+export interface PaymentsTable { id: string; bookingId: string; provider: string; method: string; status: string; amount: number; ref: string; orderId: string | null; gatewayHostId: string | null; createdAt: string }
 /** See 0025_otp_delivery for `channel` and `deliveryRef`. */
 export interface OtpCodesTable { phone: string; codeHash: string; expiresAt: string; attempts: number; sentAt: string; channel: string | null; deliveryRef: string | null }
 export interface AuthSessionsTable { id: string; userId: string; createdAt: string; expiresAt: string }
@@ -264,6 +269,7 @@ export interface Database {
   blocks: BlocksTable;
   coupons: CouponsTable;
   hostPayoutAccounts: HostPayoutAccountsTable;
+  hostGatewayAccounts: HostGatewayAccountsTable;
   payouts: PayoutsTable;
   bookings: BookingsTable;
   bookingItems: BookingItemsTable;

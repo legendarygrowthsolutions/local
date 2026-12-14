@@ -23,6 +23,11 @@ export default async function PayoutsPage() {
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
       <PageHead title="Payouts" sub="Paid weekly to your account. Attendees pay the convenience fee and coupons are on us, so you receive the full ticket value, less refunds." />
+      {p.collectsDirectly && (
+        <p className="rounded-xl bg-tint px-4 py-3 text-sm text-brand-ink">
+          Online payments for your listings go straight into your own Razorpay account, so those bookings aren&apos;t listed here. This page only covers bookings that were paid to tonite.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <Kpi dark label="Owed to you" value={formatINR(p.next?.amount ?? 0)} sub={p.next ? `For ${p.next.label}, due from ${formatDate(p.next.date)}` : "Nothing due right now"} />
         <Kpi label="Paid to you so far" value={formatINR(p.totalPaid)} sub={`${p.history.length} ${p.history.length === 1 ? "payout" : "payouts"}`} />

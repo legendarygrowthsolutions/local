@@ -6,7 +6,7 @@ import * as M from "@/db/mappers";
 import type { BookingItemsTable, BookingsTable } from "@/db/tables";
 import { fromISO } from "@/lib/time";
 import type { TakenRange } from "@/lib/slots/engine";
-import type { BookingEvent, BrandSummary, InboxItem, NotificationRecord, OtpRecord, PaymentRecord, Repository } from "../types";
+import type { BookingEvent, BrandSummary, InboxItem, NotificationRecord, OtpRecord, PaymentRecord, GatewayAccountRecord, Repository } from "../types";
 import { discountsRepository } from "./discounts";
 import { broadcastsRepository } from "./broadcasts";
 import { clubRepository } from "./club";
@@ -18,6 +18,11 @@ type PaymentRecordStatus = PaymentRecord["status"];
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const HOLDING = ["held", "pending_payment"] as const;
+const gatewayAccountFromRow = (r: { hostId: string; provider: string; keyId: string; keySecretEnc: string; webhookSecretEnc: string; webhookToken: string; enabled: number; createdAt: string; updatedAt: string; updatedBy: string | null }): GatewayAccountRecord => ({
+  ...r,
+  provider: "razorpay",
+  enabled: Number(r.enabled) === 1,
+});
 const SETTLED = ["requested", "confirmed", "checked_in"] as const;
 const nowIso = () => new Date().toISOString();
 
@@ -780,7 +785,7 @@ export const sqlRepository: Repository = {
 
   payments: {
     insert: async (p) => {
-      await db().insertInto("payments").values({ ...p, orderId: p.orderId ?? null, amount: M.toPaise(p.amount) }).execute();
+      await db().insertInto("payments").values({ ...p, orderId: p.orderId ?? null, gatewayHostId: p.gatewayHostId ?? null, amount: M.toPaise(p.amount) }).execute();
     },
     byOrderId: async (orderId) => {
       const p = await db().selectFrom("payments").selectAll().where("orderId", "=", orderId).orderBy("createdAt").executeTakeFirst();
@@ -804,10 +809,29 @@ export const sqlRepository: Repository = {
       }
       return out;
     },
+    lastCollectedBy: async (hostId) => {
+      const p = await db().selectFrom("payments").selectAll().where("gatewayHostId", "=", hostId).where("status", "=", "success").orderBy("createdAt", "desc").executeTakeFirst();
+      return p ? { ...p, status: p.status as PaymentRecordStatus, amount: M.fromPaise(p.amount) } : null;
+    },
+    vendorCollected: async (bookingIds) => {
+      const out = new Map<string, string>();
+      for (let i = 0; i < bookingIds.length; i += 500) {
+        const rows = await db()
+          .selectFrom("payments")
+          .select(["bookingId", "gatewayHostId"])
+          .where("status", "=", "success")
+          .where("gatewayHostId", "is not", null)
+          .where("bookingId", "in", bookingIds.slice(i, i + 500))
+          .execute();
+        for (const r of rows) out.set(r.bookingId, r.gatewayHostId!);
+      }
+      return out;
+    },
     listByBooking: async (bookingId) =>
-      (await db().selectFrom("payments").selectAll().where("bookingId", "=", bookingId).orderBy("createdAt").execute()).map(({ orderId, ...p }) => ({
+      (await db().selectFrom("payments").selectAll().where("bookingId", "=", bookingId).orderBy("createdAt").execute()).map(({ orderId, gatewayHostId, ...p }) => ({
         ...p,
         ...(orderId ? { orderId } : {}),
+        ...(gatewayHostId ? { gatewayHostId } : {}),
         status: p.status as PaymentRecordStatus,
         amount: M.fromPaise(p.amount),
       })),
@@ -1343,6 +1367,27 @@ export const sqlRepository: Repository = {
         await db().deleteFrom("guideItems").where("guideId", "=", id).execute();
         await db().deleteFrom("guides").where("id", "=", id).execute();
       });
+    },
+  },
+
+  gatewayAccounts: {
+    get: async (hostId) => {
+      const r = await db().selectFrom("hostGatewayAccounts").selectAll().where("hostId", "=", hostId).executeTakeFirst();
+      return r ? gatewayAccountFromRow(r) : null;
+    },
+    byWebhookToken: async (token) => {
+      const r = await db().selectFrom("hostGatewayAccounts").selectAll().where("webhookToken", "=", token).executeTakeFirst();
+      return r ? gatewayAccountFromRow(r) : null;
+    },
+    list: async () => (await db().selectFrom("hostGatewayAccounts").selectAll().execute()).map(gatewayAccountFromRow),
+    upsert: async (a) => {
+      const { hostId, createdAt, ...rest } = a;
+      const row = { ...rest, enabled: a.enabled ? 1 : 0 };
+      const res = await db().updateTable("hostGatewayAccounts").set(row).where("hostId", "=", hostId).executeTakeFirst();
+      if (!Number(res.numUpdatedRows)) await db().insertInto("hostGatewayAccounts").values({ hostId, createdAt, ...row }).execute();
+    },
+    setEnabled: async (hostId, enabled, by, at) => {
+      await db().updateTable("hostGatewayAccounts").set({ enabled: enabled ? 1 : 0, updatedBy: by, updatedAt: at }).where("hostId", "=", hostId).execute();
     },
   },
 

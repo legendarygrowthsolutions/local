@@ -406,7 +406,23 @@ export interface PaymentRecord {
   amount: number; // rupees
   ref: string;
   orderId?: string | null;
+  /** The host whose own gateway account took this payment. Absent/null = the platform's account. */
+  gatewayHostId?: string | null;
   createdAt: string;
+}
+
+/** A host's own Razorpay account, as stored (secrets still sealed). */
+export interface GatewayAccountRecord {
+  hostId: string;
+  provider: "razorpay";
+  keyId: string;
+  keySecretEnc: string;
+  webhookSecretEnc: string;
+  webhookToken: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string | null;
 }
 
 /**
@@ -619,6 +635,10 @@ export interface Repository {
     byOrderId(orderId: string): Promise<PaymentRecord | null>;
     /** Total refunded per booking (rupees), for bookings that had any refund. */
     refundTotals(bookingIds: string[]): Promise<Map<string, number>>;
+    /** Of these bookings, the ones paid into a host's own gateway account (booking id → host id). */
+    vendorCollected(bookingIds: string[]): Promise<Map<string, string>>;
+    /** The newest successful payment taken through this host's own gateway account, if any. */
+    lastCollectedBy(hostId: string): Promise<PaymentRecord | null>;
     update(id: string, patch: Partial<Pick<PaymentRecord, "status" | "ref" | "method">>): Promise<void>;
   };
   listingOffers: {
@@ -640,6 +660,13 @@ export interface Repository {
     remove(id: string): Promise<void>;
     /** Redemptions per code: paid or free bookings that kept the coupon (not holds, not expired). */
     usage(): Promise<Map<string, { uses: number; discount: number }>>;
+  };
+  gatewayAccounts: {
+    get(hostId: string): Promise<GatewayAccountRecord | null>;
+    byWebhookToken(token: string): Promise<GatewayAccountRecord | null>;
+    list(): Promise<GatewayAccountRecord[]>;
+    upsert(a: GatewayAccountRecord): Promise<void>;
+    setEnabled(hostId: string, enabled: boolean, by: string, at: string): Promise<void>;
   };
   payoutAccounts: {
     get(hostId: string): Promise<PayoutAccount | null>;

@@ -26,15 +26,26 @@ export interface RazorpayPayment {
   method?: string;
 }
 
-export function razorpayKeys() {
+/** One Razorpay account's credentials: the platform's (from env) or a host's own. */
+export interface RazorpayCreds {
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string | null;
+}
+
+/** The platform's own account. */
+export function razorpayKeys(): RazorpayCreds {
   const keyId = process.env.RAZORPAY_KEY_ID;
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
   if (!keyId || !keySecret) throw new Error("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be set");
   return { keyId, keySecret, webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET ?? null };
 }
 
-async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-  const { keyId, keySecret } = razorpayKeys();
+/** `test` or `live`, read from the key id (rzp_test_… / rzp_live_…). */
+export const razorpayMode = (keyId: string) => (keyId.startsWith("rzp_live_") ? "live" : keyId.startsWith("rzp_test_") ? "test" : null);
+
+async function call<T>(creds: RazorpayCreds, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  const { keyId, keySecret } = creds;
   let res: Response;
   try {
     res = await fetch(api() + path, {
@@ -62,22 +73,28 @@ function equalHex(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export const razorpay = {
-  createOrder: (o: { amount: number; receipt: string; notes: Record<string, string> }) =>
-    call<RazorpayOrder>("POST", "/orders", { amount: o.amount, currency: "INR", receipt: o.receipt.slice(0, 40), notes: o.notes }),
-  fetchPayment: (id: string) => call<RazorpayPayment>("GET", `/payments/${encodeURIComponent(id)}`),
-  capture: (id: string, amount: number) => call<RazorpayPayment>("POST", `/payments/${encodeURIComponent(id)}/capture`, { amount, currency: "INR" }),
-  refund: (paymentId: string, amount: number, notes: Record<string, string>) =>
-    call<{ id: string; amount: number; status: string }>("POST", `/payments/${encodeURIComponent(paymentId)}/refund`, { amount, notes }),
+/** A client bound to one account. Every call, and every signature check, uses that account's keys. */
+export function razorpayFor(creds: RazorpayCreds) {
+  return {
+    keyId: creds.keyId,
+    createOrder: (o: { amount: number; receipt: string; notes: Record<string, string> }) =>
+      call<RazorpayOrder>(creds, "POST", "/orders", { amount: o.amount, currency: "INR", receipt: o.receipt.slice(0, 40), notes: o.notes }),
+    fetchPayment: (id: string) => call<RazorpayPayment>(creds, "GET", `/payments/${encodeURIComponent(id)}`),
+    capture: (id: string, amount: number) => call<RazorpayPayment>(creds, "POST", `/payments/${encodeURIComponent(id)}/capture`, { amount, currency: "INR" }),
+    refund: (paymentId: string, amount: number, notes: Record<string, string>) =>
+      call<{ id: string; amount: number; status: string }>(creds, "POST", `/payments/${encodeURIComponent(paymentId)}/refund`, { amount, notes }),
+    /** A cheap authenticated read, to check that a key pair works. Throws a ServiceError if it doesn't. */
+    ping: () => call<{ count: number }>(creds, "GET", "/payments?count=1"),
 
-  /** Checkout handler signature: HMAC-SHA256(order_id + "|" + payment_id, key secret). */
-  verifyCheckout(orderId: string, paymentId: string, signature: string) {
-    return equalHex(hmacHex(razorpayKeys().keySecret, `${orderId}|${paymentId}`), signature);
-  },
-  /** Webhook signature: HMAC-SHA256(raw body, webhook secret), in X-Razorpay-Signature. */
-  verifyWebhook(rawBody: string, signature: string) {
-    const secret = razorpayKeys().webhookSecret;
-    if (!secret) return false;
-    return equalHex(hmacHex(secret, rawBody), signature);
-  },
-};
+    /** Checkout handler signature: HMAC-SHA256(order_id + "|" + payment_id, key secret). */
+    verifyCheckout(orderId: string, paymentId: string, signature: string) {
+      return equalHex(hmacHex(creds.keySecret, `${orderId}|${paymentId}`), signature);
+    },
+    /** Webhook signature: HMAC-SHA256(raw body, webhook secret), in X-Razorpay-Signature. */
+    verifyWebhook(rawBody: string, signature: string) {
+      if (!creds.webhookSecret) return false;
+      return equalHex(hmacHex(creds.webhookSecret, rawBody), signature);
+    },
+  };
+}
+export type RazorpayClient = ReturnType<typeof razorpayFor>;
