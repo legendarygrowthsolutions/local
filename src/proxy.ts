@@ -64,7 +64,8 @@ export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   // Before launch (lib/site-mode.ts): the landing page, policies and contact only, with no markdown twins.
   if (comingSoon()) {
-    if (!openWhileComingSoon(pathname)) return NextResponse.redirect(new URL("/", req.url), 307);
+    // Built from the public address: behind the tunnel, req.url carries the container's own host.
+    if (!openWhileComingSoon(pathname)) return NextResponse.redirect(new URL("/", process.env.NEXT_PUBLIC_SITE_URL || req.url), 307);
     return NextResponse.next();
   }
   const design = designFor(req);
