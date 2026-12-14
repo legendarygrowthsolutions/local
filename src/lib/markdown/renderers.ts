@@ -5,8 +5,8 @@ import { richTextIsEmpty, richTextToPlain, type ListingCard } from "@/contracts"
 import { getCategories, getCities, getCity, resolveCategory } from "@/services/catalog";
 import { getHome, getListingDetail, getVenueDetail, searchListings } from "@/services/discover";
 import { brandInCity, brandWithLocations, placeBySlug, placesByCity, placeTypeCounts, type PlaceView } from "@/services/places";
-import { areaFacets, BRAND_CITY_MIN_PLACES, placeActivity } from "@/services/places-seo";
-import { FSQ_ATTRIBUTION } from "@/contracts/place";
+import { areaFacets, BRAND_CITY_MIN_PLACES, placeActivity, placeNeighbours, type NeighbourPlace } from "@/services/places-seo";
+import { formatKm } from "@/lib/places-nearby";
 import { PLACE_TYPES, placeTypeBySlug, placeTypePath, type PlaceType } from "@/lib/places";
 import { brandCityPath, brandPath, hoursRows, instagramUrl, placeMapUrl, placePath, placesIndexPath, priceRangeLabel, websiteUrl } from "@/lib/seo-places";
 import { formatINR } from "@/lib/pricing";
@@ -263,7 +263,6 @@ function placeFacts(v: PlaceView, citySlug: string) {
 const placeLine = (citySlug: string, v: PlaceView) =>
   `- ${link(v.place.name, placePath(citySlug, v.place.slug))} (${esc(v.type.label)}${v.area ? `, ${esc(v.area.name)}` : ""})${v.place.address ? ` — ${esc(v.place.address)}` : ""}`;
 
-const fsqNote = (views: PlaceView[]) => (views.some((v) => v.place.source === "fsq") ? `_${FSQ_ATTRIBUTION}_` : "");
 
 const brand: MarkdownRenderer = async ({ brand: slug }, { now }) => {
   const p = await brandWithLocations(slug, now);
@@ -290,7 +289,6 @@ const brand: MarkdownRenderer = async ({ brand: slug }, { now }) => {
       ),
     ),
     !p.events.length && !p.venues.length && !all.length ? "Nothing on sale right now." : "",
-    fsqNote(all),
     footer(brandPath(b.slug)),
   );
 };
@@ -307,21 +305,26 @@ const brandCity: MarkdownRenderer = async ({ brand: slug, city: citySlug }, { no
     section("Locations", d.places.map((v) => placeLine(d.city.slug, v)).join("\n")),
     d.events.length ? section(`Upcoming in ${esc(d.city.name)}`, cards(d.events)) : "",
     d.venues.length ? section("Venues", cards(d.venues)) : "",
-    fsqNote(d.places),
     footer(brandCityPath(d.brand.slug, d.city.slug)),
   );
 };
 
 const place: MarkdownRenderer = async ({ city: citySlug, slug }, { now }) => {
   const p = await placeBySlug(citySlug, slug, now);
-  const { events, venue } = await placeActivity(p, now);
+  const [{ events, venue }, n] = await Promise.all([placeActivity(p, now), placeNeighbours(p, now)]);
   const hours = p.place.openingHours;
+  const ed = p.place.editorial;
+  const neighbour = (x: NeighbourPlace) =>
+    `- ${link(x.view.place.name, placePath(x.citySlug, x.view.place.slug))} (${esc(x.view.type.label)}${x.view.area ? `, ${esc(x.view.area.name)}` : ""}${x.km != null && x.citySlug === p.city.slug ? `, ${formatKm(x.km)}` : ""})`;
   return doc(
     `# ${esc(p.place.name)}`,
     `${esc(p.type.label)} in ${p.area ? `${esc(p.area.name)}, ` : ""}${link(p.city.name, `/${p.city.slug}`)}.`,
     placeFacts(p, p.city.slug),
     hours ? section("Opening hours", hours.length ? hoursRows(hours).map((r) => `- ${r.days}: ${r.hours}`).join("\n") : "No regular opening hours.") : "",
     p.place.description ? section("About", prose(p.place.description)) : "",
+    ed?.mustTry.length ? section("Must try", ed.mustTry.map((m) => `- ${esc(m.name)}${m.note ? ` — ${esc(m.note)}` : ""}`).join("\n")) : "",
+    ed?.notes ? section("Good to know", prose(ed.notes)) : "",
+    ed?.testimonials.length ? section("What people say", ed.testimonials.map((t) => `> ${esc(t.quote)}\n>\n> — ${esc(t.author)}${t.context ? `, ${esc(t.context)}` : ""}`).join("\n\n")) : "",
     venue ? section("Book a court here", cardLine(venue)) : "",
     events.length ? section("Upcoming here", cards(events)) : "",
     p.otherLocations.length
@@ -330,8 +333,10 @@ const place: MarkdownRenderer = async ({ city: citySlug, slug }, { now }) => {
           p.otherLocations.map((o) => `- ${link(o.place.name, placePath(o.city.slug, o.place.slug))} (${esc(o.city.name)})${o.place.address ? ` — ${esc(o.place.address)}` : ""}`).join("\n"),
         )
       : "",
+    n.picks.length ? section("Recommended", n.picks.map(neighbour).join("\n")) : "",
+    n.similar.length ? section(`Similar ${esc(p.type.plural.toLowerCase())} nearby`, n.similar.map(neighbour).join("\n")) : "",
+    n.nearby.length ? section("Also nearby", n.nearby.map(neighbour).join("\n")) : "",
     p.brand.claimed ? "" : `Own or run this place? Claim it: ${absUrl(`/claim/${p.brand.slug}`)}`,
-    p.place.source === "fsq" ? `_${FSQ_ATTRIBUTION}_` : "",
     footer(placePath(p.city.slug, p.place.slug)),
   );
 };
@@ -364,7 +369,6 @@ const placeType: MarkdownRenderer = async ({ city: citySlug, type: typeSlug }, {
     ]),
     section(type.plural, shown.length ? shown.map((v) => placeLine(c.slug, v)).join("\n") : "Nothing listed here yet."),
     !area && areas.length > 1 ? section("By area", areas.map((a) => `- ${esc(a.name)} (${a.count}): ${absUrl(`${placeTypePath(c.slug, type.id)}.md?area=${a.slug}`)}`).join("\n")) : "",
-    fsqNote(shown),
     footer(placeTypePath(c.slug, type.id)),
   );
 };

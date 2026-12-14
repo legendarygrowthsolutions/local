@@ -1,4 +1,4 @@
-import type { JourneyTemplate, PriceBreakdown, TicketDiscount } from "@/contracts";
+import type { BookingItem, JourneyTemplate, PriceBreakdown, TicketDiscount } from "@/contracts";
 
 export interface Coupon {
   code: string;
@@ -31,13 +31,24 @@ export function couponAmount(subtotal: number, coupon: Coupon | null | undefined
 }
 
 /**
+ * GST the organiser charges on the tickets: each line's own rate on its value, scaled down by the
+ * share of the order the discount took off (GST is due on what was actually charged).
+ */
+export function ticketGst(items: Pick<BookingItem, "qty" | "unitPrice" | "gstPct">[] | undefined, subtotal: number, discount: number): number {
+  if (!items?.length || subtotal <= 0) return 0;
+  const gross = items.reduce((s, i) => s + (i.qty * i.unitPrice * (i.gstPct ?? 0)) / 100, 0);
+  return gross > 0 ? r2((gross * Math.max(0, subtotal - discount)) / subtotal) : 0;
+}
+
+/**
  * Convenience fee is paid by the user (decision 2026-10-11), with GST on the fee.
+ * Ticket GST (`items[].gstPct`) is added on top of the ticket value and shown as its own line.
  *
  * `auto` is a discount rule that applies to this buyer. A coupon and a rule never add up: whichever
  * takes more off is used, and `discountRule` is set only when the rule won (the caller then leaves
  * `couponCode` empty, so the coupon isn't counted as used).
  */
-export function computePrice(subtotal: number, fees: JourneyTemplate["fees"], coupon?: Coupon | null, auto?: TicketDiscount | null): PriceBreakdown {
+export function computePrice(subtotal: number, fees: JourneyTemplate["fees"], coupon?: Coupon | null, auto?: TicketDiscount | null, items?: Pick<BookingItem, "qty" | "unitPrice" | "gstPct">[]): PriceBreakdown {
   if (subtotal <= 0) return { subtotal: 0, discount: 0, convenienceFee: 0, gstOnFee: 0, total: 0 };
   let discount = couponAmount(subtotal, coupon);
   const rule = auto && auto.amount > 0 && auto.amount >= discount ? { ...auto, amount: Math.min(auto.amount, r2(subtotal)) } : null;
@@ -45,10 +56,18 @@ export function computePrice(subtotal: number, fees: JourneyTemplate["fees"], co
   const net = subtotal - discount;
   const convenienceFee = net > 0 ? r2((net * fees.convenienceFeePct) / 100 + fees.convenienceFeeFlat) : 0;
   const gstOnFee = r2((convenienceFee * fees.gstOnFeePct) / 100);
-  return { subtotal: r2(subtotal), discount: r2(discount), ...(rule ? { discountRule: rule } : {}), convenienceFee, gstOnFee, total: r2(net + convenienceFee + gstOnFee) };
+  const gstOnTickets = ticketGst(items, subtotal, discount);
+  return {
+    subtotal: r2(subtotal), discount: r2(discount), ...(rule ? { discountRule: rule } : {}), convenienceFee, gstOnFee,
+    ...(gstOnTickets > 0 ? { gstOnTickets } : {}),
+    total: r2(net + gstOnTickets + convenienceFee + gstOnFee),
+  };
 }
 
 /** The part of a booking's discount that comes out of the organiser's payout (rupees): what their own rule gave. */
+/** What the guest paid for the tickets themselves: value after discount, plus ticket GST (fees excluded). */
+export const ticketsPaid = (price: PriceBreakdown): number => r2(price.subtotal - price.discount + (price.gstOnTickets ?? 0));
+
 export const hostFundedDiscount = (price: PriceBreakdown): number => (price.discountRule?.fundedBy === "host" ? price.discount : 0);
 
 export function formatINR(amount: number, opts: { free?: string } = {}) {

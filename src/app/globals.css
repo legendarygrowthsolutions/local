@@ -38,6 +38,8 @@
   /* Tangerine spark: accents on dark feature surfaces only (hero shapes, logo, CTA chip) */
   --color-spark: #ff6b00;
   --color-spark-ink: #470937;
+  /* The tonite wordmark: tangerine everywhere, in both themes. */
+  --color-logo: #ff6b00;
 
   --color-feature: #470937;
   --color-feature-2: #5a1247;
@@ -129,6 +131,131 @@
 
   --color-skeleton-a: #57113f;
   --color-skeleton-b: #672052;
+}
+
+/* ───────── Design v2 (lib/design.ts): flat, bold, sticker-style. Set as data-design on <html>. ─────────
+   Light v2 is cream paper with plum ink and hard plum outlines; dark v2 is a deeper plum night.
+   The --v2-* names are what the v2 components (src/components/v2) draw with. */
+[data-design="v2"]:not([data-theme="dark"]) {
+  --color-ground: #fff7eb;
+  --color-surface: #fffdfa;
+  --color-ink: #470937;
+  --color-line: #e0c9b8;
+  --color-line-strong: #470937;
+  --color-field: #fbeedd;
+  --color-tint: #ffe2c7;
+  --color-tint-hover: #ffd3ab;
+
+  --color-logo: #470937; /* plum wordmark on the light page */
+
+  --v2-page: #fff7eb;
+  --v2-panel: #fffdfa;
+  --v2-ink: #470937;
+  --v2-muted: #6e5566;
+  --v2-line: rgb(71 9 55 / 0.9);
+  --v2-line-strong: #470937;
+  --v2-accent: #b84a00;
+  --v2-shadow: #470937;
+  --v2-btn-shadow: #470937;
+  --v2-edge: #470937;
+  --v2-card-shadow: #470937;
+  --v2-band: #f4d06f;
+  --v2-track: #f4d06f;
+}
+[data-design="v2"][data-theme="dark"] {
+  --color-ground: #1f0318;
+  --color-surface: #33062a;
+  --color-ink: #fff0d9;
+  --color-ink-2: #f3dfcb;
+  --color-muted: #d9c0cc;
+  --color-subtle: #c3a5b6;
+  --color-line: #4a1840;
+  --color-line-strong: #7a4468;
+  --color-field: #2a0422;
+  --color-tint: #4a1236;
+  --color-tint-hover: #5a1844;
+  --color-feature: #14020f;
+  --color-feature-2: #1f0318;
+  --color-feature-3: #33062a;
+  --color-tone-0: #3d0a31;
+  --color-tone-1: #46103a;
+  --color-tone-2: #4d1530;
+  --color-tone-3: #3f0c3a;
+  --color-skeleton-a: #33062a;
+  --color-skeleton-b: #42103a;
+
+  --v2-page: #1f0318;
+  --v2-panel: #33062a;
+  --v2-ink: #fff0d9;
+  --v2-muted: rgb(255 240 217 / 0.74);
+  --v2-line: rgb(255 240 217 / 0.16);
+  --v2-line-strong: rgb(255 240 217 / 0.3);
+  --v2-accent: #ff6b00;
+  --v2-shadow: #ff6b00;
+  --v2-btn-shadow: #fff0d9;
+  --v2-edge: #1f0318;
+  --v2-card-shadow: rgb(0 0 0 / 0.45);
+  --v2-band: #fff0d9;
+  --v2-track: #f4d06f;
+}
+[data-design="v2"] {
+  /* Bodoni is classic-only: every serif and hero line (including responsive lg:font-display-hero) uses DM Sans. */
+  --font-serif: var(--font-sans);
+  --radius-card: 18px;
+  --shadow-soft: 0 0 0 transparent;
+  --shadow-lift: 6px 6px 0 var(--v2-shadow);
+}
+/* No stage-light beams in v2: flat page colour, as in the v2 home. */
+[data-design="v2"] body::before {
+  display: none;
+}
+/* Hero lines drop Bodoni for the same tight DM Sans as the v2 home. */
+[data-design="v2"] .font-display-hero {
+  font-family: var(--font-sans);
+  font-variation-settings: normal;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+[data-design="v2"] .font-display {
+  letter-spacing: -0.03em;
+}
+/* Buttons (components/ui/button.tsx sets data-btn): outlined, sitting on a hard shadow they press into. */
+[data-design="v2"] [data-btn] {
+  border: 2px solid var(--v2-edge);
+  border-radius: 12px;
+}
+[data-design="v2"] [data-btn="primary"],
+[data-design="v2"] [data-btn="dark"],
+[data-design="v2"] [data-btn="onDark"] {
+  box-shadow: 3px 3px 0 var(--v2-btn-shadow);
+}
+[data-design="v2"] [data-btn="primary"]:hover:not(:disabled),
+[data-design="v2"] [data-btn="dark"]:hover:not(:disabled),
+[data-design="v2"] [data-btn="onDark"]:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--v2-btn-shadow);
+}
+[data-design="v2"] [data-btn]:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+[data-design="v2"] [data-btn="secondary"],
+[data-design="v2"] [data-btn="danger"] {
+  border-color: var(--color-line-strong);
+}
+[data-design="v2"] [data-btn="ghost"],
+[data-design="v2"] [data-btn="link"],
+[data-design="v2"] [data-btn="soft"] {
+  border-color: transparent;
+}
+[data-design="v2"][data-theme="dark"] [data-btn="primary"],
+[data-design="v2"][data-theme="dark"] [data-btn="onDark"] {
+  border-color: #1f0318;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-design="v2"] [data-btn] {
+    transform: none !important;
+  }
 }
 
 @layer base {
@@ -376,19 +503,20 @@
   to { opacity: 0; visibility: hidden; }
 }
 
-/* Logo hover: the lamp in the i switches on. */
+/* Logo hover: the lamp in the i switches on. The i is its own layer (the base art has no i), so it is drawn
+   in the text colour and only changes colour on hover. Offsets are the i's box in the 1196x356 wordmark. */
 .logo-lamp {
   position: absolute;
   top: 0;
-  left: 56.52%;
+  left: 56.54%;
   width: 7.39%;
-  height: 97.68%;
-  background: var(--color-tangerine);
-  opacity: 0;
-  transition: opacity 200ms ease-out;
+  height: 97.7%;
+  background: currentColor;
+  transition: background-color 200ms ease-out;
 }
-[data-theme="dark"] .logo-lamp, .logo-on-dark .logo-lamp { background: var(--color-cream); }
-a:hover > .logo-wrap > .logo-lamp, a:focus-visible > .logo-wrap > .logo-lamp { opacity: 1; }
+a:hover > .logo-wrap > .logo-lamp, a:focus-visible > .logo-wrap > .logo-lamp { background: var(--color-plum); }
+[data-theme="dark"] a:hover > .logo-wrap > .logo-lamp, [data-theme="dark"] a:focus-visible > .logo-wrap > .logo-lamp,
+.logo-on-dark:hover > .logo-wrap > .logo-lamp, .logo-on-dark:focus-visible > .logo-wrap > .logo-lamp { background: var(--color-cream); }
 
 /* Page loader: the lamp breathes while the beam waits. */
 .lamp-loader { animation: lamp-breathe 1400ms ease-in-out infinite; }

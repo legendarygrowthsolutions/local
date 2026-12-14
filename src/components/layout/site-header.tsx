@@ -2,10 +2,11 @@
 
 import { EVENTS_SLUG, SHOWN_UNDER_EVENTS } from "@/lib/event-groups";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePagePath } from "@/lib/use-page-path";
 import { Search } from "lucide-react";
 import { PlayfulLogo } from "@/components/ui/logo-playful";
 import { ProfileMenu } from "./profile-menu";
+import { InboxBell } from "@/components/inbox/inbox-bell";
 import { CitySwitcher } from "@/components/city/city-switcher";
 import { useMe } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ const NAV = [
 
 /** Desktop top nav (≥ md, wireframe 18). Phones use the per-page top bar + bottom tabs. */
 export function SiteHeader({ city, cityName, home, pickCity }: { city: string; cityName: string; /** Where the logo goes: "/" while one city is live. */ home: string; /** Show the city picker (more than one city is live). */ pickCity: boolean }) {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { data: me } = useMe();
   return (
     <header className="sticky top-0 z-40 hidden border-b border-line bg-surface/95 backdrop-blur-md md:block">
@@ -43,7 +44,10 @@ export function SiteHeader({ city, cityName, home, pickCity }: { city: string; c
           List your event
         </Link>
         {me ? (
-          <ProfileMenu name={me.name} avatar={me.avatar} />
+          <div className="-mr-1 flex flex-none items-center gap-1.5">
+            <InboxBell />
+            <ProfileMenu name={me.name} avatar={me.avatar} />
+          </div>
         ) : (
           <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="inline-flex h-[44px] flex-none items-center rounded-xl bg-ink px-4 text-sm font-semibold text-surface hover:bg-ink-2">
             Log in

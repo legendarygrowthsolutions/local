@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import type { BulkScheduleInput, HostSettings } from "@/contracts";
+import type { BulkScheduleInput, HostAccess, HostSettings } from "@/contracts";
 import { useBulkSchedule, type Schedule } from "@/lib/api/host-hooks";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Field, METHOD_LABEL, Seg, Toggle, inputCls, timeOptions } from "./ops-u
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** Book or block a time across a date range: a league, coaching batch, maintenance window or a regular's standing slot. */
-export function BulkSheet({ open, onOpenChange, schedule, settings, isOwner }: { open: boolean; onOpenChange: (o: boolean) => void; schedule: Schedule; settings: HostSettings; isOwner: boolean }) {
+export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { open: boolean; onOpenChange: (o: boolean) => void; schedule: Schedule; settings: HostSettings; access: HostAccess }) {
   const [action, setAction] = useState<"block" | "book">("block");
   const [resourceIds, setRes] = useState<string[]>(schedule.resources.map((r) => r.resource.id));
   const [from, setFrom] = useState(todayIST());
@@ -28,7 +28,7 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, isOwner }: {
   const [price, setPrice] = useState("");
   const [notify, setNotify] = useState(true);
   const run = useBulkSchedule();
-  const canPrice = isOwner || settings.hostBookings.priceOverride === "all";
+  const canPrice = access.priceOverride;
   const times = timeOptions(0, 1440, 30);
   const ready = resourceIds.length > 0 && endMins > startMins && to >= from && (action === "block" || (name.trim().length >= 2 && (phone === "" || /^[6-9]\d{9}$/.test(phone))));
 

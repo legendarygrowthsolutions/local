@@ -36,7 +36,7 @@ export type MarkdownParams = Record<string, string>;
  */
 const RESERVED: Record<string, ReadonlySet<string>> = {
   city: new Set([
-    "admin", "api", "b", "book", "city", "claim", "for-hosts", "h", "host", "legal", "login", "me", "media", "onboarding",
+    "admin", "api", "b", "blog", "book", "city", "claim", "for-hosts", "h", "host", "legal", "login", "me", "media", "onboarding",
     "icon", "apple-icon", "opengraph-image", "twitter-image", "sitemap", "robots", "manifest", "llms", "index", "_next",
   ]),
   category: new Set(["e", "v", "p", "places", "search"]),

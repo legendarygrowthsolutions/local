@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePagePath } from "@/lib/use-page-path";
 import { useState } from "react";
 import { m } from "motion/react";
 import { BookOpenCheck, ExternalLink, Menu } from "lucide-react";
@@ -23,8 +23,10 @@ const NAV: { href: string; label: string; badge?: "hosts" | "listings" | "review
   { href: "/admin/payouts", label: "Payouts & fees" },
   { href: "/admin/coupons", label: "Coupons" },
   { href: "/admin/discounts", label: "Discounts" },
+  { href: "/admin/broadcasts", label: "Broadcasts" },
   { href: "/admin/homepage", label: "Homepage & banners" },
   { href: "/admin/guides", label: "City guides" },
+  { href: "/admin/blog", label: "Blog" },
   { href: "/admin/events", label: "Event sync" },
   { href: "/admin/places", label: "Places" },
   { href: "/admin/claims", label: "Business claims" },
@@ -65,7 +67,7 @@ function AdminNav({ badges, pathname, onNav }: { badges: Badges; pathname: strin
 }
 
 export function AdminShell({ badges, userName, children }: { badges: Badges; userName: string; children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const [open, setOpen] = useState(false);
   return (
     <div className="min-h-dvh bg-ground md:grid md:grid-cols-[250px_1fr]">

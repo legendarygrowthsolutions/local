@@ -3,7 +3,8 @@ import type {
 } from "@/contracts";
 import type { Guide, GuideItem, Place } from "@/contracts";
 import type { Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, LedgerEntry, LedgerLine, LedgerTax, OpsEvent, OpsPermission, PassIncludes, Redemption, WalletBalance, WalletCard } from "@/contracts";
-import { CASH_PURSE, DEFAULT_RESCHEDULE, KOT_MODES } from "@/contracts";
+import { CASH_PURSE, DEFAULT_RESCHEDULE, HOST_PERMISSIONS, KOT_MODES } from "@/contracts";
+import type { HostPermission, TeamRole } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import type * as T from "./tables";
 
@@ -199,12 +200,19 @@ const EMPTY_HOST = {
   mode: "marketplace",
 } as Host;
 
-export const memberToRow = (m: HostMember): T.HostMembersTable => ({ ...m, createdAt: utc(m.createdAt), scope: m.scope ? JSON.stringify(m.scope) : null });
+export const memberToRow = (m: HostMember): T.HostMembersTable => ({ ...m, createdAt: utc(m.createdAt), scope: m.scope ? JSON.stringify(m.scope) : null, roleId: m.roleId ?? null });
 export const memberFromRow = (r: T.HostMembersTable): HostMember => ({
   ...r,
   role: r.role as HostMember["role"],
   status: r.status as HostMember["status"],
   scope: r.scope ? (JSON.parse(r.scope) as string[]) : null,
+  roleId: r.roleId ?? null,
+});
+export const teamRoleToRow = (r: TeamRole): T.HostRolesTable => ({ ...r, createdAt: utc(r.createdAt), permissions: JSON.stringify(r.permissions) });
+/** Unknown permission names (from a newer build, or removed ones) are dropped rather than trusted. */
+export const teamRoleFromRow = (r: T.HostRolesTable): TeamRole => ({
+  ...r,
+  permissions: (JSON.parse(r.permissions) as string[]).filter((p): p is HostPermission => (HOST_PERMISSIONS as readonly string[]).includes(p)),
 });
 
 // ---------- listings ----------
@@ -310,6 +318,7 @@ export const ticketToRow = (t: Omit<TicketType, "kind" | "itemKey" | "counterPri
   sold: t.sold,
   perOrderMax: t.perOrderMax,
   isPass: b(t.isPass || t.kind === "pass"),
+  gstRate: Math.round((t.gstPct ?? 0) * 100),
   sort,
   kind: t.kind ?? "standard",
   itemKey: t.itemKey ?? null,
@@ -342,6 +351,7 @@ export const ticketFromRow = (r: T.TicketTypesTable): TicketType => ({
   sold: num(r.sold),
   perOrderMax: num(r.perOrderMax),
   isPass: isTrue(r.isPass) || r.kind === "pass",
+  gstPct: num(r.gstRate ?? 0) / 100,
   kind: (r.kind ?? "standard") as TicketType["kind"],
   itemKey: r.itemKey ?? null,
   counterPrice: r.counterPrice == null ? null : fromPaise(r.counterPrice),
@@ -477,6 +487,7 @@ export const bookingToRow = (x: Booking): T.BookingsTable => ({
   discount: toPaise(x.price.discount),
   convenienceFee: toPaise(x.price.convenienceFee),
   gstOnFee: toPaise(x.price.gstOnFee),
+  gstOnTickets: toPaise(x.price.gstOnTickets ?? 0),
   total: toPaise(x.price.total),
   discountRule: x.price.discountRule ? j(x.price.discountRule) : null,
   couponCode: x.couponCode,
@@ -511,6 +522,7 @@ export const itemToRow = (bookingId: string, it: BookingItem, line: number): T.B
   label: it.label,
   qty: it.qty,
   unitPrice: toPaise(it.unitPrice),
+  gstRate: Math.round((it.gstPct ?? 0) * 100),
 });
 export const itemFromRow = (r: T.BookingItemsTable): BookingItem => ({
   ticketTypeId: r.ticketTypeId,
@@ -521,6 +533,7 @@ export const itemFromRow = (r: T.BookingItemsTable): BookingItem => ({
   label: r.label,
   qty: num(r.qty),
   unitPrice: fromPaise(r.unitPrice),
+  ...(num(r.gstRate ?? 0) > 0 ? { gstPct: num(r.gstRate) / 100 } : {}),
 });
 export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[]): Booking => ({
   id: r.id,
@@ -539,6 +552,7 @@ export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[])
     discount: fromPaise(r.discount),
     convenienceFee: fromPaise(r.convenienceFee),
     gstOnFee: fromPaise(r.gstOnFee),
+    ...(num(r.gstOnTickets ?? 0) > 0 ? { gstOnTickets: fromPaise(r.gstOnTickets!) } : {}),
     total: fromPaise(r.total),
     ...(r.discountRule ? { discountRule: pj<NonNullable<Booking["price"]["discountRule"]>>(r.discountRule, undefined as never) } : {}),
   },
@@ -566,7 +580,7 @@ export const bookingPatch = (p: Partial<Booking>) => {
   void _i;
   const full = bookingToRow({ ...EMPTY_BOOKING, ...rest, price: price ?? EMPTY_BOOKING.price });
   const out = pick(full, rest);
-  if (price) Object.assign(out, { subtotal: full.subtotal, discount: full.discount, convenienceFee: full.convenienceFee, gstOnFee: full.gstOnFee, total: full.total, discountRule: full.discountRule });
+  if (price) Object.assign(out, { subtotal: full.subtotal, discount: full.discount, convenienceFee: full.convenienceFee, gstOnFee: full.gstOnFee, gstOnTickets: full.gstOnTickets, total: full.total, discountRule: full.discountRule });
   return out;
 };
 const EMPTY_BOOKING = {
@@ -635,6 +649,7 @@ export const placeToRow = ({ rating: _r, ratingCount: _rc, ...p }: Place): T.Pla
   tags: j(p.tags),
   media: j(p.media),
   fsqCategories: j(p.fsqCategories),
+  editorial: p.editorial ? j(p.editorial) : null,
 });
 export const placeFromRow = (r: T.PlacesTable): Place => ({
   id: r.id,
@@ -667,6 +682,7 @@ export const placeFromRow = (r: T.PlacesTable): Place => ({
   googlePlaceId: r.googlePlaceId ?? null,
   googleBusinessStatus: (r.googleBusinessStatus ?? null) as Place["googleBusinessStatus"],
   googleCheckedAt: r.googleCheckedAt ?? null,
+  editorial: r.editorial == null ? null : pj<Place["editorial"]>(r.editorial, null),
   createdAt: r.createdAt,
   updatedAt: r.updatedAt,
   ...ratingFromRow(r),
@@ -677,6 +693,7 @@ export const placePatch = (p: Partial<Place>): Partial<T.PlacesTable> => {
   const { id: _id, rating: _r, ratingCount: _rc, ...rest } = p;
   const out: Record<string, unknown> = { ...rest };
   if ("openingHours" in rest) out.openingHours = rest.openingHours == null ? null : j(rest.openingHours);
+  if ("editorial" in rest) out.editorial = rest.editorial == null ? null : j(rest.editorial);
   for (const k of ["cuisines", "tags", "media", "fsqCategories"] as const) if (rest[k] !== undefined) out[k] = j(rest[k]);
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out as Partial<T.PlacesTable>;
@@ -855,4 +872,51 @@ export const opsEventToRow = (e: OpsEvent): T.OpsEventsTable => ({
 export const opsEventFromRow = (r: T.OpsEventsTable): OpsEvent => ({
   id: r.id, listingId: r.listingId, kind: r.kind, boothId: r.boothId ?? null, operatorId: r.operatorId, cardId: r.cardId ?? null, bookingId: r.bookingId ?? null,
   data: r.data ? pj<Record<string, unknown> | null>(r.data, null) : null, createdAt: r.createdAt,
+});
+
+// ---------- blog ----------
+export const blogAuthorToRow = (a: import("@/contracts").BlogAuthor): T.BlogAuthorsTable => ({ ...a, links: j(a.links ?? {}) });
+export const blogAuthorFromRow = (r: T.BlogAuthorsTable): import("@/contracts").BlogAuthor => ({
+  id: r.id,
+  slug: r.slug,
+  name: r.name,
+  role: r.role ?? null,
+  bio: r.bio,
+  avatarMediaId: r.avatarMediaId ?? null,
+  links: pj(r.links, {}),
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+});
+export const blogCategoryToRow = (c: import("@/contracts").BlogCategory): T.BlogCategoriesTable => ({ ...c });
+export const blogCategoryFromRow = (r: T.BlogCategoriesTable): import("@/contracts").BlogCategory => ({
+  id: r.id,
+  slug: r.slug,
+  name: r.name,
+  description: r.description ?? null,
+  sort: num(r.sort),
+  createdAt: r.createdAt,
+});
+export const blogPostToRow = (p: import("@/contracts").BlogPost): T.BlogPostsTable => {
+  const { tags: _tags, ...rest } = p;
+  void _tags;
+  return { ...rest, featured: b(p.featured), publishedAt: p.publishedAt ? utc(p.publishedAt) : null };
+};
+export const blogPostFromRow = (r: T.BlogPostsTable, tags: T.BlogPostTagsTable[]): import("@/contracts").BlogPost => ({
+  id: r.id,
+  slug: r.slug,
+  title: r.title,
+  excerpt: r.excerpt,
+  body: r.body,
+  coverMediaId: r.coverMediaId ?? null,
+  coverAlt: r.coverAlt ?? null,
+  authorId: r.authorId,
+  categoryId: r.categoryId ?? null,
+  tags: [...tags].sort((a, b) => num(a.position) - num(b.position)).map((t) => ({ name: t.tag, slug: t.tagSlug })),
+  featured: isTrue(r.featured),
+  seoTitle: r.seoTitle ?? null,
+  seoDescription: r.seoDescription ?? null,
+  status: r.status === "published" ? "published" : "draft",
+  publishedAt: r.publishedAt ?? null,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
 });

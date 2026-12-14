@@ -13,7 +13,7 @@ export const TAB_PERMISSION: Record<Exclude<OpsTab, "shift">, OpsPermission> = {
 export const ACTION_PERMISSION = { loadCredits: "issue_card", block: "issue_card", replace: "issue_card", refund: "refund", compTopup: "comp_topup" } as const satisfies Record<string, OpsPermission>;
 
 const BY_BOOTH: Record<BoothType, OpsTab[]> = {
-  gate: ["scan"],
+  gate: ["scan", "issue", "topup", "lookup"],
   desk: ["scan", "issue", "sell", "lookup"],
   topup: ["topup", "lookup"],
   fnb: ["charge", "menu", "lookup"],

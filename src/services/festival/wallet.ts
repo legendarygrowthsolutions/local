@@ -5,7 +5,7 @@ import type { z } from "zod";
 import {
   CASH_PURSE, itemPurse, parsePurse,
   type LedgerEntry, type LedgerLine, type LedgerTax, type LedgerType, type OpsBlockCardSchema, type OpsCardHolderSchema, type OpsCardTagSchema, type OpsCardView, type OpsChargeResult, type OpsChargeSchema, type OpsIssueCardSchema,
-  type OpsLoadCreditsSchema, type OpsRefundSchema, type OpsReplaceCardSchema, type OpsTopupSchema, type OpsUseCreditSchema, type WalletCard, type WalletConfig, type WalletMethod,
+  type OpsLoadCreditsSchema, type OpsRefundSchema, type OpsReplaceCardSchema, type OpsTopupSchema, type OpsUseCreditResult, type OpsUseCreditSchema, type WalletCard, type WalletConfig, type WalletMethod,
 } from "@/contracts";
 import { repo } from "@/repositories";
 import { newId } from "@/lib/crypto";
@@ -14,7 +14,7 @@ import { accountForPhone } from "./accounts";
 import { festivalOf, isSharedWalkIn, opsDay, todaySession } from "./config";
 import { guestView } from "./guest";
 import { ENTITLED } from "./lines";
-import { assertOps, canWorkBooth, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
+import { assertOps, canWorkBooth, opsBooth, seesCardRow, withOpsRequest, type OpsContext } from "./ops-context";
 import { assertAnyOps, assertTotal, assertVersion, LOOKUP_PERMISSIONS, opsError, r2, sameMoney, staleCatalog, TAG_PERMISSIONS } from "./state";
 import { knownTags, tagKeysFor } from "./tags";
 
@@ -144,12 +144,14 @@ async function isLinked(card: Pick<WalletCard, "userId">): Promise<boolean> {
 /** Everything a staff screen shows for a card: money, credits, its latest ledger rows and its guest. */
 export async function cardView(ctx: OpsContext, card: WalletCard, now: Date): Promise<OpsCardView> {
   const listingId = ctx.listing.id;
-  const [balances, recent, sessions, tickets] = await Promise.all([
+  const [balances, history, sessions, tickets] = await Promise.all([
     repo.festival.balances.listByCard(card.id),
     repo.festival.ledger.listByCard(card.id, 20),
     repo.listings.sessions([listingId]),
     repo.listings.ticketTypes([listingId]),
   ]);
+  // A stall only sees the card's history at its own booths: what the guest spent elsewhere isn't its business.
+  const recent = history.filter((r) => seesCardRow(ctx, r.boothId));
   const today = todaySession(sessions, now);
   const labels = new Map<string, string>();
   for (const t of tickets) {
@@ -500,10 +502,25 @@ export async function chargeCard(ctx: OpsContext, uid: string, input: z.infer<ty
 }
 
 /**
- * Take credits for an activity booth's item from a card: today's dated credit first, then the
- * undated (pass) one. Never touches money, and nothing but this booth's item.
+ * The add-on a guest can buy at an activity booth when their card has no credit left: the booth's
+ * item at counter price, today's dated one first, else an undated one. Null when there is none to sell.
  */
-export async function useCredit(ctx: OpsContext, uid: string, input: z.infer<typeof OpsUseCreditSchema>, now = new Date()): Promise<OpsCardView> {
+async function boothAddon(ctx: OpsContext, itemKey: string, todayId: string | null): Promise<{ name: string; sessionId: string | null; unitPrice: number } | null> {
+  const tickets = (await repo.listings.ticketTypes([ctx.listing.id])).filter((t) => t.kind === "addon" && t.itemKey === itemKey && t.channel !== "online");
+  const t = (todayId ? tickets.find((x) => x.sessionId === todayId) : undefined) ?? tickets.find((x) => !x.sessionId);
+  if (!t) return null;
+  return { name: t.name, sessionId: t.sessionId, unitPrice: r2(t.counterPrice ?? t.price) };
+}
+
+/**
+ * Take credits for an activity booth's item from a card: today's dated credit first, then the
+ * undated (pass) one. Nothing but this booth's item.
+ *
+ * When the card holds too few credits, the rest are bought on the same tap with the card's money:
+ * a `charge` on the cash purse at the add-on's counter price, a `credit_load` of the units bought
+ * (its `refId` = that charge), then the `credit_use`. Not enough money either: nothing is taken.
+ */
+export async function useCredit(ctx: OpsContext, uid: string, input: z.infer<typeof OpsUseCreditSchema>, now = new Date()): Promise<OpsUseCreditResult> {
   assertOps(ctx, "charge", input.boothId);
   return withOpsRequest(ctx, input.idempotencyKey, "use_credit", async () => {
     const booth = await opsBooth(ctx, input.boothId, "charge");
@@ -515,19 +532,44 @@ export async function useCredit(ctx: OpsContext, uid: string, input: z.infer<typ
     const purses = [...(today ? [itemPurse(booth.itemKey, today.id)] : []), itemPurse(booth.itemKey)];
     let left = input.qty;
     let available = 0;
+    const take = async (purse: string, qty: number) => {
+      const after = await repo.festival.balances.debit(card.id, purse, qty);
+      if (after === null) return false;
+      await writeLedger(run, card, { purse, type: "credit_use", amount: -qty, balanceAfter: after, items: [{ itemId: null, name: booth.name, qty, unitPrice: 0 }], bookingId: card.bookingId });
+      return true;
+    };
     for (const purse of purses) {
       const have = await repo.festival.balances.get(card.id, purse);
       available += have;
-      const take = Math.min(have, left);
-      if (take <= 0) continue;
-      const after = await repo.festival.balances.debit(card.id, purse, take);
+      const n = Math.min(have, left);
+      if (n <= 0) continue;
       // Lost a race for the same credit: stop here and refuse below (which undoes anything taken so far).
-      if (after === null) break;
-      left -= take;
-      await writeLedger(run, card, { purse, type: "credit_use", amount: -take, balanceAfter: after, items: [{ itemId: null, name: booth.name, qty: take, unitPrice: 0 }], bookingId: card.bookingId });
+      if (!(await take(purse, n))) break;
+      left -= n;
     }
-    if (left > 0) throw opsError("no_credit", available > 0 ? `Only ${available} credit${available === 1 ? "" : "s"} for ${booth.name} on this card` : `No credit for ${booth.name} on this card today`, { available });
-    return cardView(ctx, card, now);
+
+    let bought: OpsUseCreditResult["bought"] = null;
+    if (left > 0) {
+      const addon = await boothAddon(ctx, booth.itemKey, today?.id ?? null);
+      const noCredit = (extra: Record<string, unknown> = {}, why?: string) =>
+        opsError("no_credit", why ?? (available > 0 ? `Only ${available} credit${available === 1 ? "" : "s"} for ${booth.name} on this card` : `No credit for ${booth.name} on this card today`), { available, ...extra });
+      if (!addon) throw noCredit();
+      const amount = r2(addon.unitPrice * left);
+      const cash = amount > 0 ? await repo.festival.balances.debit(card.id, CASH_PURSE, amount) : await repo.festival.balances.get(card.id, CASH_PURSE);
+      if (cash === null) {
+        const balance = await repo.festival.balances.get(card.id, CASH_PURSE);
+        const shortBy = r2(amount - balance);
+        throw noCredit({ unitPrice: addon.unitPrice, toBuy: left, amount, balance, shortBy }, `${available > 0 ? `Only ${available} credit${available === 1 ? "" : "s"}` : "No credit"} for ${booth.name}, and not enough money to buy ${left === 1 ? "one" : left}: ₹${amount} needed, ₹${balance} on the card`);
+      }
+      const line = { itemId: null, name: addon.name, qty: left, unitPrice: addon.unitPrice };
+      const charge = await writeLedger(run, card, { purse: CASH_PURSE, type: "charge", amount: -amount, balanceAfter: cash, items: [line], bookingId: card.bookingId });
+      const purse = itemPurse(booth.itemKey, addon.sessionId);
+      const loaded = await repo.festival.balances.credit(card.id, purse, left);
+      await writeLedger(run, card, { purse, type: "credit_load", amount: left, balanceAfter: loaded, items: [line], refId: charge.id, bookingId: card.bookingId });
+      if (!(await take(purse, left))) throw new ServiceError(409, "conflict", "The card was used just now. Try again.");
+      bought = { qty: left, unitPrice: addon.unitPrice, amount };
+    }
+    return { ...(await cardView(ctx, card, now)), bought };
   });
 }
 

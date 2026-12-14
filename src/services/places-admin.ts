@@ -1,10 +1,11 @@
 import "server-only";
 import { z } from "zod";
 import type { Host, Place, PlaceAdminQuery, PlaceBulkInput } from "@/contracts";
-import { PlacePatchSchema } from "@/contracts";
+import { editorialIsEmpty, PlacePatchSchema } from "@/contracts";
 import { PLACE_TYPES } from "@/lib/places";
 import { repo } from "@/repositories";
 import type { HostContext } from "./host";
+import { assertCan } from "./host-permissions";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { storeImages } from "./media";
 
@@ -57,6 +58,22 @@ async function toPatch(ownerId: string, input: PlaceEditInput, place: Place): Pr
     const v = await repo.venues.byId(patch.venueId);
     if (!v) throw badRequest("No venue with that id");
   }
+  if (patch.editorial !== undefined) {
+    const e = patch.editorial;
+    if (e) {
+      const picks: string[] = [];
+      for (const id of new Set(e.picks)) {
+        if (id === place.id) continue;
+        const p = await repo.places.byId(id);
+        if (!p) throw badRequest("One of the recommended places no longer exists");
+        picks.push(id);
+      }
+      e.picks = picks;
+      e.notes = e.notes?.trim() || null;
+      e.picksNote = e.picksNote?.trim() || null;
+    }
+    patch.editorial = editorialIsEmpty(e) && !e?.picksNote ? null : e;
+  }
   return patch;
 }
 
@@ -73,6 +90,17 @@ export interface AdminPlaceRow {
   brand: { id: string; slug: string; name: string; claimed: boolean; status: Host["status"] } | null;
   /** Other places of the same brand (any city). */
   siblings: number;
+  /** The editorial picks, resolved for the editor (missing ones left out). */
+  picks: AdminPickRef[];
+}
+
+/** A place as the editorial picker shows it. */
+export interface AdminPickRef {
+  id: string;
+  name: string;
+  type: string;
+  city: string;
+  area: string | null;
 }
 
 export async function adminPlaces(query: PlaceAdminQuery) {
@@ -99,6 +127,19 @@ export async function adminPlaces(query: PlaceAdminQuery) {
   for (const cityId of new Set(items.map((p) => p.cityId))) for (const a of await repo.areas.listByCity(cityId)) areaNames.set(a.id, a.name);
   const siblingCounts = new Map<string, number>();
   for (const hostId of brands.keys()) siblingCounts.set(hostId, (await repo.places.listByHost(hostId, { includeHidden: true })).length);
+  const pickIds = [...new Set(items.flatMap((p) => p.editorial?.picks ?? []))];
+  const pickPlaces = new Map((await Promise.all(pickIds.map((id) => repo.places.byId(id)))).filter((p): p is Place => !!p).map((p) => [p.id, p]));
+  const loaded = new Set(items.map((p) => p.cityId));
+  for (const cityId of new Set([...pickPlaces.values()].map((p) => p.cityId))) {
+    if (!loaded.has(cityId)) for (const a of await repo.areas.listByCity(cityId)) areaNames.set(a.id, a.name);
+  }
+  const pickRef = (p: Place): AdminPickRef => ({
+    id: p.id,
+    name: p.name,
+    type: PLACE_TYPES[p.type]?.label ?? p.type,
+    city: cities.find((x) => x.id === p.cityId)?.name ?? "",
+    area: p.areaId ? areaNames.get(p.areaId) ?? null : null,
+  });
   const rows: AdminPlaceRow[] = items.map((p) => {
     const c = cities.find((x) => x.id === p.cityId);
     const b = brands.get(p.hostId);
@@ -109,6 +150,7 @@ export async function adminPlaces(query: PlaceAdminQuery) {
       area: p.areaId ? areaNames.get(p.areaId) ?? null : null,
       brand: b ? { id: b.id, slug: b.slug, name: b.brandName, claimed: b.claimed, status: b.status } : null,
       siblings: Math.max(0, (siblingCounts.get(p.hostId) ?? 1) - 1),
+      picks: (p.editorial?.picks ?? []).map((id) => pickPlaces.get(id)).filter((x): x is Place => !!x).map(pickRef),
     };
   });
   return {
@@ -208,7 +250,7 @@ export const placeTypeOptions = () => Object.values(PLACE_TYPES).map((t) => ({ i
 // ---------------------------------------------------------------------------
 
 function assertPlaceOwner(ctx: HostContext) {
-  if (!ctx.isOwner) throw forbidden("Only the owner can edit locations");
+  assertCan(ctx, "locations");
   if (ctx.host.status !== "approved") throw forbidden("Your host account isn't approved yet");
 }
 

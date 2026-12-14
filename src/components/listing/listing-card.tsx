@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { coverTransitionName } from "@/lib/transitions";
 import { Star } from "lucide-react";
 import { SaveButton } from "./save-button";
+import { useDesign } from "@/components/design-context";
+import { ListingCardV2 } from "@/components/v2/listing-card-v2";
 
 export function UrgencyTag({ label, className }: { label: string; className?: string }) {
   const soldOut = label === "Sold out";
@@ -65,6 +67,8 @@ function Price({ card, className }: { card: Card; className?: string }) {
  */
 export function ListingCard({ card, layout = "poster", priority }: { card: Card; layout?: "poster" | "feature" | "row"; priority?: boolean }) {
   const { arm, wrap } = useMorph(card.id);
+  const design = useDesign();
+  if (design === "v2") return <ListingCardV2 card={card} layout={layout} priority={priority} />;
   const label = card.subcategoryLabel ?? card.categoryLabel;
   const common = { href: card.href, onPointerDown: arm, onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && arm() };
 

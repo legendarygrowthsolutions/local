@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { usePagePath } from "@/lib/use-page-path";
 import { INTRO_COOKIE } from "@/lib/theme";
 import { SITE_TAGLINE } from "@/lib/utils";
 
@@ -16,14 +17,14 @@ const LAMP = "url(/brand/tonite-spotlight-plum.svg) center / contain no-repeat";
  * The motion is CSS only (globals.css, .intro-*); with reduced motion on it ends at once.
  */
 // Working screens and mid-task links open straight away: the intro is for people arriving to browse.
-const QUIET = /^\/(?:admin|ops|host|book|me|x|login|onboarding|claim|organiser|legal)(?:\/|$)/;
+export const QUIET = /^\/(?:admin|ops|host|book|me|x|login|onboarding|claim|organiser|legal)(?:\/|$)/;
 
 // Same canvas as the wordmark, so only the i appears to change.
 const SWAPS = ["sports", "supper", "open-mic"].map((k) => `url(/brand/tonite-${k}-aligned.svg) center / contain no-repeat`);
 
 export function IntroSplash({ firstVisit }: { firstVisit: boolean }) {
   const debug = ["true", "1"].includes(useSearchParams().get("debug")?.toLowerCase() ?? "");
-  const quiet = QUIET.test(usePathname());
+  const quiet = QUIET.test(usePagePath());
   const [done, setDone] = useState(false);
   const show = !done && (debug || (firstVisit && !quiet));
 

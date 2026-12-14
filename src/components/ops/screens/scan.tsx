@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { Camera, CameraOff, CreditCard, ScanLine, ShoppingBag } from "lucide-react";
+import { Camera, CameraOff, CreditCard, ScanLine, ShoppingBag, Wallet } from "lucide-react";
 import type { OpsCardView, OpsEntitlementView, OpsScanResult } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
@@ -11,10 +11,11 @@ import { describeOpsError, isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
 import { classifyRead } from "@/lib/ops/reader";
 import { useCardReader } from "@/lib/ops/use-card-reader";
+import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { cn } from "@/lib/utils";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, ErrorNote, ManualEntry, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, type Tone } from "../ui";
+import { BigStepper, Card, ErrorNote, KeyButton, ManualEntry, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, type Tone } from "../ui";
 
 const CAMERA_HINT: Record<CameraState, string> = {
   idle: "Use the handheld scanner, or start the camera",
@@ -56,6 +57,8 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   const [admitted, setAdmitted] = useState<{ qty: number; name: string } | null>(null);
   const admit = useOpsAction<OpsScanResult>();
   const { reset: resetAdmit } = admit;
+  /** This operator can give out cards here: after admitting, the guest stays up for the card step instead of clearing. */
+  const cardStep = can("issue_card") && state.wallet.enabled;
 
   const scan = useMutation({
     mutationFn: (code: string) => opsFetch<OpsScanResult>(path("scan"), { body: { code, boothId: booth?.id ?? null } }),
@@ -75,8 +78,12 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
     mutationFn: (uid: string) => opsFetch<OpsCardView>(path("cards", uid)),
     onSuccess: (c) => (c.booking ? scan.mutate(c.booking.code) : nav.go({ tab: "lookup", uid: c.card.uid })),
     onError: (e, uid) => {
+      const fresh = isOpsError(e, "card_not_found");
+      // A blank card tapped while a guest is up: issue it to them.
+      const g = result?.booking;
+      if (fresh && g && result?.verdict !== "invalid" && cardStep) return nav.go({ tab: "issue", guest: g, uid });
       signal("bad");
-      toast.error(isOpsError(e, "card_not_found") ? `Card ${uid} hasn't been issued for this event` : "Couldn't read that card");
+      toast.error(fresh ? `Card ${uid} hasn't been issued for this event` : "Couldn't read that card");
     },
   });
   const { mutate: runScan } = scan;
@@ -106,16 +113,16 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
     if (autoStart) void startCamera();
   }, [initialCode, runScan, autoStart, startCamera]);
 
-  // After a successful admit: show it, then clear for the next guest.
+  // After a successful admit: show it, then clear for the next guest (unless the card step follows).
   useEffect(() => {
-    if (!admitted) return;
+    if (!admitted || cardStep) return;
     const t = window.setTimeout(() => {
       setAdmitted(null);
       setResult(null);
       resetAdmit();
     }, 1500);
     return () => window.clearTimeout(t);
-  }, [admitted, resetAdmit]);
+  }, [admitted, cardStep, resetAdmit]);
 
   const setCamera = (on: boolean) => {
     try {
@@ -129,6 +136,17 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   const entry = guest?.entryToday ?? null;
   const today = state.sessions.find((s) => s.id === state.todaySessionId)?.label ?? "today";
   const canAdmit = result?.verdict === "ok" && !!entry && entry.remaining > 0;
+  const activeCards = guest?.cards.filter((c) => c.status === "active") ?? [];
+  const next = () => {
+    setAdmitted(null);
+    setResult(null);
+    admit.reset();
+  };
+
+  // Keyboard: Enter admits, + / − change how many, Esc clears for the next guest; I / S / V are on their buttons.
+  const maxNow = canAdmit && entry ? entry.remaining : 0;
+  useShortcut({ keys: ["+", "ArrowUp"], label: "Admit one more", enabled: maxNow > 1 && !admit.busy && !admitted, run: () => setQty((q) => Math.min(maxNow, q + 1)) });
+  useShortcut({ keys: ["-", "ArrowDown"], label: "Admit one fewer", enabled: maxNow > 1 && !admit.busy && !admitted, run: () => setQty((q) => Math.max(1, Math.min(maxNow, q) - 1)) });
 
   const doAdmit = () => {
     if (!entry || !guest) return;
@@ -147,6 +165,58 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
     );
   };
 
+  const canTopup = can("topup") && state.wallet.enabled;
+  const guestExtras = guest && (
+    <>
+      {(guest.addons.length > 0 || guest.entries.length > 1) && (
+        <Card>
+          <SectionTitle>Bought</SectionTitle>
+          <ul className="flex flex-col divide-y divide-line text-base">
+            {[...guest.entries, ...guest.addons].map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+                <span className={cn("min-w-0", !e.validToday && "text-muted")}>{e.qty} × {entitlementLine(e)}</span>
+                <span className="shrink-0 text-right text-sm font-semibold">
+                  {e.remaining > 0 ? <span className="text-free">{e.remaining} unused</span> : <span className="text-muted">none left</span>}
+                  {e.used > 0 && <span className="block font-normal text-muted">{e.used} {e.kind === "entry" ? "entered" : "used / on card"}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {guest.cards.length > 0 ? (
+        <Card>
+          <SectionTitle>Cards</SectionTitle>
+          <ul className="flex flex-col gap-2">
+            {guest.cards.map((c) => (
+              <li key={c.id} className="flex items-stretch gap-2">
+                <button type="button" disabled={!can("lookup")} onClick={() => nav.go({ tab: "lookup", uid: c.uid })} className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl bg-field px-3 py-2 text-left text-base">
+                  <span className="truncate font-mono font-semibold">{c.uid}{c.status !== "active" && <span className="ml-2 font-sans text-sm font-semibold uppercase text-danger">{c.status}</span>}</span>
+                  <span className="font-semibold tabular-nums">{rupees(c.cash)}</span>
+                </button>
+                {canTopup && c.status === "active" && (
+                  <Button variant="secondary" className="h-auto min-h-12 shrink-0" onClick={() => nav.go({ tab: "topup", uid: c.uid })}><Wallet className="size-5" /> Top up</Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : (
+        cardStep && <p className="rounded-2xl bg-field px-4 py-3 text-base font-semibold">No card yet for this guest. Tap a new card on the reader to issue it to them.</p>
+      )}
+      {cardStep || can("sell") ? (
+        <div className="grid grid-cols-2 gap-2">
+          {cardStep && (
+            <KeyButton size="lg" variant="secondary" className="h-14" shortcut="i" onClick={() => nav.go({ tab: "issue", guest })}><CreditCard className="size-5" /> {activeCards.length ? "Issue another card" : "Issue card"}</KeyButton>
+          )}
+          {can("sell") && (
+            <KeyButton size="lg" variant="secondary" className="h-14" shortcut="s" onClick={() => nav.go({ tab: "sell", guest })}><ShoppingBag className="size-5" /> Sell add-on</KeyButton>
+          )}
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="grid gap-4 md:grid-cols-2 md:items-start">
       <div className={cn("flex flex-col gap-3", (result || admitted) && "order-last md:order-none")}>
@@ -155,15 +225,16 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
           {!live && <ScanLine className="absolute left-1/2 top-6 size-12 -translate-x-1/2 text-white/25" aria-hidden />}
           <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-4 text-center text-white">
             <p className="text-base [text-shadow:0_1px_4px_rgba(0,0,0,.6)]" aria-live="polite">{scan.isPending || byCard.isPending ? "Checking…" : CAMERA_HINT[cameraState]}</p>
-            <Button variant="onDark" size="lg" className="h-12" onClick={() => setCamera(!live)} disabled={cameraState === "unsupported"}>
+            <KeyButton variant="onDark" size="lg" className="h-12" shortcut="v" onClick={() => setCamera(!live)} disabled={cameraState === "unsupported"}>
               {live ? <><CameraOff className="size-5" /> Stop camera</> : <><Camera className="size-5" /> Scan with camera</>}
-            </Button>
+            </KeyButton>
           </div>
         </div>
         <ManualEntry
           label="Type booking code"
           placeholder="Booking code, e.g. LCL7Q2KX"
           button="Find"
+          shortcut={["/", "b"]}
           onSubmit={(v) => {
             const read = classifyRead(v);
             if (read?.kind === "ticket") lookup(read.code);
@@ -175,9 +246,21 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
 
       <div className="flex flex-col gap-3" aria-live="polite">
         {admitted ? (
-          <ResultPanel tone="ok" title={`Admitted ${admitted.qty}`} sub={admitted.name} big={admitted.qty === 1 ? "1 person in" : `${admitted.qty} people in`}>
-            <p className="text-base font-semibold">Ready for the next guest…</p>
-          </ResultPanel>
+          <>
+            <ResultPanel tone="ok" title={`Admitted ${admitted.qty}`} sub={admitted.name} big={admitted.qty === 1 ? "1 person in" : `${admitted.qty} people in`}>
+              {cardStep ? (
+                <>
+                  {activeCards.length > 0 && (
+                    <p className="text-lg font-semibold">{activeCards.length === 1 ? `Has card ${activeCards[0].uid} · ${rupees(activeCards[0].cash)}` : `Has ${activeCards.length} cards`}</p>
+                  )}
+                  <PanelButton autoFocus shortcut={["Enter", "Escape"]} onClick={next}>Next guest</PanelButton>
+                </>
+              ) : (
+                <p className="text-base font-semibold">Ready for the next guest…</p>
+              )}
+            </ResultPanel>
+            {cardStep && guestExtras}
+          </>
         ) : admit.unsure || (admit.state.status === "pending" && admit.state.attempts > 1) ? (
           <UnsureRetry action={admit} what="the admission" />
         ) : result ? (
@@ -209,61 +292,17 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
                       <BigStepper value={Math.min(qty, entry.remaining)} min={1} max={entry.remaining} onChange={setQty} label="people to admit" />
                     </div>
                   )}
-                  <PanelButton className="h-20 text-2xl font-semibold" autoFocus loading={admit.pending} onClick={doAdmit}>
+                  <PanelButton className="h-20 text-2xl font-semibold" autoFocus shortcut="Enter" loading={admit.pending} onClick={doAdmit}>
                     Admit {Math.min(qty, entry.remaining)}
                   </PanelButton>
                 </>
               )}
-              <Button size="lg" block variant="ghost" className="h-12 text-current hover:bg-white/15" disabled={admit.pending} onClick={() => { setResult(null); admit.reset(); }}>
+              <KeyButton size="lg" block variant="ghost" className="h-12 text-current hover:bg-white/15" shortcut="Escape" disabled={admit.pending} onClick={next}>
                 Next guest
-              </Button>
+              </KeyButton>
             </ResultPanel>
 
-            {guest && (
-              <>
-                {(guest.addons.length > 0 || guest.entries.length > 1) && (
-                  <Card>
-                    <SectionTitle>Bought</SectionTitle>
-                    <ul className="flex flex-col divide-y divide-line text-base">
-                      {[...guest.entries, ...guest.addons].map((e) => (
-                        <li key={e.id} className="flex items-center justify-between gap-3 py-2">
-                          <span className={cn("min-w-0", !e.validToday && "text-muted")}>{e.qty} × {entitlementLine(e)}</span>
-                          <span className="shrink-0 text-right text-sm font-semibold">
-                            {e.remaining > 0 ? <span className="text-free">{e.remaining} unused</span> : <span className="text-muted">none left</span>}
-                            {e.used > 0 && <span className="block font-normal text-muted">{e.used} {e.kind === "entry" ? "entered" : "used / on card"}</span>}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </Card>
-                )}
-                {guest.cards.length > 0 && (
-                  <Card>
-                    <SectionTitle>Cards</SectionTitle>
-                    <ul className="flex flex-col gap-2">
-                      {guest.cards.map((c) => (
-                        <li key={c.id}>
-                          <button type="button" disabled={!can("lookup")} onClick={() => nav.go({ tab: "lookup", uid: c.uid })} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-field px-3 py-2 text-left text-base">
-                            <span className="font-mono font-semibold">{c.uid}{c.status !== "active" && <span className="ml-2 font-sans text-sm font-semibold uppercase text-danger">{c.status}</span>}</span>
-                            <span className="font-semibold tabular-nums">{rupees(c.cash)}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </Card>
-                )}
-                {(can("issue_card") && state.wallet.enabled) || can("sell") ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {can("issue_card") && state.wallet.enabled && (
-                      <Button size="lg" variant="secondary" className="h-14" onClick={() => nav.go({ tab: "issue", guest })}><CreditCard className="size-5" /> Issue card</Button>
-                    )}
-                    {can("sell") && (
-                      <Button size="lg" variant="secondary" className="h-14" onClick={() => nav.go({ tab: "sell", guest })}><ShoppingBag className="size-5" /> Sell add-on</Button>
-                    )}
-                  </div>
-                ) : null}
-              </>
-            )}
+            {guestExtras}
           </>
         ) : (
           <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">

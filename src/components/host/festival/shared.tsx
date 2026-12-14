@@ -161,7 +161,7 @@ export const CHANNELS: [SalesChannel, string][] = [
 
 /** Booth types in the order they are listed, in plain language (from the contract's notes). */
 export const BOOTH_TYPES: { type: BoothType; label: string; plural: string; about: string }[] = [
-  { type: "gate", label: "Gate", plural: "Gates", about: "Scans ticket QR codes and lets people in." },
+  { type: "gate", label: "Gate", plural: "Gates", about: "Scans ticket QR codes and lets people in, and can give them a card or top one up." },
   { type: "desk", label: "Help desk", plural: "Help desks", about: "Hands out tap cards, puts bought add-ons on them, and sells tickets and add-ons at the counter." },
   { type: "topup", label: "Top-up counter", plural: "Top-up counters", about: "Adds money to tap cards." },
   { type: "fnb", label: "Food & drinks", plural: "Food & drinks", about: "Takes payment from tap cards for items on its menu." },
@@ -169,7 +169,8 @@ export const BOOTH_TYPES: { type: BoothType; label: string; plural: string; abou
 ];
 
 export const STAFF_PRESETS: { label: string; permissions: OpsPermission[] }[] = [
-  { label: "Gate", permissions: ["scan", "lookup"] },
+  { label: "Gate", permissions: ["scan", "issue_card", "topup", "lookup"] },
+  { label: "Gate (scan only)", permissions: ["scan", "lookup"] },
   { label: "Help desk", permissions: ["scan", "issue_card", "sell", "lookup"] },
   { label: "Top-up counter", permissions: ["topup", "lookup"] },
   { label: "Food / activity booth", permissions: ["charge", "lookup"] },

@@ -302,7 +302,7 @@ export async function getHome(citySlug: string, user: User | null, now = new Dat
   );
   // One rail per event genre that has enough on, then days out.
   const eventsCat = ctx.categories.find((c) => c.slug === "events" && c.parentId === null);
-  const GENRE_TITLES: Record<string, string> = { music: "Live music", comedy: "Stand-up & comedy", theatre: "Plays & storytelling", festivals: "Garba & festivals", "open-mics": "Open mics & poetry" };
+  const GENRE_TITLES: Record<string, string> = { music: "Live music", comedy: "Stand-up & comedy", theatre: "Plays & storytelling", festivals: "Festive events", "open-mics": "Open mics & poetry" };
   for (const sub of ctx.categories.filter((c) => c.parentId === eventsCat?.id).sort((a, b) => a.sort - b.sort)) {
     push(
       { id: `genre-${sub.slug}`, title: GENRE_TITLES[sub.slug] ?? sub.name, href: `/${city.slug}/events/${sub.slug}`, layout: "carousel" },

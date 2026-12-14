@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Banknote, CalendarClock, Clock, IndianRupee, MessageSquare, Plus, Trash2, UserX, XCircle } from "lucide-react";
-import { useAddCharge, useExtendBooking, useHostBookingDetail, useHostCancel, useHostReschedule, useMarkNoShow, useMarkPaid, useRemoveCharge, useSchedule, useSetBookingNotes, useSettleDue, useUndoNoShow } from "@/lib/api/host-hooks";
+import { Banknote, CalendarClock, Clock, IndianRupee, Mail, MessageSquare, Plus, Trash2, UserX, XCircle } from "lucide-react";
+import { useAddCharge, useExtendBooking, useHostBookingDetail, useHostCancel, useHostReschedule, useMarkNoShow, useMarkPaid, useRemoveCharge, useResendTicket, useSchedule, useSetBookingNotes, useSettleDue, useUndoNoShow } from "@/lib/api/host-hooks";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { BookingStatusPill, maskPhone } from "./bits";
 import { Field, METHOD_LABEL, Seg, Toggle, inputCls } from "./ops-ui";
 
-type Mode = "view" | "extend" | "charge" | "settle" | "cancel" | "move" | "notes" | "paid" | "no_show";
+type Mode = "view" | "extend" | "charge" | "settle" | "cancel" | "move" | "notes" | "paid" | "no_show" | "resend";
 
 /** Everything the team can do with one booking: see it, extend it, add charges, collect, move, cancel. */
 export function BookingActionsSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -46,6 +46,8 @@ export function BookingActionsSheet({ id, onClose }: { id: string | null; onClos
         <MarkPaid id={id} d={d} done={() => setMode("view")} />
       ) : mode === "no_show" ? (
         <NoShow id={id} d={d} done={() => setMode("view")} />
+      ) : mode === "resend" ? (
+        <ResendTicket id={id} d={d} done={() => setMode("view")} />
       ) : (
         <Notes id={id} d={d} done={() => setMode("view")} />
       )}
@@ -130,6 +132,7 @@ function View({ d, setMode }: { d: Detail; setMode: (m: Mode) => void }) {
         {d.can.edit && <Action icon={Plus} label="Add a charge" onClick={() => setMode("charge")} />}
         {d.can.settle && !d.can.markPaid && <Action icon={IndianRupee} label="Collect due" onClick={() => setMode("settle")} />}
         {d.can.reschedule && <Action icon={CalendarClock} label="Move booking" onClick={() => setMode("move")} />}
+        {d.can.resendTicket && <Action icon={Mail} label="Resend ticket" onClick={() => setMode("resend")} />}
         <Action icon={MessageSquare} label={d.notes ? "Edit notes" : "Add notes"} onClick={() => setMode("notes")} />
         {d.can.cancel && <Action icon={XCircle} label="Cancel booking" danger onClick={() => setMode("cancel")} />}
       </div>
@@ -324,8 +327,10 @@ function Cancel({ id, d, done }: { id: string; d: Detail; done: () => void }) {
   return (
     <div className="flex flex-col gap-4 pb-4">
       <Back onClick={done} />
-      {d.online ? (
+      {d.online && d.can.refund ? (
         <Seg label="Refund of the ticket value" value={pct} onChange={setPct} options={[["100", "Full"], ["50", "Half"], ["0", "None"]]} size="sm" />
+      ) : d.online ? (
+        <p className="text-sm text-muted">The guest gets a {d.hostCancelRefundPct}% refund of the ticket value, your cancellation setting.</p>
       ) : (
         <p className="text-sm text-muted">This was paid at the venue{d.amountDue ? " (part still due)" : ""}. Any refund is settled by hand; the booking is marked cancelled and the slot opens up.</p>
       )}
@@ -396,6 +401,24 @@ function Move({ id, d, done }: { id: string; d: Detail; done: () => void }) {
       </Field>
       <Button size="lg" block loading={m.isPending} disabled={startMins === null || !court} onClick={() => m.mutate({ to: { date, startMins: startMins!, resourceId: court!.resource.id }, notify: true }, { onSuccess: () => (toast.success("Booking moved. The guest has been told."), done()), onError: (e) => toast.error(e.message) })}>
         Move booking
+      </Button>
+    </div>
+  );
+}
+
+function ResendTicket({ id, d, done }: { id: string; d: Detail; done: () => void }) {
+  const [email, setEmail] = useState(d.guestEmail ?? "");
+  const m = useResendTicket(id);
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const send = () => m.mutate(email.trim(), { onSuccess: (r) => (toast.success(`Ticket sent to ${r.to}`), done()), onError: (e) => toast.error(e.message) });
+  return (
+    <div className="flex flex-col gap-4 pb-4">
+      <Back onClick={done} />
+      <Field label="Send the ticket to" hint={d.guestEmail ? "The email the guest gave. Change it to send somewhere else." : "No email on this booking yet. It will be saved for later updates."}>
+        <input type="email" inputMode="email" autoComplete="off" className={inputCls} maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && valid && send()} placeholder="guest@example.com" autoFocus />
+      </Field>
+      <Button size="lg" block loading={m.isPending} disabled={!valid} onClick={send}>
+        <Mail className="size-4" /> Send ticket
       </Button>
     </div>
   );

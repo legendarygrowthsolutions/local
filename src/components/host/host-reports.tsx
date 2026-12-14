@@ -22,11 +22,12 @@ const inr = (v: number | null, free = "") => (v === null ? "" : formatINR(v, { f
  * One hue (brand teal) for magnitude, a neutral for the second series, text in ink tokens: the
  * bars carry the numbers, the tables beneath carry the exact values.
  */
-export function HostReports({ isOwner }: { isOwner: boolean }) {
+/** `fixedTarget`: one event only (the event workspace), without the listing filter. */
+export function HostReports({ money, fixedTarget }: { money: boolean; fixedTarget?: string }) {
   const [range, setRange] = useState<ReportRange>("30d");
   const [from, setFrom] = useState(todayIST().slice(0, 8) + "01");
   const [to, setTo] = useState(todayIST());
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(fixedTarget ?? "");
   const params = { range, from: range === "custom" ? from : undefined, to: range === "custom" ? to : undefined, target: target || undefined };
   const { data: r, error, isPending, isFetching, refetch } = useHostReport(params);
   const { data: targets } = useHostBookings({ when: "upcoming" });
@@ -46,12 +47,14 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
             <input type="date" aria-label="To" className={`${inputCls} h-10 w-40 text-sm`} value={to} min={from} max={todayIST()} onChange={(e) => setTo(e.target.value)} />
           </span>
         )}
-        <select value={target} onChange={(e) => setTarget(e.target.value)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
-          <option value="">All listings</option>
-          {targets?.targets.map((t) => (
-            <option key={t.id} value={t.id}>{t.title}</option>
-          ))}
-        </select>
+        {!fixedTarget && (
+          <select value={target} onChange={(e) => setTarget(e.target.value)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
+            <option value="">All listings</option>
+            {targets?.targets.map((t) => (
+              <option key={t.id} value={t.id}>{t.title}</option>
+            ))}
+          </select>
+        )}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a CSV download, not a page */}
         <a download href={`/api/host/reports/export${qs(params)}`} className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong px-4 text-sm font-semibold hover:border-ink/30">
           <Download className="size-4" /> CSV
@@ -68,11 +71,11 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
           </p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label="Bookings" value={r.summary.bookings} trend={r.summary.trend.bookings} trendSuffix=" vs previous period" />
-            {isOwner ? <Kpi dark label="Ticket value" value={inr(r.summary.gross, "₹0")} trend={r.summary.trend.gross} sub={`${inr(r.summary.onlineGross, "₹0")} online · ${inr(r.summary.offlineGross, "₹0")} at the venue`} /> : <Kpi label="Court hours" value={r.summary.courtHours} />}
+            {money ? <Kpi dark label="Ticket value" value={inr(r.summary.gross, "₹0")} trend={r.summary.trend.gross} sub={`${inr(r.summary.onlineGross, "₹0")} online · ${inr(r.summary.offlineGross, "₹0")} at the venue`} /> : <Kpi label="Court hours" value={r.summary.courtHours} />}
             <Kpi label="Guests" value={r.summary.uniqueGuests} sub={`${r.summary.repeatRate}% came back (${r.summary.repeatGuests})`} />
-            <Kpi label="Cancelled" value={`${r.summary.cancelRate}%`} sub={`${r.summary.cancelled} of ${r.summary.bookings + r.summary.cancelled}${isOwner && r.summary.refunds ? ` · ${inr(r.summary.refunds)} refunded` : ""}${r.summary.noShows ? ` · ${r.summary.noShows} no-show${r.summary.noShows === 1 ? "" : "s"}` : ""}`} />
+            <Kpi label="Cancelled" value={`${r.summary.cancelRate}%`} sub={`${r.summary.cancelled} of ${r.summary.bookings + r.summary.cancelled}${money && r.summary.refunds ? ` · ${inr(r.summary.refunds)} refunded` : ""}${r.summary.noShows ? ` · ${r.summary.noShows} no-show${r.summary.noShows === 1 ? "" : "s"}` : ""}`} />
           </div>
-          {isOwner && (
+          {money && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Kpi label="Court hours" value={r.summary.courtHours} sub={r.summary.tickets ? `${r.summary.tickets} tickets` : undefined} />
               <Kpi label="Average per booking" value={inr(r.summary.avgTicket, "₹0")} />
@@ -102,7 +105,7 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
                     <th className="px-4 py-2.5 md:px-5">Court</th>
                     <th className="px-2 py-2.5">Booked</th>
                     <th className="w-[40%] px-2 py-2.5">Occupancy</th>
-                    {isOwner && <th className="px-4 py-2.5 text-right md:px-5">Value</th>}
+                    {money && <th className="px-4 py-2.5 text-right md:px-5">Value</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -120,7 +123,7 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
                           <span className="w-10 text-right text-xs font-semibold tabular-nums">{o.pct}%</span>
                         </span>
                       </td>
-                      {isOwner && <td className="px-4 py-2.5 text-right tabular-nums md:px-5">{inr(o.gross, "₹0")}</td>}
+                      {money && <td className="px-4 py-2.5 text-right tabular-nums md:px-5">{inr(o.gross, "₹0")}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -130,7 +133,7 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
 
           <div className="grid gap-5 lg:grid-cols-2">
             <Panel title="Where bookings come from">
-              <SimpleTable rows={[...r.sources.map((s) => ({ k: s.source === "online" ? "Booked online" : "Recorded at the venue", n: s.bookings, v: s.gross })), ...r.methods.map((m) => ({ k: `  ${({ online: "Online", cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary", free: "Free" } as Record<string, string>)[m.method] ?? m.method}`, n: m.bookings, v: m.gross }))]} isOwner={isOwner} />
+              <SimpleTable rows={[...r.sources.map((s) => ({ k: s.source === "online" ? "Booked online" : "Recorded at the venue", n: s.bookings, v: s.gross })), ...r.methods.map((m) => ({ k: `  ${({ online: "Online", cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary", free: "Free" } as Record<string, string>)[m.method] ?? m.method}`, n: m.bookings, v: m.gross }))]} money={money} />
             </Panel>
             <Panel title="Top guests">
               {r.topGuests.length ? (
@@ -143,7 +146,7 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
                         </td>
                         <td className="px-2 py-2.5 tabular-nums">{g.bookings}×</td>
                         <td className="px-2 py-2.5 text-xs text-muted">last {formatDate(g.lastAt.slice(0, 10))}</td>
-                        {isOwner && <td className="px-4 py-2.5 text-right tabular-nums md:px-5">{inr(g.spend)}</td>}
+                        {money && <td className="px-4 py-2.5 text-right tabular-nums md:px-5">{inr(g.spend)}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -155,7 +158,7 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
           </div>
           {r.byTarget.length > 1 && (
             <Panel title="By listing">
-              <SimpleTable rows={r.byTarget.map((t) => ({ k: t.title, n: t.bookings, v: t.gross }))} isOwner={isOwner} />
+              <SimpleTable rows={r.byTarget.map((t) => ({ k: t.title, n: t.bookings, v: t.gross }))} money={money} />
             </Panel>
           )}
         </div>
@@ -164,7 +167,7 @@ export function HostReports({ isOwner }: { isOwner: boolean }) {
   );
 }
 
-function SimpleTable({ rows, isOwner }: { rows: { k: string; n: number; v: number | null }[]; isOwner: boolean }) {
+function SimpleTable({ rows, money }: { rows: { k: string; n: number; v: number | null }[]; money: boolean }) {
   return (
     <table className="w-full text-sm">
       <tbody>
@@ -172,7 +175,7 @@ function SimpleTable({ rows, isOwner }: { rows: { k: string; n: number; v: numbe
           <tr key={i} className="border-t border-line first:border-0">
             <td className={cn("px-4 py-2.5 md:px-5", x.k.startsWith("  ") && "pl-8 text-muted md:pl-9")}>{x.k.trim()}</td>
             <td className="px-2 py-2.5 text-right tabular-nums">{x.n}</td>
-            {isOwner && <td className="px-4 py-2.5 text-right tabular-nums md:px-5">{inr(x.v, "₹0")}</td>}
+            {money && <td className="px-4 py-2.5 text-right tabular-nums md:px-5">{inr(x.v, "₹0")}</td>}
           </tr>
         ))}
       </tbody>

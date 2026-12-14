@@ -4,7 +4,6 @@ import {
   Palette, PartyPopper, ShoppingBag, Trees, Trophy, Utensils, Waves, Wine, type LucideIcon,
 } from "lucide-react";
 import type { OpeningHours } from "@/contracts";
-import { FSQ_ATTRIBUTION } from "@/contracts/place";
 import type { PlaceType } from "@/lib/places";
 import { hoursRows, placePath } from "@/lib/seo-places";
 import { cn } from "@/lib/utils";
@@ -64,6 +63,7 @@ export function PlaceRow({
   typeLabel,
   areaName,
   sub,
+  aside,
 }: {
   citySlug: string;
   place: { slug: string; name: string; type: PlaceType; address: string | null };
@@ -71,6 +71,8 @@ export function PlaceRow({
   areaName?: string | null;
   /** Replaces the address line (e.g. the brand name on a list page). */
   sub?: string | null;
+  /** A short label on the right, e.g. a distance. */
+  aside?: string | null;
 }) {
   return (
     <li>
@@ -86,6 +88,7 @@ export function PlaceRow({
           <span className="block truncate text-[13px] text-muted">{[typeLabel, areaName].filter(Boolean).join(" · ")}</span>
           {(sub ?? place.address) && <span className="block truncate text-[13px] text-muted">{sub ?? place.address}</span>}
         </span>
+        {aside && <span className="shrink-0 text-xs font-semibold text-muted">{aside}</span>}
         <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
       </Link>
     </li>
@@ -94,11 +97,6 @@ export function PlaceRow({
 
 export function PlaceList({ children }: { children: React.ReactNode }) {
   return <ul className="grid grid-cols-1 gap-3 px-5 md:px-0 lg:grid-cols-2 lg:gap-x-5">{children}</ul>;
-}
-
-/** Foursquare attribution for pages that show imported place data. */
-export function FsqAttribution({ className }: { className?: string }) {
-  return <p className={cn("px-5 text-center text-[11px] text-muted md:px-0", className)}>{FSQ_ATTRIBUTION}</p>;
 }
 
 export function PageSection({ id, title, sub, children }: { id: string; title: string; sub?: string; children: React.ReactNode }) {

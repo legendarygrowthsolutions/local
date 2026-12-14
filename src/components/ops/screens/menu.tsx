@@ -12,7 +12,7 @@ import { parseMenuLines } from "@/lib/festival/menu-bulk";
 import { describeOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
 import { cn } from "@/lib/utils";
-import { Card, ErrorNote, Field, fieldCls, rupees, SectionTitle } from "../ui";
+import { Card, ErrorNote, Field, fieldCls, KeyButton, rupees, SectionTitle } from "../ui";
 
 type Draft = { id?: string; name: string; price: string };
 const digits = (v: string) => v.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").slice(0, 6);
@@ -77,12 +77,12 @@ export function MenuScreen() {
         </div>
         {!draft && bulk === null && (
           <div className="flex shrink-0 gap-2">
-            <Button size="lg" variant="secondary" onClick={() => setBulk("")}>
+            <KeyButton size="lg" variant="secondary" shortcut="m" onClick={() => setBulk("")}>
               <ListPlus className="size-5" /> Add many
-            </Button>
-            <Button size="lg" onClick={() => setDraft({ name: "", price: "" })}>
+            </KeyButton>
+            <KeyButton size="lg" shortcut="a" onClick={() => setDraft({ name: "", price: "" })}>
               <Plus className="size-5" /> Add item
-            </Button>
+            </KeyButton>
           </div>
         )}
       </div>
@@ -95,7 +95,7 @@ export function MenuScreen() {
             <Field label="Price (₹)" value={draft.price} onChange={(e) => setDraft({ ...draft, price: digits(e.target.value) })} inputMode="numeric" placeholder="0" autoComplete="off" onKeyDown={(e) => e.key === "Enter" && void save()} />
           </div>
           <div className="flex gap-2">
-            <Button size="lg" variant="secondary" className="flex-1" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button>
+            <KeyButton size="lg" variant="secondary" className="flex-1" shortcut="Escape" disabled={busy} onClick={() => setDraft(null)}>Cancel</KeyButton>
             <Button size="lg" className="flex-1" loading={busy} onClick={() => void save()}>{draft.id ? "Save" : "Add to menu"}</Button>
           </div>
         </Card>
@@ -135,10 +135,11 @@ export function MenuScreen() {
             </div>
           )}
           <div className="flex gap-2">
-            <Button size="lg" variant="secondary" className="flex-1" disabled={busy} onClick={() => setBulk(null)}>Cancel</Button>
-            <Button size="lg" className="flex-1" loading={busy} disabled={!parsed.items.length} onClick={() => void saveBulk()}>
+            <KeyButton size="lg" variant="secondary" className="flex-1" shortcut="Escape" disabled={busy} onClick={() => setBulk(null)}>Cancel</KeyButton>
+            {/* Enter is a new line in the box; Ctrl/⌘+Enter adds. */}
+            <KeyButton size="lg" className="flex-1" shortcut="Mod+Enter" shortcutLabel="Add the items" loading={busy} disabled={!parsed.items.length} onClick={() => void saveBulk()}>
               {parsed.items.length ? `Add ${parsed.items.length} item${parsed.items.length === 1 ? "" : "s"}` : "Add to menu"}
-            </Button>
+            </KeyButton>
           </div>
         </Card>
       )}

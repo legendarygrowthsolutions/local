@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BadgePercent, Plus, Trash2, Users, X } from "lucide-react";
 import { splitPhones, type DiscountRuleRow, type DiscountsView } from "@/contracts";
@@ -61,10 +62,14 @@ function Choice<T extends string>({ value, onChange, options, name }: { value: T
   );
 }
 
-export function DiscountManager({ view, api }: { view: DiscountsView; api: string }) {
+/**
+ * `fixedListingId`: the event workspace's view. `view` then holds only that event's rules and the ones for
+ * all events; new rules start on this event. Member tags are host-wide, so they stay on the main page.
+ */
+export function DiscountManager({ view, api, fixedListingId }: { view: DiscountsView; api: string; fixedListingId?: string }) {
   const platform = view.scope === "platform";
   const stallEvents = view.listings.filter((l) => l.booths.length > 0);
-  const blank: Draft = { name: "", active: true, target: platform || !stallEvents.length ? "tickets" : "stall", listingId: platform ? "" : stallEvents[0]?.id ?? "", boothIds: [], kind: "pct", value: "", maxDiscount: "", audience: "everyone", tag: "" };
+  const blank: Draft = { name: "", active: true, target: platform || !stallEvents.length ? "tickets" : "stall", listingId: fixedListingId ?? (platform ? "" : stallEvents[0]?.id ?? ""), boothIds: [], kind: "pct", value: "", maxDiscount: "", audience: "everyone", tag: "" };
   const [draft, setDraft] = useState<Draft | null>(null);
   const [member, setMember] = useState({ tag: "", phones: "", name: "" });
   const [filter, setFilter] = useState("");
@@ -170,6 +175,12 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
         </ul>
       </section>
 
+      {fixedListingId ? (
+        <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+          Rules marked “all my events” apply here too. Member tags are shared by all your events: give and remove them on the main{" "}
+          <Link href="/host/discounts" className="font-semibold text-ink underline underline-offset-2">Discounts</Link> page.
+        </p>
+      ) : (
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-xl font-medium">Members</h2>
         <p className="-mt-2 text-sm text-muted">
@@ -255,6 +266,7 @@ export function DiscountManager({ view, api }: { view: DiscountsView; api: strin
           </>
         )}
       </section>
+      )}
 
       <Sheet
         open={!!draft}

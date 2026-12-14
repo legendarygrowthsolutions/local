@@ -13,6 +13,8 @@ export default async function HostConsoleLayout({ children }: { children: React.
     <HostShell
       host={{ id: ctx.host.id, brandName: ctx.host.brandName, type: ctx.host.type, kycStatus: ctx.host.kycStatus, mode: ctx.host.mode }}
       role={ctx.member.role}
+      roleName={ctx.roleName}
+      perms={[...ctx.perms]}
       scoped={ctx.scope !== null}
       hasVenues={venues.length > 0 || ctx.host.type === "venue"}
       memberships={ctx.memberships.map((m) => ({ id: m.host.id, brandName: m.host.brandName, role: m.member.role }))}

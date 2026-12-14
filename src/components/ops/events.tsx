@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { describeOpsError, opsFetch } from "@/lib/ops/api";
+import { OpsLogout } from "./logout";
 
 const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "");
 
@@ -30,7 +31,10 @@ export function OpsEvents({ pick }: { pick: boolean }) {
             <Wordmark className="text-brand" />
             <span className="text-base font-medium text-muted">staff</span>
           </p>
-          <ThemeToggle className="-mr-2" />
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <OpsLogout />
+          </div>
         </div>
         <h1 className="mt-4 font-display text-3xl font-medium">Your events</h1>
       </div>

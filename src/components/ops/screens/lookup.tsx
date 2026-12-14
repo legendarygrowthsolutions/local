@@ -15,7 +15,7 @@ import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { cn } from "@/lib/utils";
 import { useKotPrinter } from "../kot";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, clock, ErrorNote, Field, GuestStrip, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
+import { BigStepper, Card, clock, ErrorNote, Field, GuestStrip, KeyButton, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
 import { entitlementLine } from "./scan";
 
 const WORDS: Record<LedgerType, string> = {
@@ -125,7 +125,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
       <>
         {load.error && notFound && (
           <ResultPanel tone="bad" title="Card not issued" sub={`${load.variables ?? "This card"} hasn't been issued for this event.`}>
-            {can("issue_card") && <PanelButton onClick={() => nav.go({ tab: "issue", uid: load.variables })}>Issue this card</PanelButton>}
+            {can("issue_card") && <PanelButton shortcut="i" onClick={() => nav.go({ tab: "issue", uid: load.variables })}>Issue this card</PanelButton>}
           </ResultPanel>
         )}
         {load.error && !notFound && <ErrorNote error={load.error} permission="lookup" />}
@@ -159,7 +159,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
         />
         <Field label="Why (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Lost card" />
         {act.error && <ErrorNote error={act.error} permission={ACTION_PERMISSION.replace} />}
-        <Button size="lg" block variant="secondary" disabled={act.pending} onClick={back}>Cancel</Button>
+        <KeyButton size="lg" block variant="secondary" shortcut="Escape" disabled={act.pending} onClick={back}>Cancel</KeyButton>
       </>,
     );
 
@@ -176,7 +176,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
         </Card>
         <Field label="Reason (required)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoFocus placeholder="e.g. Wrong item charged" />
         {act.error && <ErrorNote error={act.error} permission="refund" />}
-        <Button size="lg" block className="h-16 text-xl" loading={act.pending} disabled={note.trim().length < 2} onClick={() => act.run(path("ledger", row.id, "refund"), { note: note.trim() }, {
+        <KeyButton size="lg" block className="h-16 text-xl" shortcut="Enter" loading={act.pending} disabled={note.trim().length < 2} onClick={() => act.run(path("ledger", row.id, "refund"), { note: note.trim() }, {
           onSuccess: (c) => {
             finish("Refunded to the card")(c);
             // The kitchen gets a VOID slip for a food order, so it stops making it.
@@ -186,8 +186,8 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
           onError: () => signal("bad"),
         })}>
           Refund {money ? rupees(Math.abs(row.amount)) : "credit"}
-        </Button>
-        <Button size="lg" block variant="secondary" disabled={act.pending} onClick={back}>Cancel</Button>
+        </KeyButton>
+        <KeyButton size="lg" block variant="secondary" shortcut="Escape" disabled={act.pending} onClick={back}>Cancel</KeyButton>
       </>,
     );
   }
@@ -208,17 +208,18 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
           </ul>
         </Card>
         {act.error && <ErrorNote error={act.error} permission={ACTION_PERMISSION.loadCredits} />}
-        <Button
+        <KeyButton
           size="lg"
           block
           className="h-16 text-xl"
+          shortcut="Enter"
           loading={act.pending}
           disabled={!loadable.some((a) => (picks[a.id] ?? 0) > 0)}
           onClick={() => act.run(path("cards", c.uid, "load-credits"), { credits: loadable.filter((a) => (picks[a.id] ?? 0) > 0).map((a) => ({ entitlementId: a.id, qty: Math.min(picks[a.id], a.remaining) })), boothId: null }, { onSuccess: finish("Credits loaded"), onError: () => signal("bad") })}
         >
           Load onto card
-        </Button>
-        <Button size="lg" block variant="secondary" disabled={act.pending} onClick={back}>Cancel</Button>
+        </KeyButton>
+        <KeyButton size="lg" block variant="secondary" shortcut="Escape" disabled={act.pending} onClick={back}>Cancel</KeyButton>
       </>,
     );
 
@@ -229,8 +230,8 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
         <ResultPanel tone={blocking ? "bad" : "ok"} title={blocking ? `Block card ${c.uid}?` : `Unblock card ${c.uid}?`} sub={blocking ? "It can't be used anywhere until it is unblocked or replaced. The balance stays safe." : "It will work again straight away."} />
         <Field label="Why (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={blocking ? "e.g. Reported lost" : ""} />
         {block.error && <ErrorNote error={block.error} permission={ACTION_PERMISSION.block} />}
-        <Button size="lg" block className="h-16 text-xl" variant={blocking ? "dark" : "primary"} loading={block.isPending} onClick={() => block.mutate(blocking)}>{blocking ? "Block card" : "Unblock card"}</Button>
-        <Button size="lg" block variant="secondary" disabled={block.isPending} onClick={back}>Cancel</Button>
+        <KeyButton size="lg" block className="h-16 text-xl" shortcut="Enter" variant={blocking ? "dark" : "primary"} loading={block.isPending} onClick={() => block.mutate(blocking)}>{blocking ? "Block card" : "Unblock card"}</KeyButton>
+        <KeyButton size="lg" block variant="secondary" shortcut="Escape" disabled={block.isPending} onClick={back}>Cancel</KeyButton>
       </>,
     );
   }
@@ -251,15 +252,15 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        {can("topup") && active && state.wallet.enabled && <Button size="lg" className="h-14" onClick={() => nav.go({ tab: "topup", uid: c.uid })}><Wallet className="size-5" /> Top up</Button>}
+        {can("topup") && active && state.wallet.enabled && <KeyButton size="lg" className="h-14" shortcut="t" onClick={() => nav.go({ tab: "topup", uid: c.uid })}><Wallet className="size-5" /> Top up</KeyButton>}
         {manage && active && loadable.length > 0 && (
-          <Button size="lg" variant="secondary" className="h-14" onClick={() => { setPicks(Object.fromEntries(loadable.map((a) => [a.id, a.remaining]))); setMode({ kind: "load" }); }}><CirclePlus className="size-5" /> Load credits</Button>
+          <KeyButton size="lg" variant="secondary" className="h-14" shortcut="l" onClick={() => { setPicks(Object.fromEntries(loadable.map((a) => [a.id, a.remaining]))); setMode({ kind: "load" }); }}><CirclePlus className="size-5" /> Load credits</KeyButton>
         )}
-        {manage && c.status !== "replaced" && <Button size="lg" variant="secondary" className="h-14" onClick={() => setMode({ kind: "replace" })}><Repeat className="size-5" /> Replace</Button>}
+        {manage && c.status !== "replaced" && <KeyButton size="lg" variant="secondary" className="h-14" shortcut="r" onClick={() => setMode({ kind: "replace" })}><Repeat className="size-5" /> Replace</KeyButton>}
         {manage && c.status !== "replaced" && (
-          <Button size="lg" variant={active ? "danger" : "secondary"} className="h-14" onClick={() => setMode({ kind: "block" })}>{active ? <><Ban className="size-5" /> Block</> : <><ShieldCheck className="size-5" /> Unblock</>}</Button>
+          <KeyButton size="lg" variant={active ? "danger" : "secondary"} className="h-14" shortcut="x" onClick={() => setMode({ kind: "block" })}>{active ? <><Ban className="size-5" /> Block</> : <><ShieldCheck className="size-5" /> Unblock</>}</KeyButton>
         )}
-        <Button size="lg" variant="ghost" className="col-span-2 h-12" onClick={() => { setCard(null); load.reset(); }}>Look up another card</Button>
+        <KeyButton size="lg" variant="ghost" className="col-span-2 h-12" shortcut="Escape" onClick={() => { setCard(null); load.reset(); }}>Look up another card</KeyButton>
       </div>
 
       {!card.linked && (

@@ -8,7 +8,7 @@ import { getAvailability } from "./availability";
 import { holdBooking, payBooking, rescheduleMyBooking, rescheduleOptions, rescheduleQuote } from "./bookings";
 import { ServiceError } from "./errors";
 import { resolveHostContext, venueSchedule } from "./host";
-import { addCharge, bulkOccurrences, bulkSchedule, cancelByHost, createHostBooking, extendBooking, hostBookingDetail, removeCharge, rescheduleByHost, settleDue } from "./host-ops";
+import { addCharge, bulkOccurrences, bulkSchedule, cancelByHost, createHostBooking, extendBooking, hostBookingDetail, removeCharge, rescheduleByHost, resendTicket, settleDue } from "./host-ops";
 import { hostSettings, updateHostSettings } from "./host-settings";
 import { flushNotifications } from "./notifications";
 import { hostPayouts } from "./payouts";
@@ -288,5 +288,22 @@ describe("reports", () => {
     expect(m.summary.bookings).toBe(2);
     expect(m.occupancy[0].gross).toBeNull();
     expect(m.topGuests[0].spend).toBeNull();
+  });
+});
+
+describe("resend ticket", () => {
+  it("emails the ticket again, saves a new address and logs it", async () => {
+    const owner = await ctxFor("u_venue");
+    const { resourceId } = await makeVenue("resend1");
+    const b = await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 600, endMins: 720 }, customer: { name: "Walk In", phone: "9811111122" }, paymentMethod: "cash", notify: false });
+    expect((await hostBookingDetail(owner, b.id)).can.resendTicket).toBe(true);
+    const r = await resendTicket(owner, b.id, "Guest@Example.com");
+    expect(r.to).toBe("guest@example.com");
+    expect((await repo.bookings.byId(b.id))?.attendee?.email).toBe("guest@example.com");
+    const log = await repo.notifications.listByBooking(b.id);
+    expect(log.find((n) => n.channel === "email")).toMatchObject({ kind: "guest_confirmed", recipient: "guest@example.com" });
+    // A second send is a new message, not swallowed as a repeat.
+    await resendTicket(owner, b.id, "guest@example.com", new Date(Date.now() + 1000));
+    expect((await repo.notifications.listByBooking(b.id)).filter((n) => n.channel === "email")).toHaveLength(2);
   });
 });

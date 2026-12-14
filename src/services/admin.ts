@@ -12,6 +12,7 @@ import { cancelWithRefund } from "./payments";
 import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { queueNotification } from "./notifications";
 import { newId } from "@/lib/crypto";
+import { ticketsPaid } from "@/lib/pricing";
 import type { ListingInput } from "@/contracts";
 
 export const forbidden = () => new ServiceError(403, "forbidden", "Superadmins only");
@@ -543,7 +544,7 @@ export async function citiesWithStats() {
 export async function saveCity(input: CityInput, id?: string): Promise<City | null> {
   const all = await repo.cities.listAll();
   if (all.some((c) => c.slug === input.slug && c.id !== id)) throw conflict("Another city uses that slug");
-  const reserved = ["login", "onboarding", "city", "me", "book", "host", "admin", "api", "search", "claim"];
+  const reserved = ["login", "onboarding", "city", "me", "book", "host", "admin", "api", "search", "claim", "blog"];
   if (reserved.includes(input.slug)) throw badRequest("That slug is reserved");
   if (id) {
     const c = all.find((x) => x.id === id);
@@ -625,7 +626,7 @@ export async function adminRefund(id: string, refundPct: 0 | 50 | 100) {
   const b = await repo.bookings.byId(id);
   if (!b) throw notFound("Booking not found");
   if (!["confirmed", "requested", "checked_in"].includes(b.status)) throw conflict("Only confirmed bookings can be cancelled");
-  const amount = r2(((b.price.subtotal - b.price.discount) * refundPct) / 100);
+  const amount = r2((ticketsPaid(b.price) * refundPct) / 100);
   await cancelWithRefund(id, [b.status], amount, "support_refund");
   // Multi-day event bookings: take back whatever hasn't been used (no-op for other bookings).
   await revokeEntitlements(id).catch(() => undefined);

@@ -24,7 +24,7 @@ export default async function HostListings() {
           </Button>
         }
       />
-      <ListingsTable initial={rows} isOwner={ctx.isOwner} />
+      <ListingsTable initial={rows} money={ctx.perms.has("money")} canEdit={ctx.perms.has("listings")} canSetup={ctx.perms.has("event_setup")} />
     </div>
   );
 }

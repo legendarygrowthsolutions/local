@@ -1,13 +1,15 @@
 import "server-only";
-import { blendRatings, type Booking } from "@/contracts";
+import { blendRatings, type Booking, type HostMember } from "@/contracts";
 import { sql } from "kysely";
 import { db, withTransaction } from "@/db/client";
 import * as M from "@/db/mappers";
 import type { BookingItemsTable, BookingsTable } from "@/db/tables";
 import { fromISO } from "@/lib/time";
 import type { TakenRange } from "@/lib/slots/engine";
-import type { BookingEvent, BrandSummary, NotificationRecord, OtpRecord, PaymentRecord, Repository } from "../types";
+import type { BookingEvent, BrandSummary, InboxItem, NotificationRecord, OtpRecord, PaymentRecord, Repository } from "../types";
 import { discountsRepository } from "./discounts";
+import { broadcastsRepository } from "./broadcasts";
+import { clubRepository } from "./club";
 import { festivalListingMethods, festivalRepository } from "./festival";
 import { playRepository } from "./play";
 
@@ -259,7 +261,8 @@ export const sqlRepository: Repository = {
     listByHost: async (hostId) => (await db().selectFrom("hostMembers").selectAll().where("hostId", "=", hostId).orderBy("createdAt").execute()).map(M.memberFromRow),
     invitesForPhone: async (phone) =>
       (await db().selectFrom("hostMembers").selectAll().where("phone", "=", phone).where("status", "=", "invited").execute()).map(M.memberFromRow),
-    insert: async (m) => {
+    insert: async (input) => {
+      const m: HostMember = { ...input, roleId: input.roleId ?? null };
       await db().insertInto("hostMembers").values(M.memberToRow(m)).execute();
       return m;
     },
@@ -273,6 +276,29 @@ export const sqlRepository: Repository = {
     },
     remove: async (id) => {
       await db().deleteFrom("hostMembers").where("id", "=", id).execute();
+    },
+  },
+
+  teamRoles: {
+    listByHost: async (hostId) => (await db().selectFrom("hostRoles").selectAll().where("hostId", "=", hostId).orderBy("createdAt").execute()).map(M.teamRoleFromRow),
+    byId: async (id) => {
+      const r = await db().selectFrom("hostRoles").selectAll().where("id", "=", id).executeTakeFirst();
+      return r ? M.teamRoleFromRow(r) : null;
+    },
+    insert: async (r) => {
+      await db().insertInto("hostRoles").values(M.teamRoleToRow(r)).execute();
+      return r;
+    },
+    update: async (id, patch) => {
+      await db().updateTable("hostRoles").set({ name: patch.name, permissions: JSON.stringify(patch.permissions) }).where("id", "=", id).execute();
+      const r = await db().selectFrom("hostRoles").selectAll().where("id", "=", id).executeTakeFirst();
+      return r ? M.teamRoleFromRow(r) : null;
+    },
+    remove: async (id) => {
+      await db().transaction().execute(async (trx) => {
+        await trx.updateTable("hostMembers").set({ roleId: null }).where("roleId", "=", id).execute();
+        await trx.deleteFrom("hostRoles").where("id", "=", id).execute();
+      });
     },
   },
 
@@ -332,6 +358,8 @@ export const sqlRepository: Repository = {
 
   festival: festivalRepository,
   discounts: discountsRepository,
+  broadcasts: broadcastsRepository,
+  club: clubRepository,
   play: playRepository,
 
   content: {
@@ -626,6 +654,36 @@ export const sqlRepository: Repository = {
       bookingIds.length
         ? (await db().selectFrom("notifications").selectAll().where("bookingId", "in", bookingIds.slice(0, 500)).orderBy("createdAt", "desc").orderBy("id").limit(limit).execute()).map(notificationFromRow)
         : [],
+  },
+
+  inbox: {
+    tryInsert: async (n) => {
+      try {
+        await db().insertInto("userNotifications").values({ ...n }).execute();
+        return true;
+      } catch (e) {
+        if (/unique|duplicate/i.test(String((e as Error).message))) return false;
+        throw e;
+      }
+    },
+    listByUser: async (userId, { before, limit = 30 } = {}) => {
+      let q = db().selectFrom("userNotifications").selectAll().where("userId", "=", userId);
+      if (before) q = q.where("createdAt", "<", before);
+      return (await q.orderBy("createdAt", "desc").orderBy("id", "desc").limit(Math.min(Math.max(limit, 1), 100)).execute()) as InboxItem[];
+    },
+    countUnread: async (userId) =>
+      Number(
+        (await db().selectFrom("userNotifications").select((eb) => eb.fn.countAll<number>().as("n")).where("userId", "=", userId).where("readAt", "is", null).executeTakeFirst())?.n ?? 0,
+      ),
+    markRead: async (userId, ids, at) => {
+      if (ids && !ids.length) return;
+      let q = db().updateTable("userNotifications").set({ readAt: at }).where("userId", "=", userId).where("readAt", "is", null);
+      if (ids) q = q.where("id", "in", ids.slice(0, 200));
+      await q.execute();
+    },
+    insertMany: async (rows) => {
+      for (let i = 0; i < rows.length; i += 300) await db().insertInto("userNotifications").values(rows.slice(i, i + 300)).execute();
+    },
   },
 
   users: {
@@ -1145,6 +1203,109 @@ export const sqlRepository: Repository = {
     },
   },
 
+  blog: {
+    authors: {
+      list: async () => (await db().selectFrom("blogAuthors").selectAll().orderBy("name").execute()).map(M.blogAuthorFromRow),
+      byId: async (id) => first((await db().selectFrom("blogAuthors").selectAll().where("id", "=", id).execute()).map(M.blogAuthorFromRow)),
+      bySlug: async (slug) => first((await db().selectFrom("blogAuthors").selectAll().where("slug", "=", slug).execute()).map(M.blogAuthorFromRow)),
+      insert: async (a) => void (await db().insertInto("blogAuthors").values(M.blogAuthorToRow(a)).execute()),
+      update: async (id, patch) => {
+        const row: Record<string, unknown> = { ...patch };
+        if ("links" in patch) row.links = JSON.stringify(patch.links ?? {});
+        if (Object.keys(row).length) await db().updateTable("blogAuthors").set(row).where("id", "=", id).execute();
+      },
+      remove: async (id) => void (await db().deleteFrom("blogAuthors").where("id", "=", id).execute()),
+    },
+    categories: {
+      list: async () => (await db().selectFrom("blogCategories").selectAll().orderBy("sort").orderBy("name").execute()).map(M.blogCategoryFromRow),
+      byId: async (id) => first((await db().selectFrom("blogCategories").selectAll().where("id", "=", id).execute()).map(M.blogCategoryFromRow)),
+      bySlug: async (slug) => first((await db().selectFrom("blogCategories").selectAll().where("slug", "=", slug).execute()).map(M.blogCategoryFromRow)),
+      insert: async (c) => void (await db().insertInto("blogCategories").values(M.blogCategoryToRow(c)).execute()),
+      update: async (id, patch) => {
+        if (Object.keys(patch).length) await db().updateTable("blogCategories").set(patch).where("id", "=", id).execute();
+      },
+      remove: async (id) => void (await db().deleteFrom("blogCategories").where("id", "=", id).execute()),
+    },
+    posts: {
+      list: async (filter = {}) => {
+        let q = db().selectFrom("blogPosts").selectAll();
+        if (filter.status) q = q.where("status", "=", filter.status);
+        if (filter.authorId) q = q.where("authorId", "=", filter.authorId);
+        if (filter.categoryId) q = q.where("categoryId", "=", filter.categoryId);
+        if (filter.tagSlug) q = q.where("id", "in", db().selectFrom("blogPostTags").select("postId").where("tagSlug", "=", filter.tagSlug));
+        const posts = await loadBlogPosts(await q.execute());
+        // In code: databases disagree on where NULLs sort.
+        return posts.sort((a, b) => (b.publishedAt ?? "\uffff").localeCompare(a.publishedAt ?? "\uffff") || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+      },
+      byId: async (id) => first(await loadBlogPosts(await db().selectFrom("blogPosts").selectAll().where("id", "=", id).execute())),
+      bySlug: async (slug) => first(await loadBlogPosts(await db().selectFrom("blogPosts").selectAll().where("slug", "=", slug).execute())),
+      countBy: async (filter) => {
+        let q = db().selectFrom("blogPosts").select((eb) => eb.fn.countAll<number>().as("n"));
+        if (filter.authorId) q = q.where("authorId", "=", filter.authorId);
+        if (filter.categoryId) q = q.where("categoryId", "=", filter.categoryId);
+        return Number((await q.executeTakeFirst())?.n ?? 0);
+      },
+      insert: async (p) => {
+        await withTransaction(async () => {
+          await db().insertInto("blogPosts").values(M.blogPostToRow(p)).execute();
+          if (p.tags.length) await db().insertInto("blogPostTags").values(blogTagRows(p.id, p.tags)).execute();
+        });
+      },
+      update: async (id, patch) => {
+        await withTransaction(async () => {
+          const row: Record<string, unknown> = { ...patch };
+          delete row.tags;
+          if ("featured" in patch) row.featured = patch.featured ? 1 : 0;
+          if (patch.publishedAt) row.publishedAt = new Date(patch.publishedAt).toISOString();
+          if (Object.keys(row).length) await db().updateTable("blogPosts").set(row).where("id", "=", id).execute();
+          if (patch.tags) {
+            await db().deleteFrom("blogPostTags").where("postId", "=", id).execute();
+            if (patch.tags.length) await db().insertInto("blogPostTags").values(blogTagRows(id, patch.tags)).execute();
+          }
+        });
+      },
+      remove: async (id) => {
+        await withTransaction(async () => {
+          // Explicit: SQLite only cascades with foreign_keys on.
+          await db().deleteFrom("blogPostTags").where("postId", "=", id).execute();
+          await db().deleteFrom("blogPostStats").where("postId", "=", id).execute();
+          await db().deleteFrom("blogPosts").where("id", "=", id).execute();
+        });
+      },
+    },
+    stats: {
+      record: async (postId, day, depth) => {
+        const col = depth === 0 ? "views" : (`d${depth}` as const);
+        const bump = () => db().updateTable("blogPostStats").set((eb) => ({ [col]: eb(col, "+", 1) })).where("postId", "=", postId).where("day", "=", day);
+        // Portable upsert: update, and insert when there was nothing to update.
+        const res = await bump().executeTakeFirst();
+        if (Number(res.numUpdatedRows) > 0) return;
+        try {
+          await db().insertInto("blogPostStats").values({ postId, day, views: 0, d25: 0, d50: 0, d75: 0, d100: 0, [col]: 1 }).execute();
+        } catch {
+          // Lost a race with a concurrent first count of the day; count it on the row that won.
+          await bump().execute();
+        }
+      },
+      totals: async (fromDay) => {
+        const rows = await db()
+          .selectFrom("blogPostStats")
+          .select((eb) => [
+            "postId",
+            eb.fn.sum<number>("views").as("views"),
+            eb.fn.sum<number>("d25").as("d25"),
+            eb.fn.sum<number>("d50").as("d50"),
+            eb.fn.sum<number>("d75").as("d75"),
+            eb.fn.sum<number>("d100").as("d100"),
+          ])
+          .where("day", ">=", fromDay)
+          .groupBy("postId")
+          .execute();
+        return new Map(rows.map((r) => [r.postId, { views: Number(r.views), d25: Number(r.d25), d50: Number(r.d50), d75: Number(r.d75), d100: Number(r.d100) }]));
+      },
+    },
+  },
+
   guides: {
     list: async (filter = {}) => {
       let q = db().selectFrom("guides").selectAll();
@@ -1275,6 +1436,16 @@ function payoutFromRow(r: import("@/db/tables").PayoutsTable): import("../types"
 
 function revisionFromRow(r: import("@/db/tables").ListingRevisionsTable): import("../types").ListingRevision {
   return { ...r, kind: r.kind as "event" | "venue", status: r.status as "pending" | "approved" | "rejected", input: JSON.parse(r.input) };
+}
+
+async function loadBlogPosts(rows: import("@/db/tables").BlogPostsTable[]) {
+  if (!rows.length) return [];
+  const tags = await db().selectFrom("blogPostTags").selectAll().where("postId", "in", rows.map((r) => r.id)).execute();
+  return rows.map((r) => M.blogPostFromRow(r, tags.filter((t) => t.postId === r.id)));
+}
+
+function blogTagRows(postId: string, tags: import("@/contracts").BlogTag[]) {
+  return tags.map((t, i) => ({ postId, tag: t.name, tagSlug: t.slug, position: i }));
 }
 
 async function loadGuides(rows: import("@/db/tables").GuidesTable[]) {

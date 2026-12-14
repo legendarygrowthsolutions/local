@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChartColumn, ScanLine } from "lucide-react";
+import { ScanLine } from "lucide-react";
 import { toast } from "sonner";
 import type { FestivalSetup } from "@/contracts";
+import { setUnsaved } from "@/lib/unsaved-changes";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Booths } from "./booths";
@@ -53,6 +54,12 @@ export function FestivalSetupScreen({ initial }: { initial: FestivalSetup }) {
   // Booths, menus and staff save as you go: take only their part, so unsaved prices stay on screen.
   const mergeLive = (next: FestivalSetup) => setSetup((s) => ({ ...s, booths: next.booths, staff: next.staff, listing: next.listing }));
 
+  // The workspace's tabs and event switcher ask before leaving unsaved prices, passes or wallet settings.
+  useEffect(() => {
+    setUnsaved("festival-setup", dirty ? "You have unsaved changes to prices, passes or wallet settings. Leave without saving?" : null);
+    return () => setUnsaved("festival-setup", null);
+  }, [dirty]);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -85,13 +92,10 @@ export function FestivalSetupScreen({ initial }: { initial: FestivalSetup }) {
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-3">
-        <Link href="/host/listings" className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">
-          <ArrowLeft className="size-4" /> Listings
-        </Link>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-brand-ink">Event tools</p>
-            <h1 className="font-display text-[28px] font-medium leading-tight md:text-[32px]">{setup.listing.title}</h1>
+            <h2 className="font-display text-2xl font-medium leading-tight">Event tools</h2>
+            <p className="text-sm text-muted">Days and prices, season pass, tap cards, booths and staff.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {live ? (
@@ -105,11 +109,6 @@ export function FestivalSetupScreen({ initial }: { initial: FestivalSetup }) {
                 <ScanLine className="size-4" /> Open staff portal
               </Button>
             )}
-            <Button asChild variant="secondary">
-              <Link href={`/host/listings/${id}/festival/stats`}>
-                <ChartColumn className="size-4" /> Stats
-              </Link>
-            </Button>
           </div>
         </div>
 

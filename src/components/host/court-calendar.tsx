@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Ban, CalendarRange, Lock, Plus, Zap } from "lucide-react";
 import { toast } from "sonner";
-import type { HostSettings } from "@/contracts";
+import type { HostAccess, HostSettings } from "@/contracts";
 import { useAddBlock, useRemoveBlock, useSchedule, type ScheduleSlot } from "@/lib/api/host-hooks";
 import { BookingActionsSheet } from "./booking-actions-sheet";
 import { BulkSheet } from "./bulk-sheet";
@@ -18,7 +18,8 @@ import { cn } from "@/lib/utils";
 
 const REASONS = ["Maintenance", "Walk-in", "Coaching", "Private event"];
 
-export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; settings: HostSettings }) {
+export function CourtCalendar({ access, settings }: { access: HostAccess; settings: HostSettings }) {
+  const money = access.money;
   const [venue, setVenue] = useState<string | undefined>();
   const [date, setDate] = useState<string | undefined>();
   const { data, error, isPending, isFetching, refetch } = useSchedule(venue, date);
@@ -30,7 +31,7 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
   const [recordOpen, setRecordOpen] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [bookingId, setBookingId] = useState<string | null>(null);
-  const canRecord = settings.hostBookings.enabled && (isOwner || settings.hostBookings.editBy === "all");
+  const canRecord = settings.hostBookings.enabled && access.record;
   const openRecord = (preset: RecordPreset | null) => {
     setRecord(preset);
     setRecordOpen(true);
@@ -145,7 +146,7 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
                           {s.booking?.source === "host" && <span className="rounded bg-surface/70 px-1 text-[11px] font-semibold">DESK</span>}
                           {s.booking && (s.booking.amountDue ?? 0) > 0 && <span className="rounded bg-warn-tint px-1 text-[11px] font-semibold text-warn">DUE</span>}
                           {s.peak && !booked && !blocked && !s.isPast && <Zap className="size-3" />}
-                          {isOwner && !booked && !blocked && !s.isPast && s.price !== null && formatINR(s.price)}
+                          {money && !booked && !blocked && !s.isPast && s.price !== null && formatINR(s.price)}
                           {blocked && <Ban className="size-3" />}
                         </span>
                       </button>
@@ -157,9 +158,9 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
           </tbody>
         </table>
       </div>
-      {!isOwner && (
+      {!money && (
         <p className="flex items-center gap-1.5 text-xs text-muted">
-          <Lock className="size-3.5" /> Slot prices are visible to the owner only.
+          <Lock className="size-3.5" /> Your role doesn&apos;t show slot prices.
         </p>
       )}
 
@@ -233,8 +234,8 @@ export function CourtCalendar({ isOwner, settings }: { isOwner: boolean; setting
           </div>
         )}
       </Sheet>
-      <RecordBookingSheet open={recordOpen} onOpenChange={setRecordOpen} preset={record} settings={settings} isOwner={isOwner} />
-      <BulkSheet open={bulk} onOpenChange={setBulk} schedule={data} settings={settings} isOwner={isOwner} />
+      <RecordBookingSheet open={recordOpen} onOpenChange={setRecordOpen} preset={record} settings={settings} access={access} />
+      <BulkSheet open={bulk} onOpenChange={setBulk} schedule={data} settings={settings} access={access} />
       <BookingActionsSheet id={bookingId} onClose={() => setBookingId(null)} />
     </div>
   );

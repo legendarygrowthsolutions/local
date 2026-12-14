@@ -5,18 +5,18 @@ import { toast } from "sonner";
 import { Printer, ShoppingBasket, X } from "lucide-react";
 import type { LedgerEntry, OpsChargeResult, WalletMethod } from "@/contracts/festival";
 import { useKotPrinter } from "../kot";
-import { Button } from "@/components/ui/button";
 import type { OpsApiError } from "@/lib/ops/api";
 import { menuThings } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
+import { Kbd, roveArrows, useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { usePricedCart } from "@/lib/ops/use-priced-cart";
 import { audienceLabel, ruleValueLabel } from "@/lib/discounts/engine";
 import { memberRulesAt, priceStallBill } from "@/lib/discounts/stall";
 import { gstRateLabel, gstSummary } from "@/lib/festival/gst";
 import { cn } from "@/lib/utils";
-import { AmountPad, BigStepper, Card, CardFacts, ErrorNote, Field, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
+import { AmountPad, BigStepper, Card, CardFacts, ErrorNote, Field, KeyButton, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
 
 /** Food & drinks: build the order (menu or typed amount), then "Tap card to pay". The tap is the confirmation. */
 export function ChargeScreen() {
@@ -163,6 +163,37 @@ export function ChargeScreen() {
     enabled: step !== "pay" || !!done || !!short || !!offer || !!failed || charge.unsure,
   });
 
+  // Keyboard: 1–9 and 0 add the first ten menu items, − / Backspace takes one off the last item added, A switches to a typed amount.
+  // Enter (Charge), Delete (Clear) and the other steps' keys sit on their buttons below.
+  const building = !!booth && step === "build" && !done && !offer && !short && !failed && !charge.unsure && !charge.pending;
+  const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const addThing = (t: (typeof things)[number]) => {
+    cart.add(t);
+    setLastAdded(t.id);
+  };
+  const quick = things.slice(0, 10);
+  const digit = (i: number) => String((i + 1) % 10);
+  useShortcut({
+    keys: quick.map((_, i) => digit(i)),
+    labels: Object.fromEntries(quick.map((t, i) => [digit(i), `Add ${t.name}`])),
+    enabled: building && !typing,
+    run: (k) => {
+      const t = quick[(Number(k) + 9) % 10];
+      if (t) addThing(t);
+    },
+  });
+  useShortcut({
+    keys: ["-", "Backspace"],
+    label: "Take one off the last item added",
+    enabled: building && cart.lines.length > 0,
+    run: () => {
+      const id = lastAdded && cart.qty[lastAdded] ? lastAdded : cart.lines[cart.lines.length - 1]?.id;
+      const t = things.find((x) => x.id === id);
+      if (t) cart.set(t, (cart.qty[t.id] ?? 0) - 1);
+    },
+  });
+  useShortcut({ keys: ["a"], label: typing ? "Back to the menu" : "Type a custom amount", enabled: building && allowCustom && things.length > 0, run: () => setMode((m) => (m === "menu" ? "custom" : "menu")) });
+
   if (!booth) return <ErrorNote error={new Error("Pick a food & drinks booth at the top to take payments.")} />;
 
   const notice = (
@@ -196,7 +227,7 @@ export function ChargeScreen() {
               <p className="text-sm font-medium text-muted">Order</p>
               <p className="text-5xl font-semibold tabular-nums">#{done.entry.orderNo}</p>
             </div>
-            {kotOn && <Button size="lg" variant="secondary" className="h-14" onClick={() => printOrder(done.entry)}><Printer className="size-5" /> {booth?.kotMode === "auto" ? "Print again" : "Print KOT"}</Button>}
+            {kotOn && <KeyButton size="lg" variant="secondary" className="h-14" shortcut="p" onClick={() => printOrder(done.entry)}><Printer className="size-5" /> {booth?.kotMode === "auto" ? "Print again" : "Print KOT"}</KeyButton>}
           </div>
         )}
         <ResultPanel tone="ok" title={`Charged ${rupees(Math.abs(done.entry.amount))}`} sub="Balance left on card" big={rupees(done.card.cash)}>
@@ -204,7 +235,7 @@ export function ChargeScreen() {
           {done.entry.tax && done.entry.tax.gst > 0 && <p className="text-base">{done.entry.tax.inclusive ? "Includes" : "Of which"} GST {gstRateLabel(done.entry.tax.rate)}: {rupees(done.entry.tax.gst)}</p>}
           {done.topup && <p className="text-base font-semibold">Collected {rupees(done.topup.collected)} by {done.topup.method ?? "cash"} for the shortfall</p>}
           <CardFacts card={done.card} foodNote />
-          <PanelButton autoFocus onClick={startOver}>Next order</PanelButton>
+          <PanelButton autoFocus shortcut={["Enter", "n"]} onClick={startOver}>Next order</PanelButton>
         </ResultPanel>
       </div>
     );
@@ -222,8 +253,8 @@ export function ChargeScreen() {
             <div className="flex justify-between gap-3 opacity-80"><dt>On the card</dt><dd className="tabular-nums">{rupees(offer.balance)}</dd></div>
           </dl>
           <p className="text-base">Nothing has been charged yet. Tell the customer the new total, then confirm.</p>
-          <PanelButton autoFocus disabled={blocked} loading={charge.pending} onClick={() => pay(offer.uid, undefined, offer.total)}>{offer.total > 0 ? `Charge ${rupees(offer.total)}` : "Confirm, nothing to pay"}</PanelButton>
-          <Button size="lg" block variant="ghost" className="text-white hover:bg-white/15" disabled={charge.pending} onClick={() => { setOffer(null); setStep("build"); }}>Cancel</Button>
+          <PanelButton autoFocus shortcut="Enter" disabled={blocked} loading={charge.pending} onClick={() => pay(offer.uid, undefined, offer.total)}>{offer.total > 0 ? `Charge ${rupees(offer.total)}` : "Confirm, nothing to pay"}</PanelButton>
+          <KeyButton size="lg" block variant="ghost" className="text-white hover:bg-white/15" shortcut="Escape" disabled={charge.pending} onClick={() => { setOffer(null); setStep("build"); }}>Cancel</KeyButton>
         </div>
         <PayBlocked />
       </div>
@@ -234,14 +265,14 @@ export function ChargeScreen() {
       <div className="mx-auto flex max-w-md flex-col gap-4">
         {notice}
         <ResultPanel tone="bad" title={`Short by ${rupees(short.shortBy)}`} sub={`Balance ${rupees(short.balance)}, bill ${rupees(short.total)}${short.total < total ? " after the member discount" : ""}. Nothing has been charged.`}>
-          <PanelButton disabled={blocked} loading={charge.pending} onClick={() => pay(short.uid, "cash", short.total)}>Collect {rupees(short.shortBy)} cash and charge</PanelButton>
+          <PanelButton shortcut="c" disabled={blocked} loading={charge.pending} onClick={() => pay(short.uid, "cash", short.total)}>Collect {rupees(short.shortBy)} cash and charge</PanelButton>
           <div className="grid grid-cols-2 gap-2">
-            <PanelButton disabled={blocked} onClick={() => pay(short.uid, "upi", short.total)}>{rupees(short.shortBy)} by UPI</PanelButton>
-            <PanelButton disabled={blocked} onClick={() => pay(short.uid, "card", short.total)}>{rupees(short.shortBy)} by card</PanelButton>
+            <PanelButton shortcut="u" disabled={blocked} onClick={() => pay(short.uid, "upi", short.total)}>{rupees(short.shortBy)} by UPI</PanelButton>
+            <PanelButton shortcut="k" disabled={blocked} onClick={() => pay(short.uid, "card", short.total)}>{rupees(short.shortBy)} by card</PanelButton>
           </div>
-          <Button size="lg" block variant="ghost" className="text-current hover:bg-white/15" onClick={() => { setShort(null); setStep("build"); }}>
+          <KeyButton size="lg" block variant="ghost" className="text-current hover:bg-white/15" shortcut="Escape" disabled={charge.pending} onClick={() => { setShort(null); setStep("build"); }}>
             Cancel
-          </Button>
+          </KeyButton>
         </ResultPanel>
         <PayBlocked />
       </div>
@@ -251,8 +282,8 @@ export function ChargeScreen() {
     return (
       <div className="mx-auto flex max-w-md flex-col gap-4">
         <ResultPanel tone="bad" title="Not charged" sub={failed.code === "card_not_found" ? "This card hasn't been issued for this event." : failed.code === "card_replaced" && failed.extra.replacementUid ? `This card was replaced by ${String(failed.extra.replacementUid)}. Ask for the new card.` : undefined}>
-          <PanelButton autoFocus onClick={() => setFailed(null)}>Try another card</PanelButton>
-          <Button size="lg" block variant="ghost" className="text-current hover:bg-white/15" onClick={startOver}>Cancel order</Button>
+          <PanelButton autoFocus shortcut="Enter" onClick={() => setFailed(null)}>Try another card</PanelButton>
+          <KeyButton size="lg" block variant="ghost" className="text-current hover:bg-white/15" shortcut="Escape" onClick={startOver}>Cancel order</KeyButton>
         </ResultPanel>
         {failed.code !== "card_not_found" && failed.code !== "card_replaced" && <ErrorNote error={failed} permission="charge" />}
       </div>
@@ -274,7 +305,7 @@ export function ChargeScreen() {
           {gstLines}
           {note && <p className="mt-2 border-t border-line pt-2 text-base text-muted [overflow-wrap:anywhere]">Remark: {note}</p>}
         </Card>
-        <Button size="lg" block variant="secondary" disabled={charge.pending} onClick={() => setStep("build")}>Back to order</Button>
+        <KeyButton size="lg" block variant="secondary" shortcut="Escape" disabled={charge.pending} onClick={() => setStep("build")}>Back to order</KeyButton>
       </div>
     );
 
@@ -288,26 +319,27 @@ export function ChargeScreen() {
       )}
       <div className="flex flex-col gap-3">
         {allowCustom && things.length > 0 && (
-          <div className="grid grid-cols-2 gap-2" role="tablist">
+          <div className="grid grid-cols-2 gap-2" role="tablist" onKeyDown={roveArrows}>
             {(["menu", "custom"] as const).map((m) => (
               <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={cn("h-12 rounded-xl border-2 text-base font-semibold", mode === m ? "border-brand bg-tint text-brand-ink" : "border-line-strong bg-surface")}>
                 {m === "menu" ? "Menu" : extra > 0 ? `Custom amount · ${rupees(extra)}` : "Custom amount"}
+                {m === "custom" && <Kbd k="a" className="ml-2 align-middle" />}
               </button>
             ))}
           </div>
         )}
         {typing ? (
-          <div className="mx-auto w-full max-w-md"><AmountPad value={amount} onChange={setAmount} chips={[50, 100, 200, 500]} label="Custom amount to charge" /></div>
+          <div className="mx-auto w-full max-w-md"><AmountPad value={amount} onChange={setAmount} chips={[50, 100, 200, 500]} label="Custom amount to charge" autoFocus={things.length > 0} /></div>
         ) : things.length === 0 ? (
           <Card className="text-center text-base text-muted">This booth has no menu items yet. {can("menu") ? "Add them on the Menu screen." : "Ask the event manager to add them."}</Card>
         ) : (
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-            {things.map((t) => {
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" onKeyDown={roveArrows}>
+            {things.map((t, i) => {
               const n = cart.qty[t.id] ?? 0;
               return (
                 <li key={t.id}>
-                  <button type="button" onClick={() => cart.add(t)} aria-label={`Add ${t.name}, ${rupees(t.price)}`} className={cn("relative flex min-h-24 w-full flex-col justify-between rounded-2xl border-2 p-3 text-left active:scale-[0.98]", n ? "border-brand bg-tint" : "border-line bg-surface")}>
-                    <span className="text-base font-semibold leading-tight">{t.name}</span>
+                  <button type="button" onClick={() => addThing(t)} onMouseDown={(e) => e.preventDefault() /* a click doesn't keep focus, so Enter still means Charge */} aria-keyshortcuts={i < 10 ? digit(i) : undefined} aria-label={`Add ${t.name}, ${rupees(t.price)}`} className={cn("relative flex min-h-24 w-full flex-col justify-between rounded-2xl border-2 p-3 text-left active:scale-[0.98]", n ? "border-brand bg-tint" : "border-line bg-surface")}>
+                    <span className="text-base font-semibold leading-tight">{i < 10 && <Kbd k={digit(i)} className="mr-1.5 align-[1px]" />}{t.name}</span>
                     <span className="text-lg font-semibold tabular-nums">{rupees(t.price)}</span>
                     {n > 0 && <span className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-brand text-base font-semibold text-on-brand">{n}</span>}
                   </button>
@@ -350,10 +382,10 @@ export function ChargeScreen() {
         <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 border-t border-line bg-surface p-3 lg:static lg:border-0 lg:bg-transparent lg:p-0">
           <PayBlocked />
           <div className="flex items-center gap-3">
-            {listed > 0 && <Button variant="secondary" size="lg" className="shrink-0" onClick={startOver}>Clear</Button>}
-            <Button size="lg" block className="h-16 text-xl" disabled={listed <= 0 || !canPay} onClick={() => { setGstChanged(false); setStep("pay"); }}>
+            {listed > 0 && <KeyButton variant="secondary" size="lg" className="shrink-0" shortcut="Delete" shortcutLabel="Clear the order" onClick={startOver}>Clear</KeyButton>}
+            <KeyButton size="lg" block className="h-16 text-xl" shortcut={listed > 0 ? "Enter" : undefined} disabled={listed <= 0 || !canPay} onClick={() => { setGstChanged(false); setStep("pay"); }}>
               {listed > 0 ? `Charge ${rupees(total)}` : "Add items"}
-            </Button>
+            </KeyButton>
           </div>
         </div>
       </div>

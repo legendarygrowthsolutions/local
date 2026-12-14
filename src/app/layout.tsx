@@ -3,11 +3,14 @@ import { Bodoni_Moda, DM_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { IntroSplash } from "@/components/ui/intro-splash";
+import { V2Preloader } from "@/components/v2/preloader";
 import { Providers } from "@/components/providers";
+import { DesignProvider } from "@/components/design-context";
+import { getDesign } from "@/lib/design-server";
 import { getSessionUser } from "@/lib/session";
 import { toPublicUser } from "@/services/users";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/utils";
-import { FOLLOW_DEVICE_SCRIPT, INTRO_COOKIE, THEME_COLOR, THEME_COOKIE, savedTheme } from "@/lib/theme";
+import { FOLLOW_DEVICE_SCRIPT, INTRO_COOKIE, V2_INTRO_COOKIE, THEME_COLOR, THEME_COOKIE, savedTheme } from "@/lib/theme";
 import "./globals.css";
 
 // Variable fonts: one preloaded file per family instead of one per weight (faster LCP).
@@ -41,14 +44,14 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
+  const [user, design] = await Promise.all([getSessionUser(), getDesign()]);
   // A picked theme is a cookie, so the server sends the right colours on first paint. With no pick the
   // site follows the device: the server can't see that setting, so it sends dark and a tiny script in
   // <head> corrects it before anything is drawn (hence suppressHydrationWarning on <html>).
   const jar = await cookies();
   const theme = savedTheme(jar.get(THEME_COOKIE)?.value);
   return (
-    <html lang="en-IN" data-theme={theme ?? "dark"} suppressHydrationWarning className={`${display.variable} ${sans.variable} h-full antialiased`}>
+    <html lang="en-IN" data-theme={theme ?? "dark"} data-design={design} suppressHydrationWarning className={`${display.variable} ${sans.variable} h-full antialiased`}>
       {!theme && (
         <head>
           <script dangerouslySetInnerHTML={{ __html: FOLLOW_DEVICE_SCRIPT }} />
@@ -56,9 +59,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       )}
       <body className="min-h-full">
         <Suspense>
-          <IntroSplash firstVisit={!jar.has(INTRO_COOKIE)} />
+          {design === "v2" ? <V2Preloader firstVisit={!jar.has(V2_INTRO_COOKIE)} /> : <IntroSplash firstVisit={!jar.has(INTRO_COOKIE)} />}
         </Suspense>
-        <Providers initialUser={user ? toPublicUser(user) : null}>{children}</Providers>
+        <DesignProvider design={design}>
+          <Providers initialUser={user ? toPublicUser(user) : null}>{children}</Providers>
+        </DesignProvider>
       </body>
     </html>
   );

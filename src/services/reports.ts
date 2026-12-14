@@ -3,6 +3,7 @@ import { isPayAtVenue, type Booking } from "@/contracts";
 import { repo } from "@/repositories";
 import { addDays, daysBetween, fromISO, istParts, weekdayOf } from "@/lib/time";
 import { assertOperate, hostTargets, type HostContext } from "./host";
+import { assertCan, can } from "./host-permissions";
 
 /**
  * Host reports: income, occupancy and timing patterns over a date range (by booking start date,
@@ -66,6 +67,7 @@ export function reportWindow(range: ReportRange, from: string | undefined, to: s
 
 export async function hostReport(ctx: HostContext, range: ReportRange, custom: { from?: string; to?: string; target?: string } = {}, now = new Date()): Promise<HostReport> {
   assertOperate(ctx);
+  assertCan(ctx, "reports");
   const { from, to } = reportWindow(range, custom.from, custom.to, now);
   const days = daysBetween(from, to) + 1;
   const prevFrom = addDays(from, -days);
@@ -80,7 +82,7 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
   ]);
   void users;
   const rules = await repo.venues.slotRules(resources.map((r) => r.id));
-  const money = (v: number) => (ctx.isOwner ? r2(v) : null);
+  const money = (v: number) => (can(ctx, "money") ? r2(v) : null);
   const inRange = (b: Booking, a: string, z: string) => {
     const d = fromISO(b.startsAt).ymd;
     return d >= a && d <= z;
@@ -149,7 +151,7 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
     from,
     to,
     days,
-    owner: ctx.isOwner,
+    owner: can(ctx, "money"),
     summary: {
       bookings: counted.length,
       cancelled: settled.filter((b) => b.status === "cancelled" || b.status === "refunded").length,
@@ -171,7 +173,7 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
       due: money(counted.reduce((s, b) => s + (b.amountDue ?? 0), 0)),
       extras: money(extrasTotal),
       avgTicket: counted.length ? money(gross(counted) / counted.length) : money(0),
-      trend: { bookings: pct(counted.length, prev.length), gross: ctx.isOwner ? pct(gross(counted), gross(prev)) : null },
+      trend: { bookings: pct(counted.length, prev.length), gross: can(ctx, "money") ? pct(gross(counted), gross(prev)) : null },
     },
     byDay,
     byHour,
@@ -190,13 +192,16 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
 /** CSV of the report's bookings, one row per booking. */
 export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom: { from?: string; to?: string; target?: string } = {}, now = new Date()) {
   assertOperate(ctx);
+  assertCan(ctx, "reports");
+  // Guest names and numbers are "See bookings".
+  const guests = can(ctx, "bookings");
   const { from, to } = reportWindow(range, custom.from, custom.to, now);
   const { listings, venues } = await hostTargets(ctx);
   const all = (await repo.bookings.listForTargets(listings.map((l) => l.id), venues.map((v) => v.id))).filter((b) => {
     const d = fromISO(b.startsAt).ymd;
     return SETTLED.includes(b.status) && d >= from && d <= to && (!custom.target || b.listingId === custom.target || b.venueId === custom.target);
   });
-  const head = ["Code", "Starts", "Ends", "Listing", "Items", "Guest", "Phone", "Status", "Source", "Payment", ...(ctx.isOwner ? ["Ticket value", "Amount due"] : [])];
+  const head = ["Code", "Starts", "Ends", "Listing", "Items", "Guest", "Phone", "Status", "Source", "Payment", ...(can(ctx, "money") ? ["Ticket value", "Amount due"] : [])];
   const rows = all
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .map((b) => [
@@ -205,12 +210,12 @@ export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom
       b.endsAt,
       b.title,
       b.items.map((i) => `${i.qty > 1 ? `${i.qty} × ` : ""}${i.label}`).join("; "),
-      b.attendee?.name ?? "",
-      b.attendee?.phone ?? "",
+      guests ? (b.attendee?.name ?? "") : "",
+      guests ? (b.attendee?.phone ?? "") : "",
       b.status,
       b.source ?? "online",
       b.paymentMethod ?? (b.paymentRef ? "online" : ""),
-      ...(ctx.isOwner ? [String(r2(b.price.subtotal - b.price.discount)), String(b.amountDue ?? 0)] : []),
+      ...(can(ctx, "money") ? [String(r2(b.price.subtotal - b.price.discount)), String(b.amountDue ?? 0)] : []),
     ]);
   return [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
 }

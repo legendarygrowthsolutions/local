@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, EyeOff, Eye, GitMerge, MoveRight, Pencil } from "lucide-react";
+import { BadgeCheck, EyeOff, Eye, GitMerge, MoveRight, Pencil, Sparkles } from "lucide-react";
 import { api } from "@/lib/api/client";
 import { PLACE_TYPE_IDS, PLACE_TYPES, type PlaceType } from "@/lib/places";
 import type { AdminPlaceRow } from "@/services/places-admin";
 import { useAdminAction } from "@/components/admin/use-admin-action";
 import { PlaceForm, type PlaceFormPayload } from "@/components/places/place-form";
+import { PlaceEditorialForm } from "@/components/places/place-editorial-form";
+import type { PlaceEditorial } from "@/contracts";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -21,10 +23,12 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkType, setBulkType] = useState<PlaceType>("restaurant");
   const [editing, setEditing] = useState<AdminPlaceRow | null>(null);
+  const [curating, setCurating] = useState<AdminPlaceRow | null>(null);
   const [moving, setMoving] = useState<AdminPlaceRow | null>(null);
   const [merging, setMerging] = useState<AdminPlaceRow | null>(null);
   const bulk = useAdminAction<Bulk>((v) => ({ url: "/api/admin/places/bulk", body: v }), { success: "Updated" });
   const edit = useAdminAction<{ id: string; body: PlaceFormPayload }>((v) => ({ url: `/api/admin/places/${v.id}`, method: "PATCH", body: v.body }), { success: "Saved" });
+  const curate = useAdminAction<{ id: string; editorial: PlaceEditorial | null }>((v) => ({ url: `/api/admin/places/${v.id}`, method: "PATCH", body: { editorial: v.editorial } }), { success: "Page content saved" });
   const move = useAdminAction<{ id: string; brand: string }>((v) => ({ url: `/api/admin/places/${v.id}/move`, body: { brand: v.brand } }), { success: "Moved" });
   const merge = useAdminAction<{ from: string; into: string }>((v) => ({ url: "/api/admin/places/merge", body: v }), { success: "Brands merged" });
 
@@ -164,6 +168,9 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
                       <IconBtn label="Edit details" onClick={() => setEditing(r)}>
                         <Pencil className="size-4" />
                       </IconBtn>
+                      <IconBtn label="Page content (picks, must try, notes, testimonials)" onClick={() => setCurating(r)}>
+                        <Sparkles className={cn("size-4", p.editorial && "text-brand")} />
+                      </IconBtn>
                       <IconBtn label="Move to another brand" onClick={() => setMoving(r)}>
                         <MoveRight className="size-4" />
                       </IconBtn>
@@ -191,6 +198,24 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
             saving={edit.isPending}
             onCancel={() => setEditing(null)}
             onSave={(body) => edit.mutate({ id: editing.place.id, body }, { onSuccess: () => setEditing(null) })}
+          />
+        )}
+      </Sheet>
+
+      <Sheet
+        open={!!curating}
+        onOpenChange={(o) => !o && setCurating(null)}
+        title={curating ? `Page content: ${curating.place.name}` : "Page content"}
+        description="Optional curated content shown on the public place page."
+        className="md:max-w-2xl"
+      >
+        {curating && (
+          <PlaceEditorialForm
+            key={curating.place.id + curating.place.updatedAt}
+            row={curating}
+            saving={curate.isPending}
+            onCancel={() => setCurating(null)}
+            onSave={(editorial) => curate.mutate({ id: curating.place.id, editorial }, { onSuccess: () => setCurating(null) })}
           />
         )}
       </Sheet>

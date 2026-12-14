@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import type { BookingView } from "@/services/bookings";
 import { useDraftStore } from "@/stores/booking-draft";
 import { formatINR } from "@/lib/pricing";
+import { JoinClubCard } from "@/components/club/join-club";
 import { TicketActions, TicketCard } from "./ticket";
 
 function Check() {
@@ -25,7 +26,8 @@ function Check() {
   );
 }
 
-export function BookingSuccess({ booking }: { booking: BookingView }) {
+/** `clubMember`: already in tonite membership, so the join card is not shown. */
+export function BookingSuccess({ booking, clubMember = true }: { booking: BookingView; clubMember?: boolean }) {
   // The draft for this listing is done with.
   useEffect(() => {
     const key = booking.listingId ? `e:${booking.listingId}` : `v:${booking.venueId}`;
@@ -58,6 +60,7 @@ export function BookingSuccess({ booking }: { booking: BookingView }) {
       </m.div>
       <m.div initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.8 } }} className="flex flex-1 flex-col gap-[20px]">
         <TicketActions booking={booking} />
+        {!clubMember && <JoinClubCard bookingId={booking.id} />}
         <Link href="/me/bookings" className="mt-auto flex h-14 items-center justify-center rounded-2xl border-[1.5px] border-ink text-base font-semibold transition-colors hover:bg-ink hover:text-surface print:hidden">
           View my bookings
         </Link>

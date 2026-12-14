@@ -7,6 +7,8 @@ import { repo } from "@/repositories";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { Avatar } from "@/components/ui/avatar";
 import { memberships } from "@/services/host";
+import { unreadCount } from "@/services/inbox";
+import { clubStatus } from "@/services/club";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -22,6 +24,8 @@ export default async function MePage() {
   const bookings = (await repo.bookings.listByUser(user.id)).filter((b) => ["confirmed", "requested", "checked_in"].includes(b.status)).length;
   const hostOf = (await memberships(user.id))[0];
   const isHost = hostOf?.host.status === "approved";
+  const unread = await unreadCount(user.id);
+  const club = await clubStatus(user.id);
   const stats = [
     { n: bookings, label: "Bookings", href: "/me/bookings" },
     { n: user.saved.length, label: "Saved", href: "/me/saved" },
@@ -69,6 +73,15 @@ export default async function MePage() {
 
       <div className="flex flex-col gap-[20px] lg:grid lg:grid-cols-2 lg:items-start lg:gap-5">
         <nav aria-label="Preferences" className="overflow-hidden rounded-[20px] border border-line bg-surface">
+          <Link href="/me/inbox" className={item}>
+            Inbox
+            {unread > 0 && (
+              <span className="ml-auto grid h-[22px] min-w-[22px] place-items-center rounded-full bg-brand px-1.5 text-xs font-semibold text-surface">
+                {unread > 9 ? "9+" : unread}
+                <span className="sr-only"> unread</span>
+              </span>
+            )}
+          </Link>
           <Link href={`/city?next=/${city?.slug ?? ""}`} className={item}>
             City<span className="ml-auto text-[13px] text-muted">{city?.name ?? "Choose"}</span>
           </Link>
@@ -79,7 +92,10 @@ export default async function MePage() {
             Interests<span className="ml-auto max-w-[60%] truncate text-[13px] text-muted">{interests.length ? interests.join(", ") : "Add some"}</span>
           </Link>
           <Link href="/me/notifications" className={item}>
-            Notifications
+            Notification settings
+          </Link>
+          <Link href="/join" className={item}>
+            tonite membership<span className="ml-auto text-[13px] text-muted">{club.member ? "Member" : "Join free"}</span>
           </Link>
         </nav>
 

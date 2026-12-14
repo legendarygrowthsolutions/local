@@ -122,7 +122,7 @@ export type Redemption = z.infer<typeof RedemptionSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * - `gate`: scans booking QRs and admits people.
+ * - `gate`: scans booking QRs and admits people; can then issue the guest a card or top one up.
  * - `desk`: issues cards, loads purchased add-ons onto them, sells tickets and add-ons at the counter.
  * - `topup`: adds money to cards.
  * - `fnb`: charges money from cards for menu items (or a typed amount when `allowCustomAmount`).
@@ -488,8 +488,11 @@ export const OpsChargeSchema = z.object({
   idempotencyKey: Idem,
 });
 
-/** Activity booths: take credits for the booth's item from the card (today's dated credit first, then undated). */
+/** Activity booths: take credits for the booth's item from the card (today's dated credit first, then undated); any it is short of are bought with its money. */
 export const OpsUseCreditSchema = z.object({ boothId: z.string().max(60), qty: z.number().int().min(1).max(20).default(1), idempotencyKey: Idem });
+
+/** A credit use; `bought` = credits the card was short of, bought on the same tap with its money (else null). */
+export type OpsUseCreditResult = OpsCardView & { bought: { qty: number; unitPrice: number; amount: number } | null };
 
 export const OpsRefundSchema = z.object({ note: z.string().trim().min(2).max(200), idempotencyKey: Idem });
 export const OpsBlockCardSchema = z.object({ blocked: z.boolean(), note: Note });

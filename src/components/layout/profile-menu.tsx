@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePagePath } from "@/lib/use-page-path";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Heart, LogOut, Ticket, UserRound } from "lucide-react";
+import { Bell, Heart, Inbox, LogOut, Ticket, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useLogout } from "@/lib/api/hooks";
@@ -11,8 +12,9 @@ import { useLogout } from "@/lib/api/hooks";
 const LINKS = [
   { href: "/me", label: "Profile", icon: UserRound },
   { href: "/me/bookings", label: "Bookings", icon: Ticket },
+  { href: "/me/inbox", label: "Inbox", icon: Inbox },
   { href: "/me/saved", label: "Saved", icon: Heart },
-  { href: "/me/notifications", label: "Notifications", icon: Bell },
+  { href: "/me/notifications", label: "Notification settings", icon: Bell },
 ];
 
 const ROW = "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors hover:bg-field";
@@ -21,7 +23,7 @@ const ROW = "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-me
 export function ProfileMenu({ name, avatar }: { name?: string | null; avatar?: string | null }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const router = useRouter();
   const logout = useLogout();
 

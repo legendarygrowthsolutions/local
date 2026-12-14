@@ -1,0 +1,40 @@
+{
+  "_note": "First blog post, as published locally on 2026-12-14. The body is in the .mdx file next to this. Re-enter it in Superadmin → Blog (or POST /api/admin/blog/...) on another environment.",
+  "author": {
+    "name": "Arvachi Joshi",
+    "slug": "arvachi-joshi",
+    "role": "Food writer",
+    "bio": "IHM Ahmedabad alum, which means Arvachi can tell you exactly why your poha went soggy, and will, whether or not you asked. Has done time at Sid's Tacos and Dawn Club, so holds strong opinions on everything from salsa acidity to what counts as \"too late\" (nothing does). Writes about food for tonite. Accepts tips, corrections and poha. Mostly poha.",
+    "links": {}
+  },
+  "category": {
+    "name": "Food",
+    "slug": "food",
+    "description": "Where to eat in our cities, with opinions.",
+    "sort": 0
+  },
+  "post": {
+    "slug": "top-5-tarri-poha-places-nagpur",
+    "title": "The 5 tarri poha places in Nagpur worth waking up for",
+    "excerpt": "This was supposed to be a polite post about why we built tonite. Then someone said \"tarri poha\" and that was the end of the agenda. Five spots, ranked, with opinions you're welcome to be wrong about.",
+    "tags": [
+      "Nagpur",
+      "Tarri poha",
+      "Breakfast",
+      "Street food"
+    ],
+    "featured": true,
+    "seoTitle": "Top 5 tarri poha places in Nagpur (ranked, with opinions)",
+    "seoDescription": "Where to get the best tarri poha in Nagpur: five spots ranked, plus honourable mentions and when to go.",
+    "bodyFile": "top-5-tarri-poha-places-nagpur.mdx"
+  },
+  "sources": [
+    "https://nagpurkars.com/street-food/tarri-poha",
+    "https://nagpuriswad.com/top-10-tarri-poha-places-in-nagpur-best-tari-wala-poha-in-nagpur-indian-street-food/",
+    "https://www.slurrp.com/article/10-best-tarri-poha-places-in-nagpur-as-recommended-by-city-foodies-1691570639359",
+    "https://thelivenagpur.com/2023/02/22/list-of-top-five-tarri-poha-places-in-the-nagpur-city/",
+    "https://wanderlog.com/place/details/9994996/saburi-tarri-poha-misal-centre",
+    "https://wanderlog.com/place/details/11637716/babulals-tarri-poha",
+    "https://wanderlog.com/place/details/5805178/ramji-shyamji-pohewale"
+  ]
+}

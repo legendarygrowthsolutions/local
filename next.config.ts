@@ -1,6 +1,15 @@
+import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+// Dev only: let other devices on the local network use the dev server at this machine's LAN address
+// (e.g. http://192.168.1.10:3100 from a phone at a stall). Next blocks dev assets for any host but localhost otherwise.
+const lanHosts = isDev
+  ? Object.values(networkInterfaces())
+      .flat()
+      .filter((a) => a && a.family === "IPv4" && !a.internal)
+      .map((a) => a!.address)
+  : [];
 // Checkout script origin (overridable for the provider test suite's local stand-in).
 const checkoutOrigin = process.env.RAZORPAY_CHECKOUT_SRC ? new URL(process.env.RAZORPAY_CHECKOUT_SRC).origin : "https://checkout.razorpay.com";
 
@@ -13,8 +22,8 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${checkoutOrigin === "https://checkout.razorpay.com" ? "" : ` ${checkoutOrigin}`}${isDev ? " ws:" : ""}`,
-  // Google Maps Embed on listing pages (NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY).
-  "frame-src https://api.razorpay.com https://checkout.razorpay.com https://www.google.com",
+  // Google Maps Embed on listing pages (NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY); YouTube embeds in blog posts (<YouTube id="…" />).
+  "frame-src https://api.razorpay.com https://checkout.razorpay.com https://www.google.com https://www.youtube-nocookie.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -28,6 +37,8 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: 'camera=(self), geolocation=(self), microphone=(), payment=(self "https://api.razorpay.com" "https://checkout.razorpay.com"), usb=()' },
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
+  // Staging and preview hosts (SITE_NOINDEX=1 at build time): keep every response out of search engines.
+  ...(process.env.SITE_NOINDEX === "1" ? [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] : []),
 ];
 
 const nextConfig: NextConfig = {
@@ -35,6 +46,7 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   partialPrefetching: false,
   poweredByHeader: false,
+  allowedDevOrigins: lanHosts,
   // Native driver; loaded by Node at runtime rather than bundled.
   serverExternalPackages: ["better-sqlite3"],
   images: {

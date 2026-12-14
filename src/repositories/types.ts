@@ -7,7 +7,7 @@ import type {
 import type {
   Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, LedgerEntry, LedgerType, OpsEvent, Redemption, WalletBalance, WalletCard,
 } from "@/contracts";
-import type { PlaySession } from "@/contracts";
+import type { PlaySession, TeamRole } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
 import type { TakenRange } from "@/lib/slots/engine";
 
@@ -103,6 +103,69 @@ export interface NotificationRecord {
   error: string | null;
   body: string | null;
   createdAt: string;
+}
+
+/** One message in a user's in-app inbox (table `user_notifications`). `readAt` null = unread. */
+export interface InboxItem {
+  id: string;
+  userId: string;
+  kind: string;
+  dedupeKey: string;
+  title: string;
+  body: string | null;
+  /** Where tapping it goes (a path on this site). */
+  href: string | null;
+  bookingId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+/** tonite membership (table `club_members`). */
+export interface ClubRepository {
+  get(userId: string): Promise<import("@/db/tables").ClubMembersTable | null>;
+  /** Join, or join again after leaving (clears `leftAt`). */
+  upsert(row: import("@/db/tables").ClubMembersTable): Promise<void>;
+  leave(userId: string, at: string): Promise<void>;
+  countActive(): Promise<number>;
+}
+
+/** One admin broadcast (table `broadcasts`). */
+export interface BroadcastRecord {
+  id: string;
+  kind: "update" | "promo";
+  title: string;
+  body: string | null;
+  href: string | null;
+  audience: import("@/contracts").BroadcastAudience;
+  /** Human-readable audience ("Booked Sunburn Arena · upcoming"), fixed at send time. */
+  audienceLabel: string;
+  recipients: number;
+  sentBy: string | null;
+  createdAt: string;
+}
+
+/** A user in a broadcast audience, with what's needed to filter it. */
+export interface AudienceMember {
+  id: string;
+  phone: string;
+  /** "Offers and picks" switched on. */
+  offers: boolean;
+}
+
+export interface BroadcastTarget {
+  id: string;
+  label: string;
+  sub: string;
+}
+
+export interface BroadcastsRepository {
+  insert(b: BroadcastRecord): Promise<void>;
+  /** Newest first. */
+  list(limit?: number): Promise<BroadcastRecord[]>;
+  /** Everyone matching the audience (unfiltered: the service drops placeholders and opted-out users). */
+  audience(a: import("@/contracts").BroadcastAudience, now: string): Promise<AudienceMember[]>;
+  /** Pickers on the compose form: listings, venues or hosts whose name contains `q`. */
+  searchTargets(type: "listing" | "venue" | "host", q: string): Promise<BroadcastTarget[]>;
 }
 
 /** One background fetch of a source for a city (table `import_runs`). Snapshot is read separately. */
@@ -404,8 +467,17 @@ export interface Repository {
     listByHost(hostId: string): Promise<HostMember[]>;
     /** Pending invites for a phone number (activated on login). */
     invitesForPhone(phone: string): Promise<HostMember[]>;
-    insert(m: HostMember): Promise<HostMember>;
+    /** `roleId` left out = the built-in Manager role (and always for owners). */
+    insert(m: Omit<HostMember, "roleId"> & { roleId?: string | null }): Promise<HostMember>;
     update(id: string, patch: Partial<HostMember>): Promise<HostMember | null>;
+    remove(id: string): Promise<void>;
+  };
+  /** Custom team roles (0026_team_roles). Removing a role puts its members back on the built-in Manager role. */
+  teamRoles: {
+    listByHost(hostId: string): Promise<TeamRole[]>;
+    byId(id: string): Promise<TeamRole | null>;
+    insert(r: TeamRole): Promise<TeamRole>;
+    update(id: string, patch: Pick<TeamRole, "name" | "permissions">): Promise<TeamRole | null>;
     remove(id: string): Promise<void>;
   };
   /** When each listing / venue / host page last changed (ISO), for the sitemap's lastmod. */
@@ -499,6 +571,17 @@ export interface Repository {
     /** Latest attempts across these bookings (for the host's activity view). */
     listForBookings(bookingIds: string[], limit?: number): Promise<NotificationRecord[]>;
   };
+  inbox: {
+    /** Insert unless this user already has a row with the same dedupe key; false when they did. */
+    tryInsert(n: InboxItem): Promise<boolean>;
+    /** Newest first; `before` = a createdAt to page back from. */
+    listByUser(userId: string, opts?: { before?: string; limit?: number }): Promise<InboxItem[]>;
+    countUnread(userId: string): Promise<number>;
+    /** Marks these ids (or every unread row when `ids` is null) read, only among the user's own rows. */
+    markRead(userId: string, ids: string[] | null, at: string): Promise<void>;
+    /** Bulk insert (broadcasts). Rows must have fresh dedupe keys. */
+    insertMany(rows: InboxItem[]): Promise<void>;
+  };
   users: {
     list(): Promise<User[]>;
     count(): Promise<number>;
@@ -591,6 +674,44 @@ export interface Repository {
     update(id: string, patch: Partial<Omit<Guide, "id" | "items">>, items?: GuideItem[]): Promise<Guide | null>;
     remove(id: string): Promise<void>;
   };
+  blog: {
+    authors: {
+      list(): Promise<import("@/contracts").BlogAuthor[]>;
+      byId(id: string): Promise<import("@/contracts").BlogAuthor | null>;
+      bySlug(slug: string): Promise<import("@/contracts").BlogAuthor | null>;
+      insert(a: import("@/contracts").BlogAuthor): Promise<void>;
+      update(id: string, patch: Partial<Omit<import("@/contracts").BlogAuthor, "id" | "createdAt">>): Promise<void>;
+      remove(id: string): Promise<void>;
+    };
+    categories: {
+      /** By `sort`, then name. */
+      list(): Promise<import("@/contracts").BlogCategory[]>;
+      byId(id: string): Promise<import("@/contracts").BlogCategory | null>;
+      bySlug(slug: string): Promise<import("@/contracts").BlogCategory | null>;
+      insert(c: import("@/contracts").BlogCategory): Promise<void>;
+      update(id: string, patch: Partial<Omit<import("@/contracts").BlogCategory, "id" | "createdAt">>): Promise<void>;
+      remove(id: string): Promise<void>;
+    };
+    posts: {
+      /** Posts with their tags. Newest first: by publish time (unpublished last), then last edit. */
+      list(filter?: { status?: import("@/contracts").BlogPostStatus; authorId?: string; categoryId?: string; tagSlug?: string }): Promise<import("@/contracts").BlogPost[]>;
+      byId(id: string): Promise<import("@/contracts").BlogPost | null>;
+      bySlug(slug: string): Promise<import("@/contracts").BlogPost | null>;
+      /** How many posts (any status) use this author / category. */
+      countBy(filter: { authorId?: string; categoryId?: string }): Promise<number>;
+      /** Insert a post and its tags atomically. */
+      insert(p: import("@/contracts").BlogPost): Promise<void>;
+      /** Patch the post row; when `tags` is in the patch, replace all of its tags. */
+      update(id: string, patch: Partial<Omit<import("@/contracts").BlogPost, "id" | "createdAt">>): Promise<void>;
+      remove(id: string): Promise<void>;
+    };
+    stats: {
+      /** Count a page view (depth 0) or a reader passing 25/50/75/100% of a post on `day`. */
+      record(postId: string, day: string, depth: import("@/contracts").BlogDepth): Promise<void>;
+      /** Totals per post since `fromDay` (inclusive); posts with no rows are left out. */
+      totals(fromDay: string): Promise<Map<string, import("@/contracts").BlogPostStats>>;
+    };
+  };
   places: {
     byId(id: string): Promise<Place | null>;
     bySlug(cityId: string, slug: string): Promise<Place | null>;
@@ -678,6 +799,10 @@ export interface Repository {
   /** Multi-day events: entitlements, booths, staff, tap cards and their ledger (see FestivalRepository). */
   festival: FestivalRepository;
   discounts: DiscountsRepository;
+  /** Admin broadcasts to user inboxes (0030_broadcasts). */
+  broadcasts: BroadcastsRepository;
+  /** tonite membership (0031_club_members). */
+  club: ClubRepository;
   /** Open games players post at sports venues (see PlayRepository). */
   play: PlayRepository;
   media: {

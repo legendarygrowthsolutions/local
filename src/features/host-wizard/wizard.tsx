@@ -85,6 +85,7 @@ export function ListingWizard({
   status,
   pendingReview = false,
   revisionNote = null,
+  embedded = false,
 }: {
   catalog: WizardCatalog;
   host: WizardHost;
@@ -95,6 +96,8 @@ export function ListingWizard({
   pendingReview?: boolean;
   /** Why the last edit to this live listing was declined. */
   revisionNote?: string | null;
+  /** Inside the event workspace, whose header already has the event's name and the way back to Listings. */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const [input, setInput] = useState<ListingInput>(initial ?? (host.type === "venue" ? newVenue() : host.mode === "standalone" ? newPrivateEvent() : newEvent()));
@@ -193,10 +196,12 @@ export function ListingWizard({
       {/* Editor bar (wireframe 20) */}
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 md:px-8">
-          <Link href="/host/listings" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
-            <ChevronLeft className="size-4" aria-hidden /> Listings
-          </Link>
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</span>
+          {!embedded && (
+            <Link href="/host/listings" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+              <ChevronLeft className="size-4" aria-hidden /> Listings
+            </Link>
+          )}
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{embedded ? "Edit listing" : title}</span>
           {!isLive && (
             <button type="button" onClick={() => submit(false)} disabled={save.isPending} className="text-[13px] text-muted hover:text-ink disabled:opacity-60">
               {save.isPending && !save.variables?.submit ? "Saving…" : savedAt ? `Draft saved · ${new Date(savedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : "Save draft"}
@@ -244,7 +249,7 @@ export function ListingWizard({
           </div>
         )}
         <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)]">
-          <nav aria-label="Steps" className="hidden flex-col gap-0.5 lg:flex">
+          <nav aria-label="Steps" className="hidden flex-col gap-0.5 lg:sticky lg:top-24 lg:flex lg:self-start">
             {steps.map((s, i) => {
               const done = i < stepIdx;
               const cur = i === stepIdx;

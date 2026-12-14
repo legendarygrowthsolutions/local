@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BadgeCheck, Ban, CircleAlert, CircleCheck, CreditCard, Delete, Keyboard, Minus, Plus, RefreshCw, TriangleAlert, WifiOff } from "lucide-react";
 import type { OpsBookingView, OpsCardView, WalletMethod } from "@/contracts/festival";
 import { normaliseCardUid } from "@/contracts/festival";
@@ -9,6 +9,7 @@ import { describeOpsError } from "@/lib/ops/api";
 import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
+import { Kbd, roveArrows, ShortcutLayer, useShortcut, useShortcutElement } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
 
 /** "₹210", "₹220.50": whole rupees stay short, anything with paise shows both digits. */
@@ -65,9 +66,24 @@ export function ResultPanel({ tone, title, sub, big, children }: { tone: Tone; t
   );
 }
 
+/**
+ * A Button with a keyboard shortcut: the key presses it (only while it could be clicked) and a hint
+ * shows on devices with a keyboard. `shortcut` is one key or several ("Enter", "n", "Escape").
+ */
+export function KeyButton({ shortcut, shortcutLabel, children, ...p }: React.ComponentProps<typeof Button> & { shortcut?: string | string[]; shortcutLabel?: string }) {
+  const keys = shortcut ? [shortcut].flat() : [];
+  const ref = useShortcutElement<HTMLButtonElement>(keys, shortcutLabel);
+  return (
+    <Button ref={ref} {...p}>
+      {children}
+      {keys.length > 0 && <Kbd k={keys[0]} className="ml-1" />}
+    </Button>
+  );
+}
+
 /** Buttons that sit on a coloured ResultPanel. */
-export function PanelButton({ className, ...p }: React.ComponentProps<typeof Button>) {
-  return <Button size="lg" variant="onDark" block className={cn("min-h-14 whitespace-normal", className)} {...p} />;
+export function PanelButton({ className, ...p }: React.ComponentProps<typeof KeyButton>) {
+  return <KeyButton size="lg" variant="onDark" block className={cn("min-h-14 whitespace-normal", className)} {...p} />;
 }
 
 export function Card({ className, ...p }: React.ComponentProps<"div">) {
@@ -105,12 +121,22 @@ export function BigStepper({ value, min = 0, max, onChange, label }: { value: nu
 }
 
 const METHOD_LABEL: Record<WalletMethod, string> = { cash: "Cash", upi: "UPI", card: "Card", complimentary: "Complimentary" };
+/** The same letter for a payment method on every screen: Cash, Upi, card (K: C is taken), Free. */
+export const METHOD_KEY: Record<WalletMethod, string> = { cash: "c", upi: "u", card: "k", complimentary: "f" };
 export const methodLabel = (m: WalletMethod) => METHOD_LABEL[m];
 
 export function MethodPicker({ value, onChange, allowComp, label = "Paid by" }: { value: WalletMethod; onChange: (m: WalletMethod) => void; allowComp?: boolean; label?: string }) {
   const methods: WalletMethod[] = allowComp ? ["cash", "upi", "card", "complimentary"] : ["cash", "upi", "card"];
+  useShortcut({
+    keys: methods.map((m) => METHOD_KEY[m]),
+    labels: Object.fromEntries(methods.map((m) => [METHOD_KEY[m], m === "complimentary" ? "Complimentary" : `Paid by ${METHOD_LABEL[m]}`])),
+    run: (k) => {
+      const m = methods.find((x) => METHOD_KEY[x] === k);
+      if (m) onChange(m);
+    },
+  });
   return (
-    <div role="radiogroup" aria-label={label}>
+    <div role="radiogroup" aria-label={label} onKeyDown={roveArrows}>
       <SectionTitle>{label}</SectionTitle>
       <div className="grid grid-cols-3 gap-2">
         {methods.map((m) => (
@@ -127,6 +153,7 @@ export function MethodPicker({ value, onChange, allowComp, label = "Paid by" }: 
             )}
           >
             {m === "complimentary" ? "Complimentary (no money taken)" : METHOD_LABEL[m]}
+            <Kbd k={METHOD_KEY[m]} className="ml-2 align-middle" />
           </button>
         ))}
       </div>
@@ -146,7 +173,7 @@ export function AmountPad({ value, onChange, chips = [100, 200, 500, 1000], labe
         <span className="sr-only">{label}</span>
         <div className="flex h-20 items-center rounded-2xl border-2 border-line-strong bg-surface px-4 focus-within:border-brand">
           <span className="text-4xl font-medium text-muted">₹</span>
-          <input autoFocus={autoFocus} inputMode="none" autoComplete="off" value={value} onChange={(e) => onChange(clean(e.target.value))} placeholder="0" className="w-full bg-transparent pl-2 text-5xl font-semibold tabular-nums outline-none placeholder:text-line-strong" />
+          <input autoFocus={autoFocus} inputMode="none" autoComplete="off" data-shortcuts="letters" value={value} onChange={(e) => onChange(clean(e.target.value))} placeholder="0" className="w-full bg-transparent pl-2 text-5xl font-semibold tabular-nums outline-none placeholder:text-line-strong" />
         </div>
       </label>
       <div className="mt-2 grid grid-cols-4 gap-2">
@@ -168,13 +195,17 @@ export function AmountPad({ value, onChange, chips = [100, 200, 500, 1000], labe
 }
 
 /** "Type card number" / "Type booking code": the manual fallback for a read. */
-export function ManualEntry({ label, placeholder, onSubmit, disabled, button = "Use" }: { label: string; placeholder: string; onSubmit: (value: string) => void; disabled?: boolean; button?: string }) {
+export function ManualEntry({ label, placeholder, onSubmit, disabled, button = "Use", shortcut }: { label: string; placeholder: string; onSubmit: (value: string) => void; disabled?: boolean; button?: string; shortcut?: string | string[] }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const keys = shortcut ? [shortcut].flat() : [];
+  useShortcut({ keys, label, enabled: !disabled, run: () => (open ? input.current?.focus() : setOpen(true)) });
   if (!open)
     return (
       <button type="button" onClick={() => setOpen(true)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-brand-ink underline-offset-4 hover:underline">
         <Keyboard className="size-5" /> {label}
+        {keys.length > 0 && <Kbd k={keys[0]} />}
       </button>
     );
   return (
@@ -189,7 +220,19 @@ export function ManualEntry({ label, placeholder, onSubmit, disabled, button = "
     >
       <label className="min-w-0 flex-1">
         <span className="sr-only">{label}</span>
-        <input autoFocus value={value} onChange={(e) => setValue(e.target.value.toUpperCase())} placeholder={placeholder} autoCapitalize="characters" autoComplete="off" spellCheck={false} className={cn(fieldCls, "font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal")} />
+        <input
+          ref={input}
+          autoFocus
+          onKeyDown={(e) => {
+            // Escape closes the box (the reader never sends Escape, so a read can't close it).
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            e.stopPropagation();
+            setValue("");
+            setOpen(false);
+          }}
+          value={value}
+          onChange={(e) => setValue(e.target.value.toUpperCase())} placeholder={placeholder} autoCapitalize="characters" autoComplete="off" spellCheck={false} className={cn(fieldCls, "font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal")} />
       </label>
       <Button type="submit" size="lg" disabled={disabled || !value.trim()}>
         {button}
@@ -216,6 +259,7 @@ export function TapCard({ title, hint, onCard, onTicket, disabled, disabledReaso
       <ManualEntry
         label="Type card number"
         placeholder="Card number"
+        shortcut="/"
         disabled={disabled}
         onSubmit={(v) => {
           const uid = normaliseCardUid(v);
@@ -243,7 +287,7 @@ export function UnsureRetry({ action, what = "it" }: { action: { unsure: boolean
   if (!action.unsure && !(action.pending && (action.state.attempts ?? 1) > 1)) return null;
   return (
     <ResultPanel tone="warn" title="Not sure it went through" sub={`The connection dropped while sending ${what}. Press Retry: it is safe, it can't be done twice.`}>
-      <PanelButton onClick={action.retry} loading={action.pending} autoFocus>
+      <PanelButton onClick={action.retry} loading={action.pending} autoFocus shortcut={["Enter", "r"]}>
         <RefreshCw className="size-5" /> Retry
       </PanelButton>
     </ResultPanel>
@@ -263,6 +307,7 @@ export function ErrorNote({ error, permission }: { error: unknown; permission?: 
 export function PriceChangeNotice({ changes, total, onConfirm, onClear, unit = "" }: { changes: CartChange[]; total: number; onConfirm: () => void; onClear: () => void; unit?: string }) {
   if (changes.length === 0) return null;
   return (
+    <ShortcutLayer>
     <div role="alertdialog" aria-modal="true" aria-labelledby="ops-price-title" className="fixed inset-0 z-[70] flex items-end justify-center bg-plum/60 p-3 sm:items-center">
       <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-[28px] bg-surface p-5 shadow-2xl">
         <div className="flex items-center gap-3 text-warn">
@@ -287,15 +332,16 @@ export function PriceChangeNotice({ changes, total, onConfirm, onClear, unit = "
           ))}
         </ul>
         <div className="mt-4 flex flex-col gap-2">
-          <Button size="lg" block autoFocus onClick={onConfirm} className="h-16 text-lg">
+          <KeyButton size="lg" block autoFocus onClick={onConfirm} className="h-16 text-lg" shortcut="Enter">
             Confirm new total {rupees(total)}
-          </Button>
-          <Button size="lg" block variant="secondary" onClick={onClear}>
+          </KeyButton>
+          <KeyButton size="lg" block variant="secondary" onClick={onClear} shortcut="Delete">
             Clear this order
-          </Button>
+          </KeyButton>
         </div>
       </div>
     </div>
+    </ShortcutLayer>
   );
 }
 

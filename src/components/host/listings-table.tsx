@@ -22,7 +22,8 @@ const FILTERS = [
   { id: "ended", label: "Ended" },
 ];
 
-export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[]; isOwner: boolean }) {
+/** `money`: show revenue; `canEdit` / `canSetup`: the role's Edit listings / Event tools (the server checks again). */
+export function ListingsTable({ initial, money, canEdit, canSetup }: { initial: HostListingRow[]; money: boolean; canEdit: boolean; canSetup: boolean }) {
   const { data = initial } = useHostListings(initial);
   const [f, setF] = useState("all");
   const rows = data.filter((r) => f === "all" || r.status === f);
@@ -41,7 +42,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
           title={f === "all" ? "No listings yet" : "Nothing here"}
           body={f === "all" ? "Create your first listing. Free ones go live as soon as they're approved." : undefined}
           action={
-            f === "all" ? (
+            f === "all" && canEdit ? (
               <Button asChild size="sm">
                 <Link href="/host/listings/new">New listing</Link>
               </Button>
@@ -54,7 +55,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
             <span>Listing</span>
             <span>Booking type</span>
             <span>Sold</span>
-            <span>{isOwner ? "Revenue" : ""}</span>
+            <span>{money ? "Revenue" : ""}</span>
             <span>Status</span>
             <span />
           </div>
@@ -62,7 +63,14 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
             {rows.map((r, i) => (
               <m.li key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.02 } }} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 md:grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_124px] md:px-5">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">{r.title}</p>
+                  {r.kind === "event" ? (
+                    // The event workspace: its bookings, check-in, reports, discounts and event tools.
+                    <Link href={`/host/listings/${r.id}`} className="block truncate font-semibold underline-offset-2 hover:underline">
+                      {r.title}
+                    </Link>
+                  ) : (
+                    <p className="truncate font-semibold">{r.title}</p>
+                  )}
                   <p className="truncate text-sm text-muted">{r.whenLabel}</p>
                   {r.pendingReview && <p className="mt-1 text-xs font-semibold text-warn">Edit in review · guests see the live version</p>}
                   {r.status === "rejected" && r.reviewNote && (
@@ -87,7 +95,7 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
                       <ExternalLink className="size-4" />
                     </Link>
                   )}
-                  {r.eventTools && (
+                  {r.eventTools && canSetup && (
                     <Link
                       href={r.eventTools.href}
                       title={r.eventTools.on ? "Event tools (on)" : "Event tools: per-day entry, add-ons, passes, tap cards, booths and staff"}
@@ -98,9 +106,11 @@ export function ListingsTable({ initial, isOwner }: { initial: HostListingRow[];
                       <span className="text-[13px] font-semibold md:hidden">Event tools</span>
                     </Link>
                   )}
-                  <Link href={r.editHref} className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${r.title}`}>
-                    <Pencil className="size-4" />
-                  </Link>
+                  {canEdit && (
+                    <Link href={r.editHref} className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${r.title}`}>
+                      <Pencil className="size-4" />
+                    </Link>
+                  )}
                 </div>
               </m.li>
             ))}

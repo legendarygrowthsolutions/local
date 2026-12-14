@@ -14,3 +14,7 @@ export * from "./festival";
 export * from "./play";
 export * from "./discounts";
 export * from "./rich-text";
+export * from "./contact";
+export * from "./broadcast";
+export * from "./club";
+export * from "./blog";

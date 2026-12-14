@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Bell, ChevronRight, Heart, Store, Ticket, UserRound } from "lucide-react";
+import { usePagePath } from "@/lib/use-page-path";
+import { Bell, ChevronRight, Heart, Inbox, Store, Ticket, UserRound } from "lucide-react";
+import { UnreadBadge } from "@/components/inbox/inbox-bell";
+import { useInboxUnread } from "@/lib/api/hooks";
 import { Avatar } from "@/components/ui/avatar";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -11,8 +13,9 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/me", label: "Profile", icon: UserRound, exact: true },
   { href: "/me/bookings", label: "Bookings", icon: Ticket },
+  { href: "/me/inbox", label: "Inbox", icon: Inbox },
   { href: "/me/saved", label: "Saved", icon: Heart },
-  { href: "/me/notifications", label: "Notifications", icon: Bell },
+  { href: "/me/notifications", label: "Notification settings", icon: Bell },
 ];
 
 /**
@@ -20,7 +23,8 @@ const NAV = [
  * from 1024 px a sticky sidebar holds identity + sections and pages fill the content column.
  */
 export function AccountShell({ user, host, children }: { user: { name: string; phone: string; avatar?: string | null }; host: { href: string; label: string }; children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePagePath();
+  const { data: unread = 0 } = useInboxUnread(true);
   return (
     <div className="mx-auto max-w-[1240px] lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-10 lg:px-8 lg:pt-10">
       <aside className="hidden lg:sticky lg:top-24 lg:flex lg:flex-col lg:gap-4 lg:self-start">
@@ -48,6 +52,7 @@ export function AccountShell({ user, host, children }: { user: { name: string; p
               >
                 <n.icon className={cn("size-[20px]", active ? "text-brand" : "text-muted")} />
                 {n.label}
+                {n.href === "/me/inbox" && unread > 0 && <UnreadBadge n={unread} className="ml-auto" />}
               </Link>
             );
           })}

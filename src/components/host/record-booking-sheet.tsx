@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { HostBookingInput, HostSettings } from "@/contracts";
+import type { HostBookingInput, HostAccess, HostSettings } from "@/contracts";
 import { useCreateHostBooking, useHostListingInventory, useHostListings, useSchedule } from "@/lib/api/host-hooks";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,12 @@ export interface RecordPreset {
  * a start slot, then how many slots. Events: pick the listing, date and tickets. The server prices
  * it; the owner (or managers, if allowed) can type a different price.
  */
-export function RecordBookingSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; isOwner: boolean }) {
+export function RecordBookingSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; access: HostAccess }) {
   // Remount the form each time it opens so it starts from the preset (the tapped slot) with no stale state.
   return <RecordForm key={`${props.open}:${JSON.stringify(props.preset ?? null)}`} {...props} />;
 }
 
-function RecordForm({ open, onOpenChange, preset, settings, isOwner }: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; isOwner: boolean }) {
+function RecordForm({ open, onOpenChange, preset, settings, access }: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; access: HostAccess }) {
   const [kind, setKind] = useState<"venue" | "listing">("venue");
   const [venue, setVenue] = useState<string | undefined>(preset?.venueId);
   const [date, setDate] = useState<string>(preset?.date ?? todayIST());
@@ -44,7 +44,7 @@ function RecordForm({ open, onOpenChange, preset, settings, isOwner }: { open: b
   const [notes, setNotes] = useState("");
   const [notify, setNotify] = useState(true);
   const create = useCreateHostBooking();
-  const canPrice = isOwner || settings.hostBookings.priceOverride === "all";
+  const canPrice = access.priceOverride;
 
   const { data: sched } = useSchedule(venue, date);
   const { data: listings } = useHostListings();

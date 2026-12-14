@@ -39,7 +39,10 @@ export interface HostDocumentsTable { id: string; hostId: string; kind: string; 
 export interface HostMembersTable {
   id: string; hostId: string; userId: string | null; phone: string; name: string | null; role: string; status: string;
   invitedBy: string | null; createdAt: string; scope: Json | null;
+  /** See 0026_team_roles: the member's custom role, null = built-in Manager. */
+  roleId?: string | null;
 }
+export interface HostRolesTable { id: string; hostId: string; name: string; permissions: Json; createdAt: string }
 export interface ListingsTable {
   id: string; hostId: string; cityId: string; areaId: string | null; categoryId: string; subcategoryId: string | null; templateId: string;
   slug: string; title: string; summary: string; description: string; media: Json; venueName: string | null; address: string | null; lat: number | null;
@@ -59,6 +62,8 @@ export interface ListingSessionsTable { id: string; listingId: string; startsAt:
 export interface TicketTypesTable {
   id: string; listingId: string; sessionId: string | null; name: string; description: string; price: number; qty: number; sold: number;
   perOrderMax: number; isPass: Bool; sort: number;
+  /** See 0027_ticket_gst: hundredths of a percent (1800 = 18%); 0 = no GST. */
+  gstRate?: number;
   /** See 0017_festival. `counterPrice` is paise; `includes` is JSON PassIncludes. */
   kind: string; itemKey: string | null; counterPrice: number | null; channel: string; includes: Json | null;
 }
@@ -100,6 +105,8 @@ export interface BookingsTable {
   paymentRef: string | null; seeded: Bool; checkedInAt: string | null;
   source: string; paymentMethod: string | null; amountDue: number; notes: string | null; rescheduledCount: number; rescheduledFrom: string | null;
   createdBy: string | null; groupId: string | null;
+  /** See 0028_booking_gst: paise; 0 = none. */
+  gstOnTickets?: number;
   /** JSON of the discount rule applied automatically (see TicketDiscount); null = none, or a coupon. */
   discountRule: Json | null;
   /** See 0024_listing_terms. */
@@ -112,9 +119,23 @@ export interface NotificationsTable {
   id: string; bookingId: string; kind: string; dedupeKey: string; recipient: string; audience: string; channel: string; status: string;
   provider: string; providerRef: string | null; error: string | null; body: string | null; createdAt: string;
 }
+export interface UserNotificationsTable {
+  id: string; userId: string; kind: string; dedupeKey: string; title: string; body: string | null; href: string | null;
+  bookingId: string | null; readAt: string | null; createdAt: string;
+}
+export interface BroadcastsTable {
+  id: string; kind: string; title: string; body: string | null; href: string | null; audience: string; audienceLabel: string;
+  recipients: number; sentBy: string | null; createdAt: string;
+}
+/** See 0031_club_members. */
+export interface ClubMembersTable {
+  userId: string; cityId: string | null; source: string; bookingId: string | null; consentText: string; joinedAt: string; leftAt: string | null;
+}
 export interface BookingItemsTable {
   id: string; bookingId: string; line: number; ticketTypeId: string | null; sessionId: string | null; resourceId: string | null;
   startsAt: string | null; endsAt: string | null; label: string; qty: number; unitPrice: number;
+  /** See 0028_booking_gst: hundredths of a percent; 0 = none. */
+  gstRate?: number;
 }
 export interface PaymentsTable { id: string; bookingId: string; provider: string; method: string; status: string; amount: number; ref: string; orderId: string | null; createdAt: string }
 /** See 0025_otp_delivery for `channel` and `deliveryRef`. */
@@ -141,6 +162,8 @@ export interface PlacesTable {
   openingHours: Json | null; priceRange: number | null; cuisines: Json; tags: Json; media: Json; description: string | null; venueId: string | null;
   status: string; source: string; fsqPlaceId: string | null; fsqCategories: Json | null; fsqRefreshedAt: string | null; googlePlaceId: string | null;
   googleBusinessStatus: string | null; googleCheckedAt: string | null; createdAt: string; updatedAt: string;
+  /** See 0033_place_editorial: JSON PlaceEditorial, null = none. */
+  editorial?: Json | null;
   /** See 0014_reviews: blended rating (null = none) and how many ratings it is from. Set by repo.ratings only. */
   rating?: number | null; ratingCount?: number;
 }
@@ -210,6 +233,16 @@ export interface PlaySessionsTable {
 }
 export interface PlaySessionPlayersTable { sessionId: string; userId: string; joinedAt: string }
 
+/** See 0032_blog. JSON in `links`; `featured` is 0/1. */
+export interface BlogAuthorsTable { id: string; slug: string; name: string; role: string | null; bio: string; avatarMediaId: string | null; links: Json; createdAt: string; updatedAt: string }
+export interface BlogCategoriesTable { id: string; slug: string; name: string; description: string | null; sort: number; createdAt: string }
+export interface BlogPostsTable {
+  id: string; slug: string; title: string; excerpt: string; body: string; coverMediaId: string | null; coverAlt: string | null; authorId: string;
+  categoryId: string | null; featured: number; seoTitle: string | null; seoDescription: string | null; status: string; publishedAt: string | null;
+  createdAt: string; updatedAt: string;
+}
+export interface BlogPostTagsTable { postId: string; tag: string; tagSlug: string; position: number }
+export interface BlogPostStatsTable { postId: string; day: string; views: number; d25: number; d50: number; d75: number; d100: number }
 export interface Database {
   cities: CitiesTable;
   areas: AreasTable;
@@ -221,6 +254,7 @@ export interface Database {
   hosts: HostsTable;
   hostDocuments: HostDocumentsTable;
   hostMembers: HostMembersTable;
+  hostRoles: HostRolesTable;
   listings: ListingsTable;
   listingSessions: ListingSessionsTable;
   ticketTypes: TicketTypesTable;
@@ -245,8 +279,16 @@ export interface Database {
   discountRules: DiscountRulesTable;
   memberTags: MemberTagsTable;
   notifications: NotificationsTable;
+  userNotifications: UserNotificationsTable;
+  broadcasts: BroadcastsTable;
+  clubMembers: ClubMembersTable;
   guides: GuidesTable;
   guideItems: GuideItemsTable;
+  blogAuthors: BlogAuthorsTable;
+  blogCategories: BlogCategoriesTable;
+  blogPosts: BlogPostsTable;
+  blogPostTags: BlogPostTagsTable;
+  blogPostStats: BlogPostStatsTable;
   places: PlacesTable;
   googlePlaceCache: GooglePlaceCacheTable;
   placeClaims: PlaceClaimsTable;

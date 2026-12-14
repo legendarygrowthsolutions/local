@@ -6,6 +6,7 @@ import type { PublicUser } from "@/services/users";
 import type { BookingView, RescheduleOptions } from "@/services/bookings";
 import type { RescheduleRequest } from "@/contracts";
 import type { SearchResult } from "@/services/discover";
+import type { InboxPage } from "@/services/inbox";
 import { api, qs } from "./client";
 
 export const keys = {
@@ -15,6 +16,8 @@ export const keys = {
   availability: (venueId: string, sport?: string, date?: string) => ["availability", venueId, sport, date] as const,
   myBookings: ["me", "bookings"] as const,
   booking: (id: string) => ["booking", id] as const,
+  inbox: ["me", "inbox"] as const,
+  inboxUnread: ["me", "inbox", "unread"] as const,
 };
 
 export function useMe() {
@@ -256,5 +259,65 @@ export function useFestivalHeld(listingId: string, userId: string | null | undef
     // Never reuse an old answer: it changes the moment they buy or cancel, and decides whether entry is charged.
     staleTime: 0,
     gcTime: 0,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Inbox
+// ---------------------------------------------------------------------------
+
+/** Unread count for the bell: polled every minute and on focus, only while signed in. */
+export function useInboxUnread(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.inboxUnread,
+    queryFn: () => api<{ unread: number }>("/api/me/inbox/unread").then((r) => r.unread),
+    enabled,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    staleTime: 20_000,
+  });
+}
+
+export function useInbox() {
+  return useInfiniteQuery({
+    queryKey: keys.inbox,
+    queryFn: ({ pageParam, signal }) => api<InboxPage>(`/api/me/inbox${qs({ before: pageParam })}`, { signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+    refetchOnWindowFocus: true,
+  });
+}
+
+type InboxData = { pages: InboxPage[]; pageParams: (string | undefined)[] };
+
+export function useMarkInboxRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[] | "all") => api<{ unread: number }>("/api/me/inbox/read", { body: ids === "all" ? { all: true } : { ids } }),
+    onMutate: async (ids) => {
+      await qc.cancelQueries({ queryKey: keys.inbox, exact: true });
+      const prev = qc.getQueryData<InboxData>(keys.inbox);
+      const prevUnread = qc.getQueryData<number>(keys.inboxUnread);
+      if (prev) {
+        let flipped = 0;
+        const pages = prev.pages.map((p) => ({
+          ...p,
+          items: p.items.map((it) => {
+            if (it.read || (ids !== "all" && !ids.includes(it.id))) return it;
+            flipped++;
+            return { ...it, read: true };
+          }),
+        }));
+        const unread = ids === "all" ? 0 : Math.max(0, (prev.pages[0]?.unread ?? 0) - flipped);
+        qc.setQueryData<InboxData>(keys.inbox, { ...prev, pages: pages.map((p) => ({ ...p, unread })) });
+        qc.setQueryData(keys.inboxUnread, unread);
+      }
+      return { prev, prevUnread };
+    },
+    onError: (_e, _ids, ctx) => {
+      if (ctx?.prev) qc.setQueryData(keys.inbox, ctx.prev);
+      if (ctx?.prevUnread !== undefined) qc.setQueryData(keys.inboxUnread, ctx.prevUnread);
+    },
+    onSuccess: (r) => qc.setQueryData(keys.inboxUnread, r.unread),
   });
 }

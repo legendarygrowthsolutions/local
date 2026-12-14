@@ -2,9 +2,10 @@ import "server-only";
 import { storeDocument, storeImages } from "./media";
 import { newId } from "@/lib/crypto";
 import {
-  isPayAtVenue, richTextIsEmpty, STANDARD_TICKET,
+  HOST_PERMISSIONS, isPayAtVenue, richTextIsEmpty, STANDARD_TICKET,
   type Booking, type EventListingInput, type Host, type HostApplicationInput, type HostMember, type JourneyTemplate, type Listing, type ListingInput, type Resource,
-  type Session, type SlotRule, type TicketType, type User, type Venue, type VenueInput,
+  type Session, type SlotRule, type TeamRole, type TeamRoleInput, type TicketType, type User, type Venue, type VenueInput,
+  type HostAccess, type HostPermission,
 } from "@/contracts";
 import { repo } from "@/repositories";
 import { canListPublic, canOperate, isStandalone } from "./organiser";
@@ -14,6 +15,7 @@ import { addDays, formatDate, formatMins, formatWhen, fromISO, istParts, toISO, 
 import { formatINR } from "@/lib/pricing";
 import { hostPayouts } from "./payouts";
 import { ServiceError, badRequest, conflict, notFound } from "./errors";
+import { assertCan, assertCanAny, can, permissionsFor } from "./host-permissions";
 import { hostSlugFrom, slugify, uniqueSlug } from "@/lib/slug";
 // From the file, not the folder's index: festival/setup imports this module.
 import { bumpOpsVersion, isFestival } from "./festival/config";
@@ -29,6 +31,10 @@ export interface HostContext {
   isOwner: boolean;
   /** Listing / venue ids this member may see and run; null = the whole host (owners always). */
   scope: string[] | null;
+  /** What they may do (./host-permissions). Owners have every permission. */
+  perms: ReadonlySet<HostPermission>;
+  /** Their role's name, for the console ("Owner", "Manager" or a custom role). */
+  roleName: string;
   memberships: { host: Host; member: HostMember }[];
 }
 
@@ -51,7 +57,10 @@ export async function resolveHostContext(user: User, preferredHostId?: string | 
   // Without a preference, an approved host first (a pending application must not shadow a live one).
   const pick = all.find((x) => x.host.id === preferredHostId) ?? all.find((x) => x.host.status === "approved") ?? all[0];
   const isOwner = pick.member.role === "owner";
-  return { user, host: pick.host, member: pick.member, isOwner, scope: isOwner ? null : pick.member.scope, memberships: all };
+  const role = !isOwner && pick.member.roleId ? await repo.teamRoles.byId(pick.member.roleId) : null;
+  const perms = permissionsFor(pick.host, pick.member, role);
+  const roleName = isOwner ? "Owner" : role && role.hostId === pick.host.id ? role.name : "Manager";
+  return { user, host: pick.host, member: pick.member, isOwner, scope: isOwner ? null : pick.member.scope, perms, roleName, memberships: all };
 }
 
 /** Whether this member may see and run the given listing or venue. */
@@ -79,10 +88,21 @@ export function assertCanSave(ctx: HostContext, input: ListingInput) {
   if (isPrivate && canOperate(ctx.host)) return;
   assertOperate(ctx);
 }
+/** The member's permissions as plain flags, for client components. */
+export const hostAccess = (ctx: HostContext): HostAccess => ({
+  money: can(ctx, "money"),
+  record: can(ctx, "record"),
+  priceOverride: can(ctx, "price_override"),
+  refunds: can(ctx, "refunds"),
+  slots: can(ctx, "slots"),
+  bookings: can(ctx, "bookings"),
+});
+
+/** The account itself (team, roles, KYC documents): the owner only, never a grantable permission. */
 export function assertOwner(ctx: HostContext) {
   if (!ctx.isOwner) throw forbidden();
 }
-const money = (ctx: HostContext, v: number) => (ctx.isOwner ? Math.round(v * 100) / 100 : null);
+const money = (ctx: HostContext, v: number) => (can(ctx, "money") ? Math.round(v * 100) / 100 : null);
 
 const rid = newId;
 const COUNTED: Booking["status"][] = ["confirmed", "checked_in", "requested"];
@@ -306,11 +326,12 @@ export async function hostDashboard(ctx: HostContext, now = new Date()) {
   const todays = counted.filter((b) => fromISO(b.startsAt).ymd === today);
   const recent30 = counted.filter((b) => new Date(b.createdAt).getTime() > ago30);
   const gross = recent30.reduce((s, b) => s + b.price.subtotal - b.price.discount, 0);
-  const payouts = ctx.isOwner ? await hostPayouts(ctx, now) : null;
+  const payouts = can(ctx, "payouts") ? await hostPayouts(ctx, now) : null;
   const rows = await listHostListings(ctx, now);
   const recent = [...bookings]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 6)
+    // Guest names and codes are "See bookings".
+    .slice(0, can(ctx, "bookings") ? 6 : 0)
     .map((b) => bookingRow(ctx, b, now));
   // Week-over-week (wireframe 19): bookings made, gross sales, listing views.
   const ago7 = t - 7 * 86_400_000;
@@ -331,7 +352,7 @@ export async function hostDashboard(ctx: HostContext, now = new Date()) {
       bookings: thisWeek.length,
       bookingsTrend: pct(thisWeek.length, lastWeek.length),
       gross: money(ctx, sales(thisWeek)),
-      grossTrend: ctx.isOwner ? pct(sales(thisWeek), sales(lastWeek)) : null,
+      grossTrend: can(ctx, "money") ? pct(sales(thisWeek), sales(lastWeek)) : null,
       views,
       viewsTrend: pct(views, viewsPrev),
     },
@@ -413,6 +434,8 @@ function buildSessionsAndTickets(input: EventListingInput, tpl: JourneyTemplate,
         sold: prev?.sold ?? 0,
         perOrderMax: tpl.bookingMode === "registration" ? 1 : Math.min(t.perOrderMax, tpl.rules.maxPerOrder),
         isPass: t.isPass,
+        // GST only applies to a paid ticket.
+        gstPct: t.price > 0 ? (t.gstPct ?? 0) : 0,
         // The wizard doesn't know the festival fields (kind, item, counter price, channel, pass contents):
         // an edit there must not reset what the festival setup stored on the same ticket.
         ...(prev ? { kind: prev.kind, itemKey: prev.itemKey, counterPrice: prev.counterPrice, channel: prev.channel, includes: prev.includes } : STANDARD_TICKET),
@@ -474,6 +497,7 @@ class DryRun extends Error {}
  * as a pending revision. The live version stays bookable until a superadmin approves the change.
  */
 export async function saveListing(ctx: HostContext, input: ListingInput, submit: boolean, id?: string) {
+  assertCan(ctx, "listings");
   assertCanSave(ctx, input);
   if (id && !inScope(ctx, id)) throw notFound("Listing not found");
   const live = id ? ((await repo.listings.byId(id)) ?? (await repo.venues.byId(id))) : null;
@@ -720,6 +744,7 @@ export async function listingInputFor(id: string, hostId: string): Promise<{ inp
                 qty: t.qty >= 9999 ? 9999 : t.qty,
                 perOrderMax: t.perOrderMax,
                 isPass: t.isPass,
+                gstPct: t.gstPct ?? 0,
                 sessionIndex: t.sessionId ? ss.findIndex((s) => s.id === t.sessionId) : null,
               })),
         thingsToKnow: l.thingsToKnow,
@@ -765,6 +790,7 @@ export async function listingInputFor(id: string, hostId: string): Promise<{ inp
 /** Load a listing back into the wizard. A pending edit to a live listing is what the host keeps editing. */
 export async function getListingInput(ctx: HostContext, id: string): Promise<{ input: ListingInput; status: string; pendingReview: boolean; revisionNote: string | null }> {
   if (!inScope(ctx, id)) throw notFound("Listing not found");
+  assertCan(ctx, "listings");
   const cur = await listingInputFor(id, ctx.host.id);
   const pending = await pendingRevision(ctx, id);
   const last = pending ? null : await repo.revisions.lastDecided(id);
@@ -781,8 +807,10 @@ export async function hostBookings(
   now = new Date(),
 ) {
   assertOperate(ctx);
+  // Reports use this for the listing picker only: without "See bookings" the rows stay empty.
+  assertCanAny(ctx, ["bookings", "reports"]);
   const { listings, venues } = await targets(ctx);
-  const all = await repo.bookings.listForTargets(listings.map((l) => l.id), venues.map((v) => v.id));
+  const all = can(ctx, "bookings") ? await repo.bookings.listForTargets(listings.map((l) => l.id), venues.map((v) => v.id)) : [];
   const t = now.getTime();
   const today = istParts(now).ymd;
   const when = opts.when ?? "upcoming";
@@ -811,12 +839,18 @@ export async function hostBookings(
   };
 }
 
-export async function checkIn(ctx: HostContext, code: string, now = new Date()) {
+/** `opts.listingId`: the scanner was opened for one event (the event workspace); tickets for anything else are refused. */
+export async function checkIn(ctx: HostContext, code: string, now = new Date(), opts: { listingId?: string } = {}) {
   assertOperate(ctx);
+  assertCan(ctx, "checkin");
   const b = await repo.bookings.byCode(code.trim().replace(/^LOCAL:/i, ""));
   const { listings, venues } = await targets(ctx);
   if (!b || !(listings.some((l) => l.id === b.listingId) || venues.some((v) => v.id === b.venueId))) throw notFound("No booking with that code for your listings");
   const row = () => bookingRow(ctx, b, now);
+  if (opts.listingId && b.listingId !== opts.listingId) {
+    const other = listings.find((l) => l.id === b.listingId)?.title ?? venues.find((v) => v.id === b.venueId)?.name ?? "another listing";
+    return { result: "invalid" as const, booking: row(), message: `This ticket is for ${other}, not this event` };
+  }
   // Multi-day events admit per day from entitlements in the staff portal; this scanner would mark the whole booking used.
   const festival = listings.find((l) => l.id === b.listingId);
   if (festival && isFestival(festival)) return { result: "invalid" as const, booking: row(), message: "This event uses the staff portal. Open Event tools → Staff portal to scan." };
@@ -841,6 +875,7 @@ export async function checkIn(ctx: HostContext, code: string, now = new Date()) 
 
 export async function venueSchedule(ctx: HostContext, venueId: string | undefined, date: string | undefined, now = new Date()) {
   assertOperate(ctx);
+  assertCanAny(ctx, ["slots", "bookings", "record"]);
   const { venues } = await targets(ctx);
   if (!venues.length) return null;
   const venue = venues.find((v) => v.id === venueId) ?? venues[0];
@@ -886,6 +921,7 @@ export async function venueSchedule(ctx: HostContext, venueId: string | undefine
 
 export async function addBlock(ctx: HostContext, input: { resourceId: string; date: string; startMins: number; endMins: number; reason: string }) {
   assertOperate(ctx);
+  assertCan(ctx, "slots");
   const { venues } = await targets(ctx);
   const res = (await repo.venues.resources(venues.map((v) => v.id))).find((r) => r.id === input.resourceId);
   if (!res) throw notFound("Court not found");
@@ -898,6 +934,7 @@ export async function addBlock(ctx: HostContext, input: { resourceId: string; da
 
 export async function removeBlock(ctx: HostContext, id: string) {
   assertOperate(ctx);
+  assertCan(ctx, "slots");
   const { venues } = await targets(ctx);
   const resources = await repo.venues.resources(venues.map((v) => v.id));
   const blocks = await repo.venues.blocks(resources.map((r) => r.id));
@@ -944,9 +981,10 @@ async function validScope(ctx: HostContext, scope: string[] | null | undefined):
   return ids;
 }
 
-export async function inviteMember(ctx: HostContext, phone: string, name?: string, scope?: string[] | null) {
+export async function inviteMember(ctx: HostContext, phone: string, name?: string, scope?: string[] | null, roleId?: string | null) {
   assertOperate(ctx);
   assertOwner(ctx);
+  const role = await validRole(ctx, roleId);
   const team = await repo.members.listByHost(ctx.host.id);
   if (team.some((m) => m.phone === phone)) throw conflict("That number is already on your team");
   const user = await repo.users.byPhone(phone);
@@ -961,6 +999,7 @@ export async function inviteMember(ctx: HostContext, phone: string, name?: strin
     invitedBy: ctx.user.id,
     createdAt: new Date().toISOString(),
     scope: await validScope(ctx, scope),
+    roleId: role,
   });
 }
 
@@ -972,6 +1011,73 @@ export async function setMemberScope(ctx: HostContext, memberId: string, scope: 
   if (!m) throw notFound("Member not found");
   if (m.role === "owner") throw badRequest("The owner always has access to everything");
   return (await repo.members.update(memberId, { scope: await validScope(ctx, scope) }))!;
+}
+
+/** Change a manager's venues and events and/or role in one go (the Team page's member editor). */
+export async function updateMember(ctx: HostContext, memberId: string, patch: { scope?: string[] | null; roleId?: string | null }) {
+  assertOperate(ctx);
+  assertOwner(ctx);
+  const m = (await repo.members.listByHost(ctx.host.id)).find((x) => x.id === memberId);
+  if (!m) throw notFound("Member not found");
+  if (m.role === "owner") throw badRequest("The owner always has access to everything");
+  const next: Partial<HostMember> = {};
+  if (patch.scope !== undefined) next.scope = await validScope(ctx, patch.scope);
+  if (patch.roleId !== undefined) next.roleId = await validRole(ctx, patch.roleId);
+  return (await repo.members.update(memberId, next))!;
+}
+
+// ---------------------------------------------------------------------------
+// Custom roles (owner only). A member without one has the built-in Manager role.
+// ---------------------------------------------------------------------------
+
+const MAX_ROLES = 20;
+
+/** A role id from this host, or null for the built-in Manager role. */
+async function validRole(ctx: HostContext, roleId: string | null | undefined): Promise<string | null> {
+  if (!roleId) return null;
+  const role = await repo.teamRoles.byId(roleId);
+  if (!role || role.hostId !== ctx.host.id) throw badRequest("Pick one of your own roles");
+  return role.id;
+}
+
+/** In the order HOST_PERMISSIONS lists them, each once. */
+const cleanPermissions = (ps: HostPermission[]) => HOST_PERMISSIONS.filter((p) => ps.includes(p));
+
+async function assertFreeRoleName(ctx: HostContext, name: string, exceptId?: string) {
+  const key = name.trim().toLowerCase();
+  if (["owner", "manager"].includes(key)) throw badRequest(`“${name.trim()}” is a built-in role. Pick another name.`);
+  const roles = await repo.teamRoles.listByHost(ctx.host.id);
+  if (roles.some((r) => r.id !== exceptId && r.name.trim().toLowerCase() === key)) throw conflict("You already have a role with that name");
+}
+
+export async function listTeamRoles(ctx: HostContext): Promise<TeamRole[]> {
+  assertOwner(ctx);
+  return repo.teamRoles.listByHost(ctx.host.id);
+}
+
+export async function createTeamRole(ctx: HostContext, input: TeamRoleInput): Promise<TeamRole> {
+  assertOperate(ctx);
+  assertOwner(ctx);
+  if ((await repo.teamRoles.listByHost(ctx.host.id)).length >= MAX_ROLES) throw badRequest(`You can have up to ${MAX_ROLES} roles`);
+  await assertFreeRoleName(ctx, input.name);
+  return repo.teamRoles.insert({ id: rid("hr"), hostId: ctx.host.id, name: input.name.trim(), permissions: cleanPermissions(input.permissions), createdAt: new Date().toISOString() });
+}
+
+export async function updateTeamRole(ctx: HostContext, id: string, input: TeamRoleInput): Promise<TeamRole> {
+  assertOperate(ctx);
+  assertOwner(ctx);
+  const role = await repo.teamRoles.byId(id);
+  if (!role || role.hostId !== ctx.host.id) throw notFound("Role not found");
+  await assertFreeRoleName(ctx, input.name, id);
+  return (await repo.teamRoles.update(id, { name: input.name.trim(), permissions: cleanPermissions(input.permissions) }))!;
+}
+
+/** Its members go back to the built-in Manager role. */
+export async function deleteTeamRole(ctx: HostContext, id: string) {
+  assertOwner(ctx);
+  const role = await repo.teamRoles.byId(id);
+  if (!role || role.hostId !== ctx.host.id) throw notFound("Role not found");
+  await repo.teamRoles.remove(id);
 }
 
 export async function removeMember(ctx: HostContext, memberId: string) {
@@ -990,7 +1096,7 @@ type ProfilePatch = Partial<Pick<Host, "brandName" | "bio" | "instagram" | "emai
 
 export async function updateHostProfile(ctx: HostContext, input: ProfilePatch) {
   assertOperate(ctx);
-  assertOwner(ctx);
+  assertCan(ctx, "settings");
   const { website, publicPhone, youtube, facebook, x, ...patch } = input;
   if (patch.slug !== undefined && patch.slug !== ctx.host.slug) {
     const other = await repo.hosts.bySlug(patch.slug);

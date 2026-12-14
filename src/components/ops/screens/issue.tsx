@@ -1,17 +1,17 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { OpsBookingView, OpsCardView, OpsScanResult, WalletMethod } from "@/contracts/festival";
-import { Button } from "@/components/ui/button";
 import { opsFetch } from "@/lib/ops/api";
 import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
+import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, CardFacts, ErrorNote, Field, GuestStrip, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
+import { BigStepper, Card, CardFacts, ErrorNote, Field, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
 import { entitlementLine } from "./scan";
 
 const PHONE = /^[6-9]\d{9}$/;
@@ -63,6 +63,15 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
 
   // On the details step a stray tap or scan must not replace the card or guest being worked on.
   useCardReader({ card: () => toast.message(done ? "Choose what to do next first" : "Confirm or cancel this card first"), block: true, enabled: !!uid || !!done });
+
+  // Keyboard on the details step: N / M / T jump to name, mobile and starting money; Enter issues, Esc cancels.
+  const nameBox = useRef<HTMLInputElement>(null);
+  const phoneBox = useRef<HTMLInputElement>(null);
+  const moneyBox = useRef<HTMLInputElement>(null);
+  const details = !!uid && !done && !issue.busy && !issue.unsure;
+  useShortcut({ keys: ["n"], label: "Type the holder's name", enabled: details, run: () => nameBox.current?.focus() });
+  useShortcut({ keys: ["m"], label: "Type the holder's mobile", enabled: details, run: () => phoneBox.current?.focus() });
+  useShortcut({ keys: ["t"], label: "Type starting money", enabled: details, run: () => moneyBox.current?.focus() });
 
   const addons = loadable(guest);
   const topup = Number(amount || 0);
@@ -120,13 +129,14 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
         {collect > 0 && <p className="text-base font-semibold">Collected {rupees(collect)} by {methodLabel(method).toLowerCase()}</p>}
         {guest && (
           <PanelButton
+            shortcut="a"
             loading={refreshGuest.isPending}
             onClick={() => refreshGuest.mutate(guest.id, { onSuccess: (g) => restart(g), onError: () => restart(guest) })}
           >
             Issue another card for this guest
           </PanelButton>
         )}
-        <PanelButton autoFocus onClick={() => (guest && nav.tabs.includes("scan") ? nav.go({ tab: "scan" }) : restart(null))}>Done</PanelButton>
+        <PanelButton autoFocus shortcut="Enter" onClick={() => (guest && nav.tabs.includes("scan") ? nav.go({ tab: "scan" }) : restart(null))}>Done</PanelButton>
       </ResultPanel>,
     );
 
@@ -140,7 +150,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
             <p className="font-semibold">Walk-in card (no booking)</p>
             <p className="text-muted">To link the card to a guest and load what they bought, scan their ticket first.</p>
             <div className="mt-2">
-              <ManualEntry label="Type booking code" placeholder="Booking code" button="Find" disabled={findGuest.isPending} onSubmit={(v) => findGuest.mutate(v.replace(/^LOCAL:/i, ""))} />
+              <ManualEntry label="Type booking code" placeholder="Booking code" button="Find" shortcut="b" disabled={findGuest.isPending} onSubmit={(v) => findGuest.mutate(v.replace(/^LOCAL:/i, ""))} />
             </div>
           </Card>
         )}
@@ -167,12 +177,12 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
           <p className="text-xs font-medium text-muted">New card</p>
           <p className="font-mono text-xl font-semibold">{uid}</p>
         </div>
-        <Button variant="secondary" className="h-12" disabled={issue.pending} onClick={() => { setUid(null); issue.reset(); }}>Different card</Button>
+        <KeyButton variant="secondary" className="h-12" shortcut="d" disabled={issue.pending} onClick={() => { setUid(null); issue.reset(); }}>Different card</KeyButton>
       </Card>
 
       {exists && (
         <ResultPanel tone="bad" title="Card already issued" sub={`${uid} is already in use at this event. Take a fresh card, or open this one.`}>
-          {can("lookup") && <PanelButton onClick={() => nav.go({ tab: "lookup", uid })}>Open that card</PanelButton>}
+          {can("lookup") && <PanelButton shortcut="o" onClick={() => nav.go({ tab: "lookup", uid })}>Open that card</PanelButton>}
           <PanelButton onClick={() => { setUid(null); issue.reset(); }}>Tap a different card</PanelButton>
         </ResultPanel>
       )}
@@ -197,7 +207,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
         <SectionTitle>Starting money (optional)</SectionTitle>
         <div className="flex h-14 items-center rounded-2xl border border-line-strong px-4 focus-within:border-brand">
           <span className="text-2xl font-medium text-muted">₹</span>
-          <input aria-label="Starting top-up" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 6))} placeholder="0" className="w-full bg-transparent pl-2 text-2xl font-semibold tabular-nums outline-none" />
+          <input ref={moneyBox} aria-label="Starting top-up" inputMode="numeric" data-shortcuts="letters" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 6))} placeholder="0" className="w-full bg-transparent pl-2 text-2xl font-semibold tabular-nums outline-none" />
         </div>
         <div className="grid grid-cols-4 gap-2">
           {[0, 200, 500, 1000].map((c) => (
@@ -212,18 +222,18 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
 
       <Card className="flex flex-col gap-3">
         <SectionTitle>Card holder</SectionTitle>
-        <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
-        <Field label="Mobile number (required)" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
+        <Field ref={nameBox} label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
+        <Field ref={phoneBox} label="Mobile number (required)" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
         <p className="text-sm text-muted">The card is linked to this person by their number, so their member discounts apply on it.</p>
       </Card>
 
       {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
       {issue.error && !exists && <ErrorNote error={issue.error} permission={comp ? "comp_topup" : "issue_card"} />}
       <PayBlocked />
-      <Button size="lg" block className="h-16 text-xl" loading={issue.pending} disabled={!!problem || !canPay || exists} onClick={confirm}>
+      <KeyButton size="lg" block className="h-16 text-xl" shortcut="Enter" loading={issue.pending} disabled={!!problem || !canPay || exists} onClick={confirm}>
         {collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} and issue` : "Issue card"}
-      </Button>
-      <Button size="lg" block variant="secondary" disabled={issue.pending} onClick={() => restart(guest)}>Cancel</Button>
+      </KeyButton>
+      <KeyButton size="lg" block variant="secondary" shortcut="Escape" shortcutLabel="Cancel this card" disabled={issue.pending} onClick={() => restart(guest)}>Cancel</KeyButton>
     </>,
   );
 }

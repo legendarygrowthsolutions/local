@@ -14,7 +14,7 @@ import { FollowButton } from "@/components/listing/follow-button";
 import { ShareButton } from "@/components/listing/share-button";
 import { initials } from "@/components/ui/avatar";
 import { ClaimCta } from "@/components/places/claim-cta";
-import { FsqAttribution, PageSection, PlaceList, PlaceRow } from "@/components/places/place-ui";
+import { PageSection, PlaceList, PlaceRow } from "@/components/places/place-ui";
 
 type Params = Promise<{ brand: string }>;
 
@@ -81,7 +81,6 @@ export default async function BrandPage({ params }: { params: Params }) {
     { id: "venues", title: "Courts & venues", count: venues.length, icon: MapPin },
     { id: "locations", title: "Locations", count: locations, icon: MapPin },
   ].filter((s) => s.count > 0);
-  const imported = cities.some((c) => c.places.some((v) => v.place.source === "fsq"));
 
   return (
     <AppChrome cityId={brand.cityId}>
@@ -236,7 +235,6 @@ export default async function BrandPage({ params }: { params: Params }) {
           </p>
         )}
 
-        {imported && <FsqAttribution />}
       </main>
     </AppChrome>
   );

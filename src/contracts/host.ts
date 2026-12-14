@@ -8,6 +8,70 @@ import { OFFLINE_METHODS, PaymentMethodSchema } from "./booking";
 export const HostRoleSchema = z.enum(["owner", "manager"]);
 export type HostRole = z.infer<typeof HostRoleSchema>;
 
+/**
+ * What a team member can do in the host console. The owner has all of them, and so does managing the
+ * team itself (that stays with the owner, so nobody can hand themselves more). Everyone else gets the
+ * permissions of their custom role, or of the built-in Manager role when they have none.
+ */
+export const HOST_PERMISSIONS = ["money", "listings", "event_setup", "bookings", "record", "price_override", "refunds", "checkin", "slots", "reports", "discounts", "payouts", "locations", "settings"] as const;
+export const HostPermissionSchema = z.enum(HOST_PERMISSIONS);
+export type HostPermission = z.infer<typeof HostPermissionSchema>;
+
+export const HOST_PERMISSION_INFO: Record<HostPermission, { label: string; hint: string; group: "Money" | "Listings & events" | "Bookings" | "Account" }> = {
+  money: { label: "See money", hint: "Revenue, booking amounts, ticket value in reports and exports", group: "Money" },
+  payouts: { label: "Payouts", hint: "Payout statements and the bank account they go to", group: "Money" },
+  discounts: { label: "Discounts", hint: "Create and change discount rules and member tags", group: "Money" },
+  listings: { label: "Edit listings", hint: "Create listings and change their details, dates and tickets", group: "Listings & events" },
+  event_setup: { label: "Event tools", hint: "Day prices, passes, tap cards, booths, menus and event staff; manager access in the staff portal", group: "Listings & events" },
+  slots: { label: "Block slots", hint: "Block and unblock court and venue slots", group: "Listings & events" },
+  bookings: { label: "See bookings", hint: "The bookings list and guest details", group: "Bookings" },
+  record: { label: "Record and change bookings", hint: "Walk-ins, charges, payments, no-shows, reschedules and cancellations", group: "Bookings" },
+  price_override: { label: "Change prices", hint: "Set a different price when recording or changing a booking", group: "Bookings" },
+  refunds: { label: "Choose refunds", hint: "Give a different refund than your cancellation setting when cancelling", group: "Bookings" },
+  checkin: { label: "Check people in", hint: "The check-in scanner", group: "Bookings" },
+  reports: { label: "Reports", hint: "Bookings, occupancy and timings (amounts only with See money)", group: "Bookings" },
+  locations: { label: "Locations", hint: "Edit your places on the map", group: "Account" },
+  settings: { label: "Settings", hint: "Your profile and booking settings", group: "Account" },
+};
+
+/** The built-in Manager role, for team members without a custom role. "record" and "price_override" also follow the booking settings. */
+export const MANAGER_PERMISSIONS: HostPermission[] = ["listings", "event_setup", "slots", "bookings", "checkin", "reports"];
+
+/** Starting points offered when creating a role; the owner can change any box afterwards. */
+export const ROLE_PRESETS: { name: string; permissions: HostPermission[] }[] = [
+  { name: "Manager", permissions: [...MANAGER_PERMISSIONS, "record"] },
+  { name: "Box office", permissions: ["bookings", "record", "checkin"] },
+  { name: "Finance", permissions: ["money", "payouts", "bookings", "reports"] },
+  { name: "Event lead", permissions: ["listings", "event_setup", "bookings", "record", "checkin", "reports", "money", "discounts"] },
+];
+
+/** What the console's client components need to know about the signed-in member's permissions. */
+export interface HostAccess {
+  money: boolean;
+  record: boolean;
+  priceOverride: boolean;
+  refunds: boolean;
+  slots: boolean;
+  bookings: boolean;
+}
+
+/** A custom role an owner made: a name and the permissions it gives. */
+export const TeamRoleSchema = z.object({
+  id: z.string(),
+  hostId: z.string(),
+  name: z.string(),
+  permissions: z.array(HostPermissionSchema),
+  createdAt: z.string(),
+});
+export type TeamRole = z.infer<typeof TeamRoleSchema>;
+
+/** POST /api/host/team/roles, PATCH /api/host/team/roles/[id] */
+export const TeamRoleInputSchema = z.object({
+  name: z.string().trim().min(2, "Give the role a name").max(40, "Keep the name under 40 characters"),
+  permissions: z.array(HostPermissionSchema).max(HOST_PERMISSIONS.length),
+});
+export type TeamRoleInput = z.infer<typeof TeamRoleInputSchema>;
+
 export const HostMemberSchema = z.object({
   id: z.string(),
   hostId: z.string(),
@@ -20,6 +84,8 @@ export const HostMemberSchema = z.object({
   createdAt: z.string(),
   /** Listing / venue ids this member can see and run; null = the whole host. Owners are always null. */
   scope: z.array(z.string()).nullable(),
+  /** The member's custom role; null = the built-in Manager role. Owners are always null. */
+  roleId: z.string().nullable().default(null),
 });
 export type HostMember = z.infer<typeof HostMemberSchema>;
 
@@ -65,8 +131,9 @@ export type HostApplicationInput = z.infer<typeof HostApplicationSchema>;
 
 /** Which of the host's venues and events a member can access; null = everything. */
 export const MemberScopeSchema = z.array(z.string().max(60)).max(200).nullable();
-export const InviteSchema = z.object({ phone: PhoneSchema, name: z.string().trim().max(60).optional(), scope: MemberScopeSchema.optional() });
-export const MemberPatchSchema = z.object({ scope: MemberScopeSchema });
+export const InviteSchema = z.object({ phone: PhoneSchema, name: z.string().trim().max(60).optional(), scope: MemberScopeSchema.optional(), roleId: z.string().max(80).nullable().optional() });
+/** Change a member's access: which venues and events, and/or which role (null = built-in Manager). */
+export const MemberPatchSchema = z.object({ scope: MemberScopeSchema.optional(), roleId: z.string().max(80).nullable().optional() }).refine((p) => p.scope !== undefined || p.roleId !== undefined, "Nothing to change");
 
 export const HostProfilePatchSchema = z.object({
   brandName: z.string().trim().min(2).max(60).optional(),
@@ -141,6 +208,8 @@ export const TicketInputSchema = z.object({
   qty: z.number().int().min(1).max(99999),
   perOrderMax: z.number().int().min(1).max(20),
   isPass: z.boolean(),
+  /** GST added on top of `price` at checkout, in percent (0 = no GST). The listing shows `price` without it. */
+  gstPct: z.number().min(0).max(28).optional(),
   /** Index into sessions for day-specific tickets; null = valid for any session */
   sessionIndex: z.number().int().nullable(),
 });
@@ -218,7 +287,7 @@ export const BlockInputSchema = z.object({
   reason: z.string().trim().min(1).max(40),
 });
 
-export const CheckInSchema = z.object({ code: z.string().trim().min(4).max(20) });
+export const CheckInSchema = z.object({ code: z.string().trim().min(4).max(20), listingId: z.string().max(80).optional() });
 
 // ---------- Operations: settings, host bookings, bulk actions, edits ----------
 
@@ -414,3 +483,4 @@ export const HostRescheduleSchema = z.object({
 export const MarkPaidSchema = z.object({ method: z.enum(OFFLINE_METHODS).default("cash") });
 
 export const BookingNotesSchema = z.object({ notes: z.string().trim().max(300) });
+export const ResendTicketSchema = z.object({ email: z.string().trim().max(120).email("Enter a valid email") });

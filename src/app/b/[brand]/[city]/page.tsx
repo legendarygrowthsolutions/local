@@ -13,7 +13,7 @@ import { AppChrome } from "@/components/layout/app-chrome";
 import { ListingCard } from "@/components/listing/listing-card";
 import { ShareButton } from "@/components/listing/share-button";
 import { ClaimCta } from "@/components/places/claim-cta";
-import { Crumbs, FsqAttribution, PageSection, PlaceList, PlaceRow } from "@/components/places/place-ui";
+import { Crumbs, PageSection, PlaceList, PlaceRow } from "@/components/places/place-ui";
 
 type Params = Promise<{ brand: string; city: string }>;
 
@@ -124,7 +124,6 @@ export default async function BrandCityPage({ params }: { params: Params }) {
           </div>
         )}
 
-        {places.some((v) => v.place.source === "fsq") && <FsqAttribution />}
       </main>
     </AppChrome>
   );

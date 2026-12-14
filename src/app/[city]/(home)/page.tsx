@@ -14,6 +14,9 @@ import { CitySwitcher } from "@/components/city/city-switcher";
 import { HostPromo } from "@/components/listing/host-promo";
 import { JsonLd, organization, abs } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/utils";
+import { getDesign } from "@/lib/design-server";
+import { HomeV2 } from "@/components/v2/home-v2";
+import { getHomeV2Props } from "@/components/v2/home-data";
 
 export async function generateMetadata({ params }: { params: Promise<{ city: string }> }): Promise<Metadata> {
   const { city: slug } = await params;
@@ -42,6 +45,14 @@ export default async function CityHome({ params }: { params: Promise<{ city: str
   const city = await getCity(slug);
   if (!city) notFound();
   const user = await getSessionUser();
+  if ((await getDesign()) === "v2") {
+    return (
+      <>
+        <JsonLd data={organization()} />
+        <HomeV2 {...await getHomeV2Props(city, user)} />
+      </>
+    );
+  }
   const home = await getHome(city.slug, user);
   // With nothing featured, the hero introduces each category that has something on, with what is coming up in it.
   const seen = new Set<string>();

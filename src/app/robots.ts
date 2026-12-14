@@ -8,6 +8,8 @@ import { abs } from "@/lib/seo";
  * ai-train value is set, which expresses no preference; add `ai-train=no` (or `=yes`) as a business decision.
  */
 export default function robots(): MetadataRoute.Robots {
+  // Staging and preview hosts (SITE_NOINDEX=1 at build time) stay out of search engines entirely.
+  if (process.env.SITE_NOINDEX === "1") return { rules: [{ userAgent: "*", disallow: "/" }] };
   return {
     rules: [
       {

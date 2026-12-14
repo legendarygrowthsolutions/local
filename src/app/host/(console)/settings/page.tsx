@@ -11,7 +11,7 @@ import { isStandalone } from "@/services/organiser";
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const ctx = await requireHostPage("/host/settings", { owner: true });
+  const ctx = await requireHostPage("/host/settings", { perm: "settings" });
   const h = ctx.host;
   // The platform default shown next to "inherit": the booking type of the host's first venue or listing.
   const { venues, listings } = await hostTargets(ctx);

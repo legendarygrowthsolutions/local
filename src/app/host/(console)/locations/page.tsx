@@ -6,7 +6,7 @@ import { LocationsEditor } from "./locations-editor";
 export const metadata = { title: "Locations" };
 
 export default async function LocationsPage() {
-  const ctx = await requireHostPage("/host/locations", { owner: true });
+  const ctx = await requireHostPage("/host/locations", { perm: "locations" });
   const rows = await hostPlaces(ctx);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">

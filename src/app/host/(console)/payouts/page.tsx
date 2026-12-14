@@ -18,7 +18,7 @@ const STATUS = {
 };
 
 export default async function PayoutsPage() {
-  const ctx = await requireHostPage("/host/payouts", { owner: true });
+  const ctx = await requireHostPage("/host/payouts", { perm: "payouts" });
   const p = await hostPayouts(ctx);
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">

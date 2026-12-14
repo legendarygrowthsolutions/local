@@ -12,8 +12,10 @@ import { buildFestivalLines, isFestival, revokeEntitlements } from "./festival";
 import { badRequest, conflict, forbidden, notFound } from "./errors";
 import { assertOperate, hostTargets, type HostBookingRow, type HostContext, bookingRow } from "./host";
 import { canEditBookings, canOverridePrice, hostSettings } from "./host-settings";
+import { assertCanAny, can } from "./host-permissions";
 import { loadInventory } from "./inventory";
-import { queueNotification } from "./notifications";
+import { queueNotification, resendTicketEmail } from "./notifications";
+import { rateLimit } from "./rate-limit";
 import { cancelWithRefund } from "./payments";
 
 /**
@@ -35,12 +37,12 @@ const hostPrice = (subtotal: number): PriceBreakdown => ({ subtotal: r2(subtotal
 
 function assertCanEdit(ctx: HostContext) {
   assertOperate(ctx);
-  if (!canEditBookings(ctx)) throw forbidden("Your owner hasn't allowed managers to change bookings");
+  if (!canEditBookings(ctx)) throw forbidden("Your role doesn't include “Record and change bookings”. Ask the owner.");
 }
 
 function priceOverride(ctx: HostContext, price: number | undefined, computed: number) {
   if (price === undefined) return computed;
-  if (!canOverridePrice(ctx)) throw forbidden("Only the owner can change prices");
+  if (!canOverridePrice(ctx)) throw forbidden("Your role doesn't include “Change prices”. Ask the owner.");
   return r2(price);
 }
 
@@ -470,6 +472,27 @@ export async function setBookingNotes(ctx: HostContext, id: string, notes: strin
   return { booking: updated };
 }
 
+/** Statuses whose ticket is still good to show at the door. */
+const TICKET_VALID: Booking["status"][] = ["confirmed", "checked_in"];
+
+/**
+ * Email the ticket again (the guest lost it, or never gave an email). An address typed in for a booking
+ * that had none is saved on it, so later updates reach it too.
+ */
+export async function resendTicket(ctx: HostContext, id: string, email: string, now = new Date()) {
+  assertOperate(ctx);
+  assertCanAny(ctx, ["bookings", "record", "checkin"]);
+  const b = await ownBooking(ctx, id);
+  if (!TICKET_VALID.includes(b.status)) throw conflict("Only a confirmed booking has a ticket to send");
+  await rateLimit(`resend:${b.id}`, 5, 60 * 60_000, "This ticket was sent several times in the last hour. Please wait before sending it again.", now);
+  const to = email.trim().toLowerCase();
+  const rec = await resendTicketEmail(b, to, now);
+  if (rec.status === "failed") throw badRequest("The email couldn't be sent. Check the address and try again.");
+  // Saved only once it went, so a mistyped address that bounced isn't kept.
+  if (b.attendee && !b.attendee.email) await repo.bookings.update(b.id, { attendee: { ...b.attendee, email: to } });
+  return { status: rec.status, to };
+}
+
 // ---------------------------------------------------------------------------
 // Cancel and move
 // ---------------------------------------------------------------------------
@@ -482,7 +505,7 @@ export async function cancelByHost(ctx: HostContext, id: string, input: { refund
   // Once the guest was let in, used an add-on or moved a credit onto a card, the order can't be undone as a whole.
   if (festival && (await festivalBookingUsed(b.id))) throw conflict(FESTIVAL_USED, "cancel_not_allowed");
   const setting = hostSettings(ctx.host).cancellation.hostCancelRefundPct;
-  if (input.refundPct !== undefined && input.refundPct !== setting && !ctx.isOwner) throw forbidden("Only the owner can choose a different refund");
+  if (input.refundPct !== undefined && input.refundPct !== setting && !can(ctx, "refunds")) throw forbidden("Your role doesn't include “Choose refunds”. Ask the owner.");
   const pct = input.refundPct ?? setting;
   // Only money that came through the gateway can be sent back automatically.
   const online = !!b.paymentRef && b.price.total > 0;
@@ -520,7 +543,9 @@ export interface HostBookingDetail {
   rescheduledCount: number;
   events: { kind: BookingEvent["kind"]; at: string; by: string; summary: string }[];
   messages: { at: string; audience: NotificationRecord["audience"]; channel: string; status: string; to: string }[];
-  can: { edit: boolean; price: boolean; extend: boolean; reschedule: boolean; cancel: boolean; settle: boolean; markPaid: boolean; noShow: boolean; undoNoShow: boolean };
+  can: { edit: boolean; price: boolean; extend: boolean; reschedule: boolean; cancel: boolean; settle: boolean; markPaid: boolean; noShow: boolean; undoNoShow: boolean; resendTicket: boolean; /** May pick a refund other than the cancellation setting. */ refund: boolean };
+  /** The email on the booking, to prefill "Resend ticket" (null = none given). */
+  guestEmail: string | null;
   /** Booked online, paying in cash at the venue. */
   payAtVenue: boolean;
   /** The guest's lifetime no-shows (every host) and the limit after which they must pay online. */
@@ -563,10 +588,11 @@ const summarise = (e: BookingEvent, now: Date): string => {
 
 export async function hostBookingDetail(ctx: HostContext, id: string, now = new Date()): Promise<HostBookingDetail> {
   assertOperate(ctx);
+  assertCanAny(ctx, ["bookings", "record", "checkin"]);
   const b = await ownBooking(ctx, id);
   const [events, messages, members] = await Promise.all([repo.bookingEvents.listByBooking(id), repo.notifications.listByBooking(id), repo.members.listByHost(ctx.host.id)]);
   const s = hostSettings(ctx.host);
-  const money = (v: number) => (ctx.isOwner ? r2(v) : null);
+  const money = (v: number) => (can(ctx, "money") ? r2(v) : null);
   const who = (e: BookingEvent) => (e.actorRole === "guest" ? "Guest" : e.actorRole === "admin" ? `${SITE_NAME} support` : e.actorRole === "system" ? "System" : (members.find((m) => m.userId === e.actorUserId)?.name ?? (e.actorUserId === ctx.user.id ? "You" : "Team")));
   const editable = EDITABLE.includes(b.status) && canEditBookings(ctx);
   const payAtVenue = isPayAtVenue(b);
@@ -592,10 +618,10 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
   return {
     booking: bookingRow(ctx, b, now),
     items: b.items.map((i, line) => ({ line, label: i.label, qty: i.qty, unitPrice: money(i.unitPrice), amount: money(i.unitPrice * i.qty), kind: i.resourceId ? "court" : i.ticketTypeId ? "ticket" : "extra" })),
-    price: ctx.isOwner ? b.price : null,
+    price: can(ctx, "money") ? b.price : null,
     amountDue: money(b.amountDue ?? 0),
     paymentMethod: b.paymentMethod ?? (b.paymentRef ? "online" : null),
-    paymentRef: ctx.isOwner ? b.paymentRef : null,
+    paymentRef: can(ctx, "money") ? b.paymentRef : null,
     online: !!b.paymentRef,
     notes: b.notes ?? null,
     rescheduledFrom: b.rescheduledFrom ?? null,
@@ -604,7 +630,7 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
     messages: messages.map((m) => ({ at: m.createdAt, audience: m.audience, channel: m.channel, status: m.status, to: `${m.recipient.slice(0, 2)}XXXXX${m.recipient.slice(-3)}` })),
     can: {
       edit: editable,
-      price: canOverridePrice(ctx, s),
+      price: canOverridePrice(ctx),
       extend: editable && b.kind === "venue",
       reschedule: !festival && ["confirmed", "requested"].includes(b.status) && canEditBookings(ctx) && new Date(b.endsAt).getTime() > now.getTime(),
       cancel: CANCELLABLE.includes(b.status) && canEditBookings(ctx) && !festivalUsed,
@@ -612,7 +638,10 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
       markPaid: payAtVenue && (b.amountDue ?? 0) > 0 && ["confirmed", "checked_in"].includes(b.status),
       noShow: b.status === "confirmed" && (festival ? new Date(b.endsAt).getTime() <= now.getTime() && !festivalUsed : new Date(b.startsAt).getTime() <= now.getTime()),
       undoNoShow: b.status === "no_show",
+      resendTicket: TICKET_VALID.includes(b.status),
+      refund: can(ctx, "refunds"),
     },
+    guestEmail: b.attendee?.email || null,
     payAtVenue,
     guestNoShows: guestNoShowCount,
     noShowLimit: NO_SHOW_LIMIT,
@@ -626,6 +655,7 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
 /** A listing's dates and ticket types with what's left, for recording a booking from the console. */
 export async function hostListingInventory(ctx: HostContext, listingId: string) {
   assertOperate(ctx);
+  assertCanAny(ctx, ["record", "bookings"]);
   const { listings } = await hostTargets(ctx);
   const listing = listings.find((l) => l.id === listingId);
   if (!listing) throw notFound("Listing not found");
@@ -633,7 +663,7 @@ export async function hostListingInventory(ctx: HostContext, listingId: string) 
   return {
     sessions: inv.upcoming.map((s) => ({ id: s.id, label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, remaining: s.remaining })),
     // A multi-day event is sold at counter prices from the console (see createHostBooking), so quote those.
-    tickets: inv.tickets.map((t) => ({ id: t.id, name: t.name, price: ctx.isOwner ? (isFestival(listing) ? t.counterPrice ?? t.price : t.price) : null, remaining: t.remaining, sessionId: t.sessionId, isPass: t.isPass })),
+    tickets: inv.tickets.map((t) => ({ id: t.id, name: t.name, price: can(ctx, "money") ? (isFestival(listing) ? t.counterPrice ?? t.price : t.price) : null, remaining: t.remaining, sessionId: t.sessionId, isPass: t.isPass })),
   };
 }
 

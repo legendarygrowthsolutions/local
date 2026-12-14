@@ -4,6 +4,7 @@ import { abs } from "@/lib/seo";
 import { timePageIndexablePaths } from "@/services/time-pages";
 import { guideIndexablePaths } from "@/services/guides";
 import { placesIndexablePaths } from "@/services/places-seo";
+import { blogIndexablePaths } from "@/services/blog";
 
 // Built from the database at request time (builds run without one). Building it loads every city's
 // cards several times over, so the result is kept in memory for an hour: crawlers fetch sitemaps
@@ -15,7 +16,7 @@ let cached: { at: number; entries: MetadataRoute.Sitemap } | null = null;
 let building: Promise<MetadataRoute.Sitemap> | null = null;
 
 async function build(): Promise<MetadataRoute.Sitemap> {
-  const groups = await Promise.all([allIndexablePaths(), timePageIndexablePaths(), guideIndexablePaths(), placesIndexablePaths()]);
+  const groups = await Promise.all([allIndexablePaths(), timePageIndexablePaths(), guideIndexablePaths(), placesIndexablePaths(), blogIndexablePaths()]);
   const all: SitemapPath[] = [...groups.flat(), { path: "/for-hosts", priority: 0.8 }, { path: "/for-hosts/features", priority: 0.7 }];
   // Google ignores priority/changefreq; lastmod is what it uses, so it's only set where we know it.
   const seen = new Set<string>();

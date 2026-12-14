@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePagePath } from "@/lib/use-page-path";
 import { useState } from "react";
 import { m } from "motion/react";
 import {
@@ -13,10 +14,15 @@ import { useSwitchHost } from "@/lib/api/host-hooks";
 import { Wordmark } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn, SITE_NAME } from "@/lib/utils";
+import type { HostPermission } from "@/contracts";
 
 export interface ShellProps {
   host: { id: string; brandName: string; type: string; kycStatus: string; mode: "marketplace" | "standalone" };
   role: "owner" | "manager";
+  /** The role's name: "Owner", "Manager" or a custom role. */
+  roleName: string;
+  /** What this member may do; decides which pages the menu shows (each page checks again). */
+  perms: HostPermission[];
   /** A manager limited to some of the host's venues and events. */
   scoped?: boolean;
   hasVenues: boolean;
@@ -26,29 +32,30 @@ export interface ShellProps {
   children: React.ReactNode;
 }
 
-type NavItem = { href: string; label: string; icon: LucideIcon; owner?: boolean; venue?: boolean; exact?: boolean; publicOnly?: boolean };
+/** `perm`: shown with any of these permissions; `owner`: the owner only (team and roles). */
+type NavItem = { href: string; label: string; icon: LucideIcon; owner?: boolean; perm?: HostPermission[]; venue?: boolean; exact?: boolean; publicOnly?: boolean };
 // Wireframe 19 order and labels ("Reviews" is out of scope for v1).
 const NAV: NavItem[] = [
   { href: "/host", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/host/listings", label: "Listings", icon: ListChecks },
-  { href: "/host/bookings", label: "Bookings", icon: Ticket },
-  { href: "/host/slots", label: "Slots & calendar", icon: CalendarRange, venue: true, publicOnly: true },
-  { href: "/host/checkin", label: "Check-in scanner", icon: ScanLine },
-  { href: "/host/reports", label: "Reports", icon: BarChart3 },
-  { href: "/host/discounts", label: "Discounts", icon: BadgePercent, owner: true },
-  { href: "/host/payouts", label: "Payouts", icon: Wallet, owner: true },
-  { href: "/host/locations", label: "Locations", icon: MapPin, owner: true },
-  { href: "/host/team", label: "Team (owner / manager)", icon: Users, owner: true },
-  { href: "/host/settings", label: "Settings", icon: Settings, owner: true },
+  { href: "/host/bookings", label: "Bookings", icon: Ticket, perm: ["bookings"] },
+  { href: "/host/slots", label: "Slots & calendar", icon: CalendarRange, venue: true, publicOnly: true, perm: ["slots", "bookings", "record"] },
+  { href: "/host/checkin", label: "Check-in scanner", icon: ScanLine, perm: ["checkin"] },
+  { href: "/host/reports", label: "Reports", icon: BarChart3, perm: ["reports"] },
+  { href: "/host/discounts", label: "Discounts", icon: BadgePercent, perm: ["discounts"] },
+  { href: "/host/payouts", label: "Payouts", icon: Wallet, perm: ["payouts"] },
+  { href: "/host/locations", label: "Locations", icon: MapPin, perm: ["locations"] },
+  { href: "/host/team", label: "Team & roles", icon: Users, owner: true },
+  { href: "/host/settings", label: "Settings", icon: Settings, perm: ["settings"] },
 ];
 
-export function HostShell({ host, role, scoped, hasVenues, memberships, userName, citySlug, children }: ShellProps) {
-  const pathname = usePathname();
+export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memberships, userName, citySlug, children }: ShellProps) {
+  const pathname = usePagePath();
   const router = useRouter();
   const [more, setMore] = useState(false);
   const switchHost = useSwitchHost();
   const isOrganiser = host.mode === "standalone";
-  const items = NAV.filter((n) => (!n.owner || role === "owner") && (!n.venue || hasVenues) && !(n.publicOnly && isOrganiser));
+  const items = NAV.filter((n) => (!n.owner || role === "owner") && (!n.perm || n.perm.some((p) => perms.includes(p))) && (!n.venue || hasVenues) && !(n.publicOnly && isOrganiser));
   const active = (n: NavItem) => (n.exact ? pathname === n.href : pathname.startsWith(n.href));
   const primary = items.filter((n) => ["/host", "/host/listings", "/host/bookings", "/host/checkin"].includes(n.href));
   const rest = items.filter((n) => !primary.includes(n));
@@ -60,11 +67,13 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
       <b className="truncate">{host.brandName}</b>
       <span className={cn("font-semibold", host.kycStatus === "verified" ? "text-free" : "text-warn")}>{host.kycStatus === "verified" ? "Verified host" : "Verification pending"}</span>
       <span className="flex items-center gap-1.5">
-        <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-brand text-on-brand" : "bg-ink text-surface")}>{role.toUpperCase()}</span>
+        <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-brand text-on-brand" : "bg-ink text-surface")}>{roleName.toUpperCase()}</span>
         <span className="truncate text-xs text-brand-ink">{userName}</span>
       </span>
       <span className="text-[11px] leading-[1.35] text-brand-ink">
-        {role === "owner" ? "Managers see bookings & check-in only, not revenue or payouts." : scoped ? "You see the venues and events you've been given access to." : "You see bookings & check-in, not revenue or payouts."}
+        {role === "owner"
+          ? "You decide what each team member can do: Team & roles."
+          : `${perms.includes("money") ? "Your role includes money." : "Your role doesn't show money."}${scoped ? " You see the venues and events you've been given." : ""}`}
       </span>
     </div>
   );
@@ -89,7 +98,7 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
     <div className="min-h-dvh bg-ground md:grid md:grid-cols-[250px_1fr]">
       {/* Desktop sidebar (wireframe 19) */}
       <aside className="sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto border-r border-line bg-surface px-3.5 py-5 md:flex">
-        <Link href="/host" className="self-start px-3 pb-1 text-brand">
+        <Link href="/host" className="self-start px-3 pb-1 text-logo">
           <Wordmark />
         </Link>
         <p className="px-3 pb-3.5 text-[11px] font-medium text-muted">Host console</p>
@@ -126,11 +135,11 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-ground/90 px-4 backdrop-blur-md md:hidden">
-        <Link href="/host" className="flex-none text-brand">
+        <Link href="/host" className="flex-none text-logo">
           <Wordmark />
         </Link>
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted">{host.brandName}</span>
-        <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{role.toUpperCase()}</span>
+        <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{roleName.toUpperCase()}</span>
       </header>
 
       <main className="min-w-0 pb-24 md:pb-10">{children}</main>
@@ -166,7 +175,7 @@ export function HostShell({ host, role, scoped, hasVenues, memberships, userName
           })}
         </ul>
       </nav>
-      <Sheet open={more} onOpenChange={setMore} title={host.brandName} description={role === "owner" ? "Owner" : "Manager"}>
+      <Sheet open={more} onOpenChange={setMore} title={host.brandName} description={roleName}>
         <div className="flex flex-col gap-1 pb-4">
           {rest.map((n) => (
             <Link key={n.href} href={n.href} onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-semibold hover:bg-field">

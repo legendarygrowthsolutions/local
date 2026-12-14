@@ -104,9 +104,10 @@ describe("filtering and gating", () => {
   const jan = entry(["2027-01-09"], { categorySlug: "workshops" });
   const court = entry("always");
 
-  it("windows include venues; events sort first", () => {
-    const got = windowEntries([court, nextSat, sat], windowDates("this-weekend", at("2026-12-10")));
-    expect(got.map((e) => e.card.id)).toEqual([sat.card.id, court.card.id]);
+  it("windows list events only: no courts, no sports games", () => {
+    const game = entry(["2026-12-12"], { categorySlug: "sports" });
+    const got = windowEntries([court, game, nextSat, sat], windowDates("this-weekend", at("2026-12-10")));
+    expect(got.map((e) => e.card.id)).toEqual([sat.card.id]);
   });
 
   it("months count events only and filter by category", () => {
@@ -123,12 +124,11 @@ describe("filtering and gating", () => {
     expect(monthEntries([sat], nov, { datesById: new Map([[sat.card.id, new Set(["2026-11-21", "2026-12-12"])]]) })).toHaveLength(1);
   });
 
-  it("only pages with MIN_INDEXABLE items are listed; venues never make a month page", () => {
+  it("only pages with MIN_INDEXABLE items are listed; venues never make a time page", () => {
     expect(clearsBar(MIN_INDEXABLE)).toBe(true);
     expect(clearsBar(MIN_INDEXABLE - 1)).toBe(false);
     const courts = Array.from({ length: MIN_INDEXABLE }, () => entry("always"));
-    const paths = indexableTimePaths({ slug: "nagpur" }, courts, ["events", "sports"], SUN).map((p) => p.path);
-    expect(paths).toEqual(["/nagpur/today", "/nagpur/tomorrow", "/nagpur/this-weekend", "/nagpur/this-week"]);
+    expect(indexableTimePaths({ slug: "nagpur" }, courts, ["events", "sports"], SUN)).toEqual([]);
 
     const shows = Array.from({ length: MIN_INDEXABLE }, () => entry(["2027-01-16"]));
     const p2 = indexableTimePaths({ slug: "nagpur" }, shows, ["events", "sports"], SUN).map((p) => p.path);

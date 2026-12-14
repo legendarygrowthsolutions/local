@@ -1,7 +1,8 @@
 import "server-only";
 import { HostSettingsSchema, type Host, type HostSettings, type JourneyTemplate, type ReschedulePolicy } from "@/contracts";
 import { repo } from "@/repositories";
-import { assertOwner, type HostContext } from "./host";
+import { ServiceError } from "./errors";
+import type { HostContext } from "./host";
 
 /** A host's operational settings with every default filled in. Unparseable or missing = defaults. */
 export function hostSettings(host: Pick<Host, "settings">): HostSettings {
@@ -23,17 +24,21 @@ export function acceptsPayAtVenue(host: Pick<Host, "settings">) {
   return hostSettings(host).payAtVenue.enabled;
 }
 
-/** Whether this member may do a given operation under the host's permission settings. */
-export function canEditBookings(ctx: HostContext, s = hostSettings(ctx.host)) {
-  return ctx.isOwner || s.hostBookings.editBy === "all";
+/**
+ * Whether this member may record and change bookings / set prices. These come from their role
+ * (./host-permissions); for the built-in Manager role they follow `hostBookings.editBy` / `priceOverride`.
+ * Checked on `ctx.perms` directly: importing ./host-permissions here would be an import cycle.
+ */
+export function canEditBookings(ctx: Pick<HostContext, "perms">) {
+  return ctx.perms.has("record");
 }
-export function canOverridePrice(ctx: HostContext, s = hostSettings(ctx.host)) {
-  return ctx.isOwner || s.hostBookings.priceOverride === "all";
+export function canOverridePrice(ctx: Pick<HostContext, "perms">) {
+  return ctx.perms.has("price_override");
 }
 
-/** Owner only: replace the given sections of the host's settings. */
+/** Replace the given sections of the host's settings (the "settings" permission). */
 export async function updateHostSettings(ctx: HostContext, patch: Partial<HostSettings>) {
-  assertOwner(ctx);
+  if (!ctx.perms.has("settings")) throw new ServiceError(403, "forbidden", "Your role doesn't include “Settings”. Ask the owner.");
   const current = hostSettings(ctx.host);
   const merged = HostSettingsSchema.parse({ ...current, ...patch });
   // Extras keep stable ids so bookings that reference them still resolve.

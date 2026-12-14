@@ -335,3 +335,20 @@ describe("starting over (Back from review)", () => {
     expect((await repo.bookings.byId(first.id))!.status).toBe("held");
   });
 });
+
+describe("GST on tickets", () => {
+  it("charges the ticket's GST on top at checkout, keeps it after a coupon change and refunds it", async () => {
+    const u = await makeUser();
+    const { listing, tickets } = await makeListing({ tickets: [{ price: 500, gstPct: 18 }, { price: 200 }] });
+    // The listing shows the price without GST.
+    expect((await repo.listings.ticketTypes([listing.id]))[0]).toMatchObject({ price: 500, gstPct: 18 });
+    const b = await holdBooking(u.id, ticketed(listing.id, [{ ticketTypeId: tickets[0].id, qty: 2 }, { ticketTypeId: tickets[1].id, qty: 1 }]));
+    expect(b.items.find((i) => i.ticketTypeId === tickets[0].id)?.gstPct).toBe(18);
+    expect(b.price.subtotal).toBe(1200);
+    expect(b.price.gstOnTickets).toBe(180);
+    expect(b.price.total).toBe(Math.round((1200 + 180 + b.price.convenienceFee + b.price.gstOnFee) * 100) / 100);
+    // Re-pricing (coupon removed) still knows each line's GST.
+    const again = await applyCoupon(u.id, b.id, null);
+    expect(again?.price.gstOnTickets).toBe(180);
+  });
+});

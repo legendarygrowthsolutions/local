@@ -324,7 +324,7 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
               <input className={inputCls} value={t.name} maxLength={40} onChange={(e) => update(i, { name: e.target.value })} />
             </Field>
             <Field label={reg ? "Fee per team" : "Price"} hint={t.price === 0 ? "Free" : undefined}>
-              <NumberInput prefix="₹" value={t.price} disabled={locked} max={100000} onChange={(n) => update(i, { price: n })} />
+              <NumberInput prefix="₹" value={t.price} disabled={locked} max={100000} onChange={(n) => update(i, { price: n, ...(n === 0 ? { gstPct: 0 } : {}) })} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -356,6 +356,31 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
               </Field>
             )}
           </div>
+          {t.price > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <label className="flex h-11 items-center gap-2 text-[15px]">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--color-brand)]"
+                  checked={(t.gstPct ?? 0) > 0}
+                  disabled={locked}
+                  onChange={(e) => update(i, { gstPct: e.target.checked ? 18 : 0 })}
+                />
+                Add GST
+              </label>
+              {(t.gstPct ?? 0) > 0 && (
+                <>
+                  <div className="relative w-28">
+                    <NumberInput value={t.gstPct ?? 0} min={0.1} max={28} disabled={locked} onChange={(n) => update(i, { gstPct: n })} className="[&_input]:pr-8" />
+                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[15px] text-muted">%</span>
+                  </div>
+                  <span className="text-sm text-muted">
+                    Guests see {formatINR(t.price)} on the listing and pay {formatINR(Math.round(t.price * (100 + (t.gstPct ?? 0))) / 100)} with GST at checkout.
+                  </span>
+                </>
+              )}
+            </div>
+          )}
           <Field label="Description (optional)">
             <input className={inputCls} value={t.description} maxLength={80} onChange={(e) => update(i, { description: e.target.value })} placeholder={reg ? "e.g. For first-timers" : "e.g. Reserved seat in the first two rows"} />
           </Field>

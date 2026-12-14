@@ -28,10 +28,11 @@ const TONE: Record<CheckInResult["result"], { cls: string; icon: typeof CircleCh
   invalid: { cls: "border-danger-line bg-danger-tint text-danger", icon: CircleAlert, title: "Can't check in" },
 };
 
-export function CheckInScanner() {
+/** `listingId`: the event workspace's scanner, which only accepts that event's tickets. */
+export function CheckInScanner({ listingId }: { listingId?: string } = {}) {
   const [code, setCode] = useState("");
   const [history, setHistory] = useState<CheckInResult[]>([]);
-  const checkIn = useCheckIn();
+  const checkIn = useCheckIn(listingId);
   const last = checkIn.data;
 
   const run = (c: string) => {

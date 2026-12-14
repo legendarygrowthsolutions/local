@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, ClipboardList, CreditCard, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
+import { BarChart3, ClipboardList, CreditCard, Keyboard, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
 import { OPS_PERMISSION_LABELS, type BoothType } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -11,6 +11,7 @@ import { describeOpsError, isOpsError } from "@/lib/ops/api";
 import { OpsProvider, useOps, type OpsLoad } from "@/lib/ops/context";
 import { TAB_LABEL, TAB_PERMISSION, tabsFor, type OpsTab } from "@/lib/ops/tabs";
 import { CardReaderProvider } from "@/lib/ops/use-card-reader";
+import { Kbd, KEYBOARD_ONLY, roveArrows, ShortcutProvider, useOpenShortcutHelp, useShortcut } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
 import { OpsNavProvider, type OpsNav, type OpsView } from "./nav";
 import { ChargeScreen } from "./screens/charge";
@@ -22,6 +23,7 @@ import { SellScreen } from "./screens/sell";
 import { ShiftScreen } from "./screens/shift";
 import { TopupScreen } from "./screens/topup";
 import { UseCreditScreen } from "./screens/use-credit";
+import { OpsLogout } from "./logout";
 import { clock } from "./ui";
 
 const TAB_ICON: Record<OpsTab, LucideIcon> = { scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, lookup: Search, shift: ClipboardList };
@@ -30,7 +32,9 @@ const BOOTH_WORD: Record<BoothType, string> = { gate: "Gate", desk: "Help desk",
 export function OpsPortal({ listingId }: { listingId: string }) {
   return (
     <OpsProvider listingId={listingId} fallback={(load) => <LoadScreen load={load} />}>
-      <Shell />
+      <ShortcutProvider>
+        <Shell />
+      </ShortcutProvider>
     </OpsProvider>
   );
 }
@@ -49,6 +53,8 @@ function LoadScreen({ load }: { load: OpsLoad }) {
       <p className="text-base text-muted">{forbidden ? "Ask the event manager to add your mobile number as staff, then sign in with that number." : describeOpsError(load.error)}</p>
       {!forbidden && <Button size="lg" onClick={load.retry}>Try again</Button>}
       <Button size="lg" variant="secondary" asChild><Link href="/ops?pick=1">My events</Link></Button>
+      {/* Signed in with the wrong number? Let them switch. */}
+      <OpsLogout />
     </div>
   );
 }
@@ -83,6 +89,17 @@ function Shell() {
     toast.warning(WAIT);
   };
   const nav = useMemo<OpsNav>(() => ({ view, tabs, go, home: () => go({ tab: tabs[0] }) }), [view, tabs, go]);
+  // Alt+1…9 opens the screens in the order of the tab row. Through `go`, so a pending action still holds the screen.
+  useShortcut({
+    keys: tabs.slice(0, 9).map((_, i) => `Alt+${i + 1}`),
+    labels: Object.fromEntries(tabs.slice(0, 9).map((t, i) => [`Alt+${i + 1}`, TAB_LABEL[t]])),
+    global: true,
+    run: (k) => {
+      const t = tabs[Number(k.slice(4)) - 1];
+      if (t) go({ tab: t });
+    },
+  });
+  const openHelp = useOpenShortcutHelp();
 
   const need = (tab: Exclude<OpsTab, "shift">) => `You can't do that here: it needs the "${OPS_PERMISSION_LABELS[TAB_PERMISSION[tab]]}" permission.`;
   const today = state.sessions.find((s) => s.id === state.todaySessionId);
@@ -137,16 +154,19 @@ function Shell() {
                   <Link href={`/ops/${listingId}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold"><BarChart3 className="size-4" /> Stats</Link>
                 )}
                 <Link href="/ops?pick=1" onClick={holdLink} aria-disabled={locked || undefined} className="hidden h-12 shrink-0 items-center rounded-xl px-2 text-sm font-medium text-muted sm:flex">Events</Link>
+                <button type="button" onClick={openHelp} aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" className={cn(KEYBOARD_ONLY, "size-12 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-field")}><Keyboard className="size-5" /></button>
                 <ThemeToggle className="size-12 rounded-xl" />
+                <OpsLogout compact blocked={locked} onBlocked={() => toast.warning(WAIT)} />
               </div>
               {/* This row scrolls sideways, which clips anything drawn outside a tab, so the focus ring is drawn inside it. */}
-              <nav aria-label="Screens" className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
-                {tabs.map((t) => {
+              <nav aria-label="Screens" onKeyDown={roveArrows} className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+                {tabs.map((t, i) => {
                   const Icon = TAB_ICON[t];
                   const on = view.tab === t;
                   return (
                     <button key={t} type="button" aria-current={on ? "page" : undefined} aria-disabled={locked || undefined} onClick={() => go({ tab: t })} className={cn("flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-base font-semibold", locked && !on && "opacity-40", on ? "bg-brand text-on-brand focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand),inset_0_0_0_4px_var(--color-surface)]" : "bg-field text-ink-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)]")}>
                       <Icon className="size-5" /> {TAB_LABEL[t]}
+                      {i < 9 && <Kbd k={`Alt+${i + 1}`} />}
                     </button>
                   );
                 })}

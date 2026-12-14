@@ -11,7 +11,7 @@ import { useOps } from "@/lib/ops/context";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { useKotPrinter } from "../kot";
 import { useOpsNav } from "../nav";
-import { Card, clock, ErrorNote, Field, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { Card, clock, ErrorNote, Field, KeyButton, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
 const REFUNDABLE = new Set(["charge", "credit_use"]);
 
@@ -68,10 +68,11 @@ export function ShiftScreen() {
         </Card>
         <Field label="Reason (required)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoFocus placeholder="e.g. Wrong item charged" />
         {refund.error && <ErrorNote error={refund.error} permission="refund" />}
-        <Button
+        <KeyButton
           size="lg"
           block
           className="h-16 text-xl"
+          shortcut="Enter"
           loading={refund.pending}
           disabled={note.trim().length < 2}
           onClick={() =>
@@ -92,8 +93,8 @@ export function ShiftScreen() {
           }
         >
           Refund
-        </Button>
-        <Button size="lg" block variant="secondary" disabled={refund.pending} onClick={() => { setRefunding(null); setNote(""); refund.reset(); }}>Cancel</Button>
+        </KeyButton>
+        <KeyButton size="lg" block variant="secondary" shortcut="Escape" disabled={refund.pending} onClick={() => { setRefunding(null); setNote(""); refund.reset(); }}>Cancel</KeyButton>
       </div>
     );
 
@@ -102,7 +103,7 @@ export function ShiftScreen() {
       {kot.node}
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-2xl font-medium">My shift{today ? ` · ${today.label}` : ""}</h2>
-        <Button variant="secondary" className="h-12" onClick={reload} loading={handover.isFetching || activity.isFetching}><RefreshCw className="size-4" /> Refresh</Button>
+        <KeyButton variant="secondary" className="h-12" shortcut="r" onClick={reload} loading={handover.isFetching || activity.isFetching}><RefreshCw className="size-4" /> Refresh</KeyButton>
       </div>
 
       <Card>

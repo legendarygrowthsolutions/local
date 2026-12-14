@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
-import type { HostSettings } from "@/contracts";
+import type { HostAccess, HostSettings } from "@/contracts";
 import { useCheckIn, useHostBookings, useMarkPaid } from "@/lib/api/host-hooks";
 import { BookingActionsSheet } from "./booking-actions-sheet";
 import { RecordBookingSheet } from "./record-booking-sheet";
@@ -23,16 +23,18 @@ const WHEN = [
   { id: "past", label: "Past" },
 ];
 
-export function HostBookings({ isOwner, settings }: { isOwner: boolean; settings: HostSettings }) {
+/** `fixedTarget`: one event's bookings only (the event workspace), without the listing filter. */
+export function HostBookings({ access, settings, fixedTarget }: { access: HostAccess; settings: HostSettings; fixedTarget?: string }) {
+  const money = access.money;
   const sp = useSearchParams();
   const [when, setWhen] = useState(sp.get("when") ?? "upcoming");
-  const [target, setTarget] = useState(sp.get("target") ?? "");
+  const [target, setTarget] = useState(fixedTarget ?? sp.get("target") ?? "");
   const [source, setSource] = useState(sp.get("source") ?? "");
   const [due, setDue] = useState(sp.get("due") === "1");
   const [pay, setPay] = useState(sp.get("pay") ?? "");
   const [open, setOpen] = useState<string | null>(null);
   const [record, setRecord] = useState(false);
-  const canRecord = settings.hostBookings.enabled && (isOwner || settings.hostBookings.editBy === "all");
+  const canRecord = settings.hostBookings.enabled && access.record;
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
@@ -44,8 +46,8 @@ export function HostBookings({ isOwner, settings }: { isOwner: boolean; settings
 
   const exportCsv = () => {
     if (!data) return;
-    const head = ["Code", "Name", "Phone", "Listing", "Items", "Starts", "Status", "Source", "Payment", ...(isOwner ? ["Amount", "Due"] : [])];
-    const lines = data.items.map((b) => [b.code, b.customer, b.phone, b.title, b.label, b.startsAt, b.status, b.source, b.paymentMethod ?? "", ...(isOwner ? [String(b.amount ?? ""), String(b.amountDue ?? "")] : [])]);
+    const head = ["Code", "Name", "Phone", "Listing", "Items", "Starts", "Status", "Source", "Payment", ...(money ? ["Amount", "Due"] : [])];
+    const lines = data.items.map((b) => [b.code, b.customer, b.phone, b.title, b.label, b.startsAt, b.status, b.source, b.paymentMethod ?? "", ...(money ? [String(b.amount ?? ""), String(b.amountDue ?? "")] : [])]);
     const csv = [head, ...lines].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -62,14 +64,16 @@ export function HostBookings({ isOwner, settings }: { isOwner: boolean; settings
             {w.label}
           </Chip>
         ))}
-        <select value={target} onChange={(e) => setTarget(e.target.value)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
-          <option value="">All listings</option>
-          {data?.targets.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title}
-            </option>
-          ))}
-        </select>
+        {!fixedTarget && (
+          <select value={target} onChange={(e) => setTarget(e.target.value)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
+            <option value="">All listings</option>
+            {data?.targets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+          </select>
+        )}
         <label className="relative ml-auto min-w-48 flex-1 md:max-w-xs md:flex-none">
           <span className="sr-only">Search bookings</span>
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
@@ -89,7 +93,7 @@ export function HostBookings({ isOwner, settings }: { isOwner: boolean; settings
         <Chip active={source === "online"} onClick={() => setSource("online")} className="h-8 text-[13px]">Online</Chip>
         <Chip active={source === "host"} onClick={() => setSource("host")} className="h-8 text-[13px]">Recorded at venue</Chip>
         <Chip active={pay === "venue"} onClick={() => setPay(pay === "venue" ? "" : "venue")} className="h-8 text-[13px]">Pay at venue</Chip>
-        {isOwner && (
+        {money && (
           <Chip active={due} onClick={() => setDue(!due)} className="h-8 text-[13px]">Amount due</Chip>
         )}
       </div>
@@ -135,7 +139,7 @@ export function HostBookings({ isOwner, settings }: { isOwner: boolean; settings
                   {b.whenLabel.split(" · ")[0]}
                   <span className="block text-xs text-muted">{formatRange(b.startsAt, b.endsAt)}</span>
                 </span>
-                <span className="text-sm tabular-nums max-md:hidden">{isOwner && b.amount !== null ? formatINR(b.amount) : `${b.qty}×`}</span>
+                <span className="text-sm tabular-nums max-md:hidden">{money && b.amount !== null ? formatINR(b.amount) : `${b.qty}×`}</span>
                 <span className="justify-self-end md:justify-self-start">
                   <BookingStatusPill status={b.status} />
                 </span>
@@ -166,7 +170,7 @@ export function HostBookings({ isOwner, settings }: { isOwner: boolean; settings
         </div>
       )}
       <BookingActionsSheet id={open} onClose={() => setOpen(null)} />
-      <RecordBookingSheet open={record} onOpenChange={setRecord} settings={settings} isOwner={isOwner} />
+      <RecordBookingSheet open={record} onOpenChange={setRecord} settings={settings} access={access} />
     </div>
   );
 }

@@ -12,7 +12,7 @@ export const metadata = { title: "Edit listing" };
 
 export default async function EditListing({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const ctx = await requireHostPage(`/host/listings/${id}/edit`);
+  const ctx = await requireHostPage(`/host/listings/${id}/edit`, { perm: "listings" });
   const [{ input, status, pendingReview, revisionNote }, props] = await Promise.all([or404(getListingInput(ctx, id)), wizardProps(ctx)]);
   const listing = await repo.listings.byId(id);
   const share = listing && listing.visibility === "private" && listing.shareToken ? listing.shareToken : null;
@@ -23,7 +23,7 @@ export default async function EditListing({ params }: { params: Promise<{ id: st
           <SharePanel origin={abs("/").replace(/\/$/, "")} shareToken={share} onRegenerateAction={regenerateShareTokenAction.bind(null, id)} />
         </div>
       )}
-      <ListingWizard {...props} id={id} initial={input} status={status} pendingReview={pendingReview} revisionNote={revisionNote} />
+      <ListingWizard {...props} id={id} initial={input} status={status} pendingReview={pendingReview} revisionNote={revisionNote} embedded />
     </>
   );
 }

@@ -21,7 +21,7 @@ export function PlayfulLogo({ href = "/", className }: { href?: string; classNam
     <Link
       href={href}
       aria-label={`${SITE_NAME} home`}
-      className={cn("relative inline-flex h-[34px] shrink-0 items-center text-brand", className)}
+      className={cn("relative inline-flex h-[34px] shrink-0 items-center text-logo", className)}
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
         setTurn((t) => t + 1);

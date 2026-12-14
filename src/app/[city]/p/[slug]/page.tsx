@@ -3,7 +3,7 @@ import { cache } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Clock, Globe, IndianRupee, MapPin, Phone } from "lucide-react";
 import { placeBySlug } from "@/services/places";
-import { placeActivity } from "@/services/places-seo";
+import { placeActivity, placeNeighbours } from "@/services/places-seo";
 import { or404 } from "@/lib/or404";
 import { abs, breadcrumbs, JsonLd } from "@/lib/seo";
 import { brandCityPath, brandPath, placeJsonLd, placeMapUrl, placeMediaUrl, placePath, placesIndexPath, priceRangeLabel, websiteUrl } from "@/lib/seo-places";
@@ -13,8 +13,10 @@ import { ListingCard } from "@/components/listing/listing-card";
 import { ShareButton } from "@/components/listing/share-button";
 import { GoogleRating } from "@/components/places/google-rating";
 import { ClaimCta } from "@/components/places/claim-cta";
-import { Crumbs, FsqAttribution, OpeningHoursTable, PageSection, PlaceList, PlaceRow, PlaceTypeIcon } from "@/components/places/place-ui";
+import { Crumbs, OpeningHoursTable, PageSection, PlaceList, PlaceRow, PlaceTypeIcon } from "@/components/places/place-ui";
+import { ExploreLinks, MustTry, NeighbourSection, Notes, OwnRating, PlaceMap, PlacePhotos, Testimonials } from "@/components/places/place-extras";
 import { PLACE_TYPES } from "@/lib/places";
+import { SITE_NAME } from "@/lib/utils";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -53,7 +55,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function PlacePage({ params }: { params: Params }) {
   const p = await load(params);
   const { place, city, area, brand, type } = p;
-  const { events, atPlace, venue } = await placeActivity(p);
+  const [{ events, atPlace, venue }, neighbours] = await Promise.all([placeActivity(p), placeNeighbours(p)]);
+  const ed = place.editorial;
+  const typePath = placeTypePath(city.slug, place.type);
+  const explore = [
+    ...(area ? [{ href: `${typePath}?area=${area.slug}`, label: `${type.plural} in ${area.name}` }] : []),
+    { href: typePath, label: `All ${type.plural.toLowerCase()} in ${city.name}` },
+    { href: placesIndexPath(city.slug), label: `Places in ${city.name}` },
+    { href: `/${city.slug}`, label: `What's on in ${city.name}` },
+  ];
   const path = placePath(city.slug, place.slug);
   const crumbs = [
     { name: city.name, path: `/${city.slug}` },
@@ -108,6 +118,7 @@ export default async function PlacePage({ params }: { params: Params }) {
             <ShareButton title={place.name} className="max-md:hidden" />
           </div>
 
+          <OwnRating rating={place.rating} count={place.ratingCount} />
           <GoogleRating placeId={place.googlePlaceId} placeName={place.name} />
 
           <ul className="flex flex-wrap gap-2">
@@ -142,6 +153,7 @@ export default async function PlacePage({ params }: { params: Params }) {
             </li>
           </ul>
         </header>
+        <PlacePhotos media={place.media} name={place.name} />
       </div>
 
       <div className="grid gap-8 px-5 md:grid-cols-[minmax(0,1fr)_340px] md:gap-10 md:px-0">
@@ -162,6 +174,18 @@ export default async function PlacePage({ params }: { params: Params }) {
             {place.openingHours && place.openingHours.length === 0 && <Fact icon={<Clock />} title="No regular opening hours" />}
           </ul>
 
+          {ed && ed.mustTry.length > 0 && (
+            <Section title="Must try">
+              <MustTry items={ed.mustTry} />
+            </Section>
+          )}
+
+          {ed?.notes && (
+            <Section title="Good to know">
+              <Notes text={ed.notes} />
+            </Section>
+          )}
+
           {place.openingHours && place.openingHours.length > 0 && (
             <Section title="Opening hours">
               <OpeningHoursTable hours={place.openingHours} />
@@ -169,7 +193,7 @@ export default async function PlacePage({ params }: { params: Params }) {
           )}
 
           {tags.length > 0 && (
-            <Section title={place.cuisines.length ? "Cuisines & more" : "Good to know"}>
+            <Section title={place.cuisines.length ? "Cuisines & more" : "Tags"}>
               <Pills items={tags} />
             </Section>
           )}
@@ -184,6 +208,12 @@ export default async function PlacePage({ params }: { params: Params }) {
             </Section>
           )}
 
+          {ed && ed.testimonials.length > 0 && (
+            <Section title="What people say">
+              <Testimonials items={ed.testimonials} />
+            </Section>
+          )}
+
           {venue && (
             <Section title="Book a court here">
               <ListingCard card={venue} layout="row" />
@@ -192,6 +222,7 @@ export default async function PlacePage({ params }: { params: Params }) {
         </div>
 
         <aside className="flex flex-col gap-4">
+          <PlaceMap lat={place.lat} lng={place.lng} name={place.name} />
           {p.claimable && (
             <div className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
               <p className="text-lg font-semibold leading-snug">Own or run {place.name}?</p>
@@ -214,8 +245,11 @@ export default async function PlacePage({ params }: { params: Params }) {
               </p>
             </div>
           )}
+          <ExploreLinks links={explore} />
         </aside>
       </div>
+
+      <NeighbourSection id="recommended" title="Recommended" sub={ed?.picksNote ?? `Hand-picked by the ${SITE_NAME} team`} items={neighbours.picks} citySlug={city.slug} />
 
       {events.length > 0 && (
         <PageSection id="upcoming" title="Upcoming here" sub={`${events.length} ${events.length === 1 ? "event" : "events"}${brand.claimed ? ` at ${place.name} and by ${brand.name} in ${city.name}` : ` at ${place.name}`}`}>
@@ -243,7 +277,15 @@ export default async function PlacePage({ params }: { params: Params }) {
         </PageSection>
       )}
 
-      {place.source === "fsq" && <FsqAttribution />}
+      <NeighbourSection
+        id="similar"
+        title={`Similar ${type.plural.toLowerCase()} nearby`}
+        sub={area ? `Close to ${place.name} in and around ${area.name}` : `Close to ${place.name}`}
+        items={neighbours.similar}
+        citySlug={city.slug}
+      />
+
+      <NeighbourSection id="nearby" title="Also nearby" sub="Other places close by" items={neighbours.nearby} citySlug={city.slug} />
     </main>
   );
 }

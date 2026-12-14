@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AddChargeInput, BulkScheduleInput, ExtendBookingInput, HostApplicationInput, HostBookingInput, HostMember, HostSettings, ListingInput, PaymentMethod } from "@/contracts";
+import type { AddChargeInput, BulkScheduleInput, ExtendBookingInput, HostApplicationInput, HostBookingInput, HostMember, HostSettings, ListingInput, PaymentMethod, TeamRole, TeamRoleInput } from "@/contracts";
 import type { HostBookingRow, HostListingRow, TeamTarget } from "@/services/host";
 import type { BulkResult, HostBookingDetail } from "@/services/host-ops";
 import type { HostReport, ReportRange } from "@/services/reports";
@@ -46,10 +46,11 @@ export interface CheckInResult {
   booking: HostBookingRow;
 }
 
-export function useCheckIn() {
+/** `listingId`: only accept tickets for that event. */
+export function useCheckIn(listingId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (code: string) => api<CheckInResult>("/api/host/checkin", { body: { code } }),
+    mutationFn: (code: string) => api<CheckInResult>("/api/host/checkin", { body: { code, listingId } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["host", "bookings"] }),
   });
 }
@@ -100,6 +101,8 @@ export interface Team {
   items: HostMember[];
   /** The host's venues and events a member can be scoped to. */
   targets: TeamTarget[];
+  /** The owner's custom roles. */
+  roles: TeamRole[];
 }
 
 export function useTeam(initial?: Team) {
@@ -109,7 +112,7 @@ export function useTeam(initial?: Team) {
 export function useInvite() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { phone: string; name?: string; scope?: string[] | null }) => api("/api/host/team", { body: v }),
+    mutationFn: (v: { phone: string; name?: string; scope?: string[] | null; roleId?: string | null }) => api("/api/host/team", { body: v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: hostKeys.team }),
   });
 }
@@ -118,6 +121,33 @@ export function useSetMemberScope() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { id: string; scope: string[] | null }) => api(`/api/host/team/${v.id}`, { method: "PATCH", body: { scope: v.scope } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: hostKeys.team }),
+  });
+}
+
+/** Change a member's venues and events and/or role (roleId null = built-in Manager). */
+export function useUpdateMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: { id: string; scope?: string[] | null; roleId?: string | null }) => api(`/api/host/team/${id}`, { method: "PATCH", body: patch }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: hostKeys.team }),
+  });
+}
+
+/** Create a role (no id) or change one. */
+export function useSaveRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: TeamRoleInput & { id?: string }) =>
+      id ? api<{ role: TeamRole }>(`/api/host/team/roles/${id}`, { method: "PATCH", body: input }) : api<{ role: TeamRole }>("/api/host/team/roles", { body: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: hostKeys.team }),
+  });
+}
+
+export function useDeleteRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/host/team/roles/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: hostKeys.team }),
   });
 }
@@ -229,6 +259,11 @@ export function useHostReschedule(id: string) {
 export function useSetBookingNotes(id: string) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (notes: string) => api(`/api/host/bookings/${id}/notes`, { method: "PUT", body: { notes } }), onSuccess: () => invalidateBookings(qc, id) });
+}
+
+export function useResendTicket(id: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (email: string) => api<{ status: string; to: string }>(`/api/host/bookings/${id}/resend`, { method: "POST", body: { email } }), onSuccess: () => invalidateBookings(qc, id) });
 }
 
 export function useHostReport(p: { range: ReportRange; from?: string; to?: string; target?: string }) {

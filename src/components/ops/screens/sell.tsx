@@ -1,21 +1,21 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, CreditCard, X } from "lucide-react";
 import type { OpsBookingView, OpsSaleItem, OpsScanResult, OpsSellResult, WalletMethod } from "@/contracts/festival";
-import { Button } from "@/components/ui/button";
 import { opsFetch, type OpsApiError } from "@/lib/ops/api";
 import { priceSale, saleThings, type PricedThing } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
+import { Kbd, roveArrows, useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { usePricedCart } from "@/lib/ops/use-priced-cart";
 import { audienceLabel, bestDiscount, ruleValueLabel } from "@/lib/discounts/engine";
 import { cn } from "@/lib/utils";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, ErrorNote, Field, GuestStrip, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
 const PHONE = /^[6-9]\d{9}$/;
 /** The guest's working card: add-ons they buy go straight onto it (a phone-less walk-in can't have them loaded later). */
@@ -87,6 +87,44 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
     block: true,
   });
 
+  // Keyboard: 1–9 add one of the items in the order shown, − / Backspace takes one off the last added,
+  // O shows other days, N / M jump to the name / mobile boxes. Enter, Delete and the method letters sit on their controls.
+  const isTodayItem = (i: OpsSaleItem) => i.kind === "pass" || i.sessionId === null || i.sessionId === state.todaySessionId;
+  const shown = [...state.saleItems.filter(isTodayItem), ...(otherDays ? state.saleItems.filter((i) => !isTodayItem(i)) : [])];
+  const keyed = shown.map((i) => things.find((t) => t.id === i.ticketTypeId)!).filter((t) => t && t.max > 0).slice(0, 9);
+  const keyOf = (id: string) => {
+    const n = keyed.findIndex((t) => t.id === id);
+    return n < 0 ? null : String(n + 1);
+  };
+  const editing = !done && !sell.busy && !sell.unsure;
+  const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const nameBox = useRef<HTMLInputElement>(null);
+  const phoneBox = useRef<HTMLInputElement>(null);
+  useShortcut({
+    keys: keyed.map((_, n) => String(n + 1)),
+    labels: Object.fromEntries(keyed.map((t, n) => [String(n + 1), `Add ${t.name}`])),
+    enabled: editing,
+    run: (k) => {
+      const t = keyed[Number(k) - 1];
+      if (!t || (cart.qty[t.id] ?? 0) >= t.max) return;
+      cart.set(t, (cart.qty[t.id] ?? 0) + 1);
+      setLastAdded(t.id);
+    },
+  });
+  useShortcut({
+    keys: ["-", "Backspace"],
+    label: "Take one off the last item added",
+    enabled: editing && !cart.isEmpty,
+    run: () => {
+      const id = lastAdded && cart.qty[lastAdded] ? lastAdded : Object.keys(cart.qty).filter((k) => cart.qty[k] > 0).pop();
+      const t = things.find((x) => x.id === id);
+      if (t) cart.set(t, (cart.qty[t.id] ?? 0) - 1);
+    },
+  });
+  useShortcut({ keys: ["o"], label: otherDays ? "Hide other days" : "Show other days", enabled: editing && state.saleItems.some((i) => !isTodayItem(i)), run: () => setOtherDays((o) => !o) });
+  useShortcut({ keys: ["n"], label: "Type the customer's name", enabled: editing && !guest, run: () => nameBox.current?.focus() });
+  useShortcut({ keys: ["m"], label: "Type the customer's mobile", enabled: editing && !guest, run: () => phoneBox.current?.focus() });
+
   const restart = (g: OpsBookingView | null) => {
     cart.clear();
     adopt(g);
@@ -142,16 +180,15 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
             <p className="rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">Card {done.askedCard} isn&apos;t issued for this event, so the add-ons were NOT put on it. Issue a card for this guest now and load them.</p>
           )}
           {done.card && <p className="text-base">Add-ons are on card <span className="font-mono font-semibold">{done.card.card.uid}</span></p>}
-          {can("issue_card") && state.wallet.enabled && !done.card && <PanelButton onClick={() => nav.go({ tab: "issue", guest: done.booking })}>Issue a card for this guest</PanelButton>}
-          {nav.tabs.includes("scan") && <PanelButton onClick={() => nav.go({ tab: "scan", code: done.code })}>Admit this guest</PanelButton>}
-          <PanelButton autoFocus onClick={() => restart(null)}>New sale</PanelButton>
+          {can("issue_card") && state.wallet.enabled && !done.card && <PanelButton shortcut="i" onClick={() => nav.go({ tab: "issue", guest: done.booking })}>Issue a card for this guest</PanelButton>}
+          {nav.tabs.includes("scan") && <PanelButton shortcut="a" onClick={() => nav.go({ tab: "scan", code: done.code })}>Admit this guest</PanelButton>}
+          <PanelButton autoFocus shortcut={["Enter", "n"]} onClick={() => restart(null)}>New sale</PanelButton>
         </ResultPanel>
       </div>
     );
 
-  const isToday = (i: OpsSaleItem) => i.kind === "pass" || i.sessionId === null || i.sessionId === state.todaySessionId;
-  const todays = state.saleItems.filter(isToday);
-  const others = state.saleItems.filter((i) => !isToday(i));
+  const todays = state.saleItems.filter(isTodayItem);
+  const others = state.saleItems.filter((i) => !isTodayItem(i));
   const thing = (i: OpsSaleItem) => things.find((t) => t.id === i.ticketTypeId)!;
 
   const renderItem = (i: OpsSaleItem) => {
@@ -162,7 +199,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
       <li key={i.ticketTypeId} className={cn("flex min-w-0 items-center justify-between gap-2 rounded-2xl border-2 p-3", n ? "border-brand bg-tint" : "border-line bg-surface", soldOut && "opacity-60")}>
         <div className="min-w-0">
           <p className="text-xs font-medium text-muted">{KIND[i.kind]}</p>
-          <p className="text-lg font-semibold leading-tight [overflow-wrap:anywhere]">{t.name}</p>
+          <p className="text-lg font-semibold leading-tight [overflow-wrap:anywhere]">{keyOf(t.id) && <Kbd k={keyOf(t.id)!} className="mr-1.5 align-[2px]" />}{t.name}</p>
           <p className="text-lg font-semibold tabular-nums">{rupees(t.price)} {soldOut ? <span className="text-sm font-semibold text-danger">Sold out</span> : t.max < 10 ? <span className="text-sm font-semibold text-warn">{t.max} left</span> : null}</p>
         </div>
         <BigStepper value={n} max={t.max} onChange={(v) => cart.set(t, v)} label={t.name} />
@@ -179,18 +216,18 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         ) : (
           <Card className="text-base">
             <p><b>New walk-in.</b> <span className="text-muted">Selling to someone who already has a ticket? Scan it first.</span></p>
-            <ManualEntry label="Type booking code" placeholder="Booking code" button="Find" disabled={findGuest.isPending} onSubmit={(v) => findGuest.mutate(v.replace(/^LOCAL:/i, ""))} />
+            <ManualEntry label="Type booking code" placeholder="Booking code" button="Find" shortcut="b" disabled={findGuest.isPending} onSubmit={(v) => findGuest.mutate(v.replace(/^LOCAL:/i, ""))} />
           </Card>
         )}
         <SectionTitle>{state.todaySessionId ? "Today" : "On sale"}</SectionTitle>
         {todays.length === 0 && <Card className="text-base text-muted">Nothing is on sale at the counter for today.</Card>}
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{todays.map(renderItem)}</ul>
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" onKeyDown={roveArrows}>{todays.map(renderItem)}</ul>
         {others.length > 0 && (
           <>
             <button type="button" aria-expanded={otherDays} onClick={() => setOtherDays((o) => !o)} className="flex h-12 items-center justify-between rounded-xl bg-field px-4 text-base font-semibold">
-              Other days ({others.length}) <ChevronDown className={cn("size-5 transition-transform", otherDays && "rotate-180")} />
+              <span>Other days ({others.length}) <Kbd k="o" className="ml-1" /></span> <ChevronDown className={cn("size-5 transition-transform", otherDays && "rotate-180")} />
             </button>
-            {otherDays && <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{others.map(renderItem)}</ul>}
+            {otherDays && <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" onKeyDown={roveArrows}>{others.map(renderItem)}</ul>}
           </>
         )}
       </div>
@@ -199,8 +236,8 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         {!guest && (
           <Card className="flex flex-col gap-3">
             <SectionTitle>Customer</SectionTitle>
-            <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
-            <Field label="Mobile (optional)" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
+            <Field ref={nameBox} label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
+            <Field ref={phoneBox} label="Mobile (optional)" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
           </Card>
         )}
         <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
@@ -238,10 +275,10 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
         {sell.error && sell.error.code !== "stale_catalog" && <ErrorNote error={saleError(sell.error)} permission="sell" />}
         <PayBlocked />
-        <Button size="lg" block className="h-16 text-xl" loading={sell.pending} disabled={cart.isEmpty || !!problem || !canPay} onClick={confirm}>
+        <KeyButton size="lg" block className="h-16 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} loading={sell.pending} disabled={cart.isEmpty || !!problem || !canPay} onClick={confirm}>
           {cart.isEmpty ? "Pick something to sell" : collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} and confirm` : "Confirm free sale"}
-        </Button>
-        {!cart.isEmpty && <Button size="lg" block variant="secondary" disabled={sell.pending} onClick={() => restart(guest)}>Clear</Button>}
+        </KeyButton>
+        {!cart.isEmpty && <KeyButton size="lg" block variant="secondary" shortcut="Delete" shortcutLabel="Clear the sale" disabled={sell.pending} onClick={() => restart(guest)}>Clear</KeyButton>}
       </div>
     </div>
   );

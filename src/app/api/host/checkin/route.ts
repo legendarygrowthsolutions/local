@@ -5,6 +5,6 @@ import { checkIn } from "@/services/host";
 
 export const POST = route(async (req) => {
   const ctx = await requireHostApi();
-  const { code } = await body(req, CheckInSchema);
-  return checkIn(ctx, code);
+  const { code, listingId } = await body(req, CheckInSchema);
+  return checkIn(ctx, code, new Date(), { listingId });
 });

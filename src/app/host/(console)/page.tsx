@@ -32,20 +32,22 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
           </h1>
           <p className="text-sm text-muted">Here&apos;s how your listings are doing this week.</p>
         </div>
-        <Button asChild size="md" className="h-[48px] px-5">
-          <Link href="/host/listings/new">
-            <Plus className="size-4" aria-hidden /> Create listing
-          </Link>
-        </Button>
+        {ctx.perms.has("listings") && (
+          <Button asChild size="md" className="h-[48px] px-5">
+            <Link href="/host/listings/new">
+              <Plus className="size-4" aria-hidden /> Create listing
+            </Link>
+          </Button>
+        )}
       </div>
-      {denied && <p className="rounded-2xl bg-warn-tint px-4 py-3 text-sm text-warn">That page is for the owner only. Ask your owner if you need access.</p>}
+      {denied && <p className="rounded-2xl bg-warn-tint px-4 py-3 text-sm text-warn">Your role doesn&apos;t include that page. Ask the owner if you need access.</p>}
       {ctx.host.kycStatus !== "verified" && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4">
           <ShieldAlert className="size-5 text-warn" aria-hidden />
           <p className="flex-1 text-sm">
             <b>Paid ticketing is locked.</b> {ctx.host.kycStatus === "pending" ? "We're verifying your PAN and bank details." : "Add PAN and bank details to start selling tickets."} Free listings work right away.
           </p>
-          {ctx.isOwner && (
+          {ctx.perms.has("settings") && (
             <Link href="/host/settings" className="text-sm font-semibold text-brand">
               Verification →
             </Link>
@@ -53,18 +55,18 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      {!isStandalone(ctx.host) && <PublicLinkCard url={abs(`/b/${ctx.host.slug}`)} brandName={ctx.host.brandName} canEdit={ctx.isOwner} />}
+      {!isStandalone(ctx.host) && <PublicLinkCard url={abs(`/b/${ctx.host.slug}`)} brandName={ctx.host.brandName} canEdit={ctx.perms.has("settings")} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label="Bookings (7 days)" value={<CountUp value={d.week.bookings} />} trend={d.week.bookingsTrend} trendSuffix=" vs last week" />
-        {ctx.isOwner ? (
-          <Kpi label="Gross sales · owner only" value={<CountUp value={d.week.gross ?? 0} format="inr-short" />} trend={d.week.grossTrend} />
+        {ctx.perms.has("money") ? (
+          <Kpi label="Gross sales" value={<CountUp value={d.week.gross ?? 0} format="inr-short" />} trend={d.week.grossTrend} />
         ) : (
           <Kpi label="Today: checked in" value={`${d.kpis.todayCheckedIn} / ${d.kpis.todayExpected}`} sub="Bookings starting today" />
         )}
         <Kpi label="Listing views" value={<CountUp value={d.week.views} />} trend={d.week.viewsTrend} />
-        {ctx.isOwner ? (
-          <Kpi dark label="Next payout · owner only" value={<CountUp value={d.kpis.nextPayout?.amount ?? 0} format="inr" />} sub={d.kpis.nextPayout ? formatDate(d.kpis.nextPayout.date) : "No payout scheduled"} />
+        {ctx.perms.has("payouts") ? (
+          <Kpi dark label="Next payout" value={<CountUp value={d.kpis.nextPayout?.amount ?? 0} format="inr" />} sub={d.kpis.nextPayout ? formatDate(d.kpis.nextPayout.date) : "No payout scheduled"} />
         ) : (
           <Kpi dark label="Waiting for review" value={d.pendingReview} sub="Listings sent to the tonite team" />
         )}

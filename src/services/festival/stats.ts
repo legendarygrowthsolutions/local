@@ -12,7 +12,8 @@ import { forbidden, notFound } from "../errors";
 import { assertOperate, inScope, type HostContext } from "../host";
 import { festivalOf, sessionDay } from "./config";
 import { ENTITLED } from "./lines";
-import { assertOps, resolveOpsContext } from "./ops-context";
+import { assertOps, managerSeesMoney, resolveOpsContext } from "./ops-context";
+import { assertCanAny, can } from "../host-permissions";
 
 /**
  * Stats and the activity log for a festival. Nothing here keeps a counter of its own: every number
@@ -1046,7 +1047,8 @@ export async function hostFestivalAccess(ctx: HostContext, listingId: string): P
   const listing = await repo.listings.byId(listingId);
   if (!listing || listing.hostId !== ctx.host.id || !festivalOf(listing)) throw notFound("Event not found");
   if (!inScope(ctx, listingId)) throw forbidden("You don't have access to this event");
-  return { listing, money: ctx.isOwner };
+  assertCanAny(ctx, ["reports", "event_setup"]);
+  return { listing, money: can(ctx, "money") };
 }
 
 export async function hostFestivalStats(ctx: HostContext, listingId: string, opts: { day?: string | null } = {}, now: Date = new Date()): Promise<{ stats: FestivalStatsResult; money: boolean }> {
@@ -1084,7 +1086,7 @@ export async function opsFestivalStats(user: User, listingId: string, opts: { da
   const ctx = await resolveOpsContext(user, listingId);
   if (!ctx) throw forbidden("You're not on the team for this event");
   assertOps(ctx, "stats");
-  const money = !ctx.isManager || (await repo.members.listByUser(user.id)).some((m) => m.hostId === ctx.listing.hostId && m.role === "owner");
+  const money = !ctx.isManager || (await managerSeesMoney(user, ctx.listing));
   const stats = await festivalStats(listingId, opts, now);
   return { stats: money ? stats : hideMoney(stats), money };
 }

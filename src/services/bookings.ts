@@ -138,7 +138,7 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
 
   if (coupon) await assertCouponUsable(userId, coupon, subtotal, { now, cityId: listing.cityId });
   // A rule discount for this buyer (member tag, first booking, or everyone) is applied without a code.
-  const price = computePrice(subtotal, tpl.fees, coupon, await ticketDiscount(userId, { hostId: listing.hostId, targetId: listing.id, subtotal }));
+  const price = computePrice(subtotal, tpl.fees, coupon, await ticketDiscount(userId, { hostId: listing.hostId, targetId: listing.id, subtotal }), items);
   const free = price.total === 0;
   // Free places are confirmed straight away, so one booking per person per date. A festival order
   // has no single date (and people come back for add-ons), so the check doesn't apply to it.
@@ -684,7 +684,7 @@ export async function applyCoupon(userId: string, id: string, code: string | nul
   // Removing a coupon brings the automatic discount back; adding one only helps if it takes more off.
   const hostId = await bookingHostId(b);
   const auto = hostId ? await ticketDiscount(userId, { hostId, targetId: (b.listingId ?? b.venueId)!, subtotal: b.price.subtotal, bookingId: b.id }) : null;
-  const price = computePrice(b.price.subtotal, tpl.fees, coupon, auto);
+  const price = computePrice(b.price.subtotal, tpl.fees, coupon, auto, b.items);
   if (coupon && price.discountRule)
     throw badRequest(`You already have a bigger discount: ${price.discountRule.name} takes ${formatINR(price.discountRule.amount)} off, ${coupon.code} would take ${formatINR(couponAmount(b.price.subtotal, coupon))}. Only one can be used.`, "coupon_smaller");
   return repo.bookings.update(id, { couponCode: coupon?.code ?? null, price });

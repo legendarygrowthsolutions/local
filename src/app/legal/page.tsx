@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { ChevronLeft } from "lucide-react";
+import { AppChrome } from "@/components/layout/app-chrome";
+import { FSQ_ATTRIBUTION } from "@/contracts/place";
 import { config } from "@/lib/config";
 import { COMPANY, SITE_NAME } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Help, terms & privacy", description: `Help, terms of use, refunds and privacy policy for ${SITE_NAME}` };
+export const metadata: Metadata = {
+  title: "Help, terms & privacy",
+  description: `Help, terms of use, refunds and privacy policy for ${SITE_NAME}`,
+};
 
 const UPDATED = "15 October 2026";
 const C = COMPANY;
@@ -93,7 +97,9 @@ const SECTIONS: Section[] = [
       },
       {
         h: "Governing law",
-        p: [`These terms are governed by the laws of India. Courts in ${C.city} have exclusive jurisdiction. We may update these terms; the date below shows the latest version.`],
+        p: [
+          `These terms are governed by the laws of India. Courts in ${C.city} have exclusive jurisdiction. We may update these terms; the date below shows the latest version.`,
+        ],
       },
     ],
   },
@@ -116,7 +122,9 @@ const SECTIONS: Section[] = [
     title: "Privacy policy",
     blocks: [
       {
-        p: [`This policy explains how ${C.legalName} collects and uses personal data on ${SITE_NAME}, in line with the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000.`],
+        p: [
+          `This policy explains how ${C.legalName} collects and uses personal data on ${SITE_NAME}, in line with the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000.`,
+        ],
       },
       {
         h: "What we collect",
@@ -153,7 +161,9 @@ const SECTIONS: Section[] = [
       },
       {
         h: "Cookies",
-        p: ["We use one essential cookie to keep you signed in, and remember your city on your device. We don't use advertising cookies."],
+        p: [
+          "We use one essential cookie to keep you signed in, and remember your city on your device. We don't use advertising cookies.",
+        ],
       },
     ],
   },
@@ -168,45 +178,69 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    id: "credits",
+    title: "Data credits",
+    blocks: [{ p: [FSQ_ATTRIBUTION] }],
+  },
 ];
 
 export default async function LegalPage() {
   await connection(); // the payment mode is read at runtime
   const testPayments = config.paymentProvider() === "test";
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-10 px-5 py-6 md:py-14">
-      <Link href="/" className="-ml-2 inline-flex w-fit items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-muted hover:text-ink">
-        <ChevronLeft className="size-4" /> Back to {SITE_NAME}
-      </Link>
-      <div>
-        <h1 className="font-display text-[32px] font-medium leading-tight">Help, terms & privacy</h1>
-        <p className="mt-1 text-sm text-muted">
-          {C.legalName} · {C.city}, {C.state} · Last updated {UPDATED}
-        </p>
-        <nav aria-label="On this page" className="mt-4 flex flex-wrap gap-2">
-          {SECTIONS.map((s) => (
-            <a key={s.id} href={`#${s.id}`} className="rounded-full border border-line-strong px-3 py-1.5 text-sm font-semibold hover:border-ink/30">
-              {s.title}
-            </a>
-          ))}
-        </nav>
-      </div>
-      {testPayments && <p className="rounded-xl bg-warn-tint px-4 py-3 text-sm text-warn">Payments are in test mode right now: no real money is charged or refunded.</p>}
-      {SECTIONS.map((s) => (
-        <section key={s.id} id={s.id} className="scroll-mt-8">
-          <h2 className="font-display text-[28px] font-medium">{s.title}</h2>
-          <div className="mt-3 flex flex-col gap-4 text-[15px] leading-relaxed text-ink-2">
-            {s.blocks.map((b, i) => (
-              <div key={i} className="flex flex-col gap-2">
-                {b.h && <h3 className="font-semibold text-ink">{b.h}</h3>}
-                {b.p.map((p) => (
-                  <p key={p}>{p}</p>
-                ))}
-              </div>
+    <AppChrome>
+      <main className="mx-auto flex max-w-2xl flex-col gap-10 px-5 py-8 md:py-14">
+        <div>
+          <h1 className="font-display text-[32px] font-medium leading-tight">
+            Help, terms & privacy
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            {C.legalName} · {C.city}, {C.state} · Last updated {UPDATED}
+          </p>
+          <p className="mt-2 text-sm text-muted">
+            Can&apos;t find what you need?{" "}
+            <Link
+              href="/contact"
+              className="font-semibold text-ink underline underline-offset-2"
+            >
+              Contact us
+            </Link>
+          </p>
+          <nav aria-label="On this page" className="mt-4 flex flex-wrap gap-2">
+            {SECTIONS.map((s) => (
+              <a
+                key={s.id}
+                href={`#${s.id}`}
+                className="rounded-full border border-line-strong px-3 py-1.5 text-sm font-semibold hover:border-ink/30"
+              >
+                {s.title}
+              </a>
             ))}
-          </div>
-        </section>
-      ))}
-    </main>
+          </nav>
+        </div>
+        {testPayments && (
+          <p className="rounded-xl bg-warn-tint px-4 py-3 text-sm text-warn">
+            Payments are in test mode right now: no real money is charged or
+            refunded.
+          </p>
+        )}
+        {SECTIONS.map((s) => (
+          <section key={s.id} id={s.id} className="scroll-mt-8">
+            <h2 className="font-display text-[28px] font-medium">{s.title}</h2>
+            <div className="mt-3 flex flex-col gap-4 text-[15px] leading-relaxed text-ink-2">
+              {s.blocks.map((b, i) => (
+                <div key={i} className="flex flex-col gap-2">
+                  {b.h && <h3 className="font-semibold text-ink">{b.h}</h3>}
+                  {b.p.map((p) => (
+                    <p key={p}>{p}</p>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </main>
+    </AppChrome>
   );
 }

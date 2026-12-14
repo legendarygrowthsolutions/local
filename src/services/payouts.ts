@@ -3,10 +3,11 @@ import type { Booking, PayoutAccount, PayoutAccountInput, PayoutInput, User } fr
 import { repo } from "@/repositories";
 import type { PayoutRecord } from "@/repositories/types";
 import { newId } from "@/lib/crypto";
-import { hostFundedDiscount } from "@/lib/pricing";
+import { hostFundedDiscount, ticketsPaid } from "@/lib/pricing";
 import { addDays, formatDate, istParts } from "@/lib/time";
 import { badRequest, conflict, notFound } from "./errors";
-import { assertOwner, type HostContext } from "./host";
+import type { HostContext } from "./host";
+import { assertCan } from "./host-permissions";
 
 /**
  * Host payouts are paid by hand (bank transfer, UPI or cheque) once a week, and every payment is
@@ -61,8 +62,9 @@ async function statements(hostIds: string[] | null, fromYmd: string, now: Date) 
     const key = `${hostId}:${from}`;
     const s = out.get(key) ?? { hostId, from, to: cycleEnd(from), bookings: 0, gross: 0, refunds: 0, net: 0, bookingIds: [] };
     // The organiser is paid the ticket value, less any discount their own rule gave. Coupons and platform rules are the platform's cost.
-    const ticket = r2(b.price.subtotal - hostFundedDiscount(b.price));
-    const paidForTickets = b.price.subtotal - b.price.discount;
+    // Ticket GST is the organiser's to remit, so it is paid out to them with the ticket value.
+    const ticket = r2(b.price.subtotal - hostFundedDiscount(b.price) + (b.price.gstOnTickets ?? 0));
+    const paidForTickets = ticketsPaid(b.price);
     const back = refunded.get(b.id) ?? 0;
     const share = back <= 0 ? 0 : paidForTickets > 0 ? Math.min(1, back / paidForTickets) : 1;
     s.bookings++;
@@ -86,7 +88,7 @@ export function maskAccount(a: PayoutAccount | null) {
 // ---------------------------------------------------------------------------
 
 export async function hostPayouts(ctx: HostContext, now = new Date()) {
-  assertOwner(ctx);
+  assertCan(ctx, "payouts");
   const today = istParts(now).ymd;
   const thisCycle = cycleStart(today);
   const weeks = 8;
@@ -135,13 +137,13 @@ export async function hostPayouts(ctx: HostContext, now = new Date()) {
 
 /** The host's own payout account, with the account number masked. */
 export async function getPayoutAccount(ctx: HostContext) {
-  assertOwner(ctx);
+  assertCan(ctx, "payouts");
   const a = await repo.payoutAccounts.get(ctx.host.id);
   return a && { ...a, accountNumber: a.accountNumber ? `···· ${a.accountNumber.slice(-4)}` : null };
 }
 
 export async function savePayoutAccount(ctx: HostContext, input: PayoutAccountInput, now = new Date()) {
-  assertOwner(ctx);
+  assertCan(ctx, "payouts");
   const bank = input.method === "bank";
   await repo.payoutAccounts.upsert(
     ctx.host.id,

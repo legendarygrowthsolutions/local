@@ -6,6 +6,7 @@ import { resolveHostContext, type HostContext } from "@/services/host";
 import { unauthorized } from "@/services/errors";
 import { ServiceError } from "@/services/errors";
 import { canOperate } from "@/services/organiser";
+import type { HostPermission } from "@/contracts";
 
 export const HOST_COOKIE = "tonite_host";
 
@@ -24,13 +25,17 @@ export async function requireHostApi(): Promise<HostContext> {
   return ctx;
 }
 
-/** For pages: send people to login / apply / status as appropriate. */
-export async function requireHostPage(path: string, opts: { owner?: boolean } = {}): Promise<HostContext> {
+/**
+ * For pages: send people to login / apply / status as appropriate. `owner` is for the account itself
+ * (team and roles); `perm` for anything a role can grant. Without access: back to the dashboard.
+ */
+export async function requireHostPage(path: string, opts: { owner?: boolean; perm?: HostPermission } = {}): Promise<HostContext> {
   const user = await getSessionUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(path)}`);
   const ctx = await resolveHostContext(user, (await cookies()).get(HOST_COOKIE)?.value);
   if (!ctx) redirect("/host/apply");
   if (!canOperate(ctx.host)) redirect("/host/apply");
   if (opts.owner && !ctx.isOwner) redirect("/host?denied=1");
+  if (opts.perm && !ctx.perms.has(opts.perm)) redirect("/host?denied=1");
   return ctx;
 }

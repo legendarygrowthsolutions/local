@@ -4,13 +4,12 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { OpsCardView, WalletMethod } from "@/contracts/festival";
-import { Button } from "@/components/ui/button";
 import { isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { useOpsNav } from "../nav";
-import { AmountPad, Card, ErrorNote, Field, MethodPicker, methodLabel, PanelButton, MemberTags, PayBlocked, ResultPanel, rupees, signal, TapCard, UnsureRetry } from "../ui";
+import { AmountPad, Card, ErrorNote, Field, KeyButton, MethodPicker, methodLabel, PanelButton, MemberTags, PayBlocked, ResultPanel, rupees, signal, TapCard, UnsureRetry } from "../ui";
 
 /** Tap card → amount → method → confirm → new balance. */
 export function TopupScreen({ uid: initialUid }: { uid?: string }) {
@@ -87,7 +86,7 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
       <ResultPanel tone="ok" title={`${rupees(done.added)} added`} sub={`${done.method === "complimentary" ? "Complimentary" : `Paid by ${methodLabel(done.method).toLowerCase()}`} · new balance`} big={rupees(done.card.cash)}>
         <p className="text-base"><span className="font-mono font-semibold">{done.card.card.uid}</span>{done.card.card.holderName ? ` · ${done.card.card.holderName}` : ""}</p>
         <MemberTags tags={done.card.memberTags} onDark />
-        <PanelButton autoFocus onClick={() => restart()}>Next card</PanelButton>
+        <PanelButton autoFocus shortcut={["Enter", "n"]} onClick={() => restart()}>Next card</PanelButton>
       </ResultPanel>,
     );
 
@@ -97,7 +96,7 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
       <>
         {load.error && notFound && (
           <ResultPanel tone="bad" title="Card not issued" sub={`${load.variables ?? "This card"} hasn't been issued for this event yet.`}>
-            {can("issue_card") && <PanelButton onClick={() => nav.go({ tab: "issue", uid: load.variables })}>Issue this card</PanelButton>}
+            {can("issue_card") && <PanelButton shortcut="i" onClick={() => nav.go({ tab: "issue", uid: load.variables })}>Issue this card</PanelButton>}
           </ResultPanel>
         )}
         {load.error && !notFound && <ErrorNote error={load.error} permission="lookup" />}
@@ -122,7 +121,7 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
       </Card>
       {!usable ? (
         <ResultPanel tone="bad" title={card.card.status === "blocked" ? "Card is blocked" : "Card was replaced"} sub="It can't be topped up.">
-          <PanelButton onClick={() => restart()}>Another card</PanelButton>
+          <PanelButton shortcut={["Enter", "Escape"]} onClick={() => restart()}>Another card</PanelButton>
         </ResultPanel>
       ) : (
         <>
@@ -132,10 +131,10 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
           {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
           {topup.error && <ErrorNote error={topup.error} permission={comp ? "comp_topup" : "topup"} />}
           <PayBlocked />
-          <Button size="lg" block className="h-16 text-xl" loading={topup.pending} disabled={value <= 0 || !!problem || !canPay} onClick={confirm}>
+          <KeyButton size="lg" block className="h-16 text-xl" shortcut={value > 0 ? "Enter" : undefined} loading={topup.pending} disabled={value <= 0 || !!problem || !canPay} onClick={confirm}>
             {value > 0 ? (comp ? `Add ${rupees(value)} free` : `Collect ${rupees(value)} ${methodLabel(method).toLowerCase()} and add`) : "Enter an amount"}
-          </Button>
-          <Button size="lg" block variant="secondary" disabled={topup.pending} onClick={() => restart()}>Cancel</Button>
+          </KeyButton>
+          <KeyButton size="lg" block variant="secondary" shortcut="Escape" shortcutLabel="Cancel this top-up" disabled={topup.pending} onClick={() => restart()}>Cancel</KeyButton>
         </>
       )}
     </>,

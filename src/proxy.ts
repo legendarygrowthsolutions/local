@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-cookie";
+import { DEFAULT_DESIGN, DESIGN_COOKIE, DESIGN_HEADER, DESIGN_PREFIX, stripDesignPrefix } from "@/lib/design";
 import {
   acceptsPage,
   isAiAgent,
@@ -33,10 +34,56 @@ function keepSignedIn(req: NextRequest, res: NextResponse) {
   return res;
 }
 
+/**
+ * Design preview (lib/design.ts). Returns a response to send now (a redirect), or how to serve the
+ * request: the path the page lives at, and whether it renders in v2.
+ */
+function designFor(req: NextRequest): { redirect: NextResponse } | { pathname: string; v2: boolean } {
+  const { pathname, search, searchParams } = req.nextUrl;
+  const stripped = stripDesignPrefix(pathname);
+  const isGet = req.method === "GET" || req.method === "HEAD";
+
+  // v2 is the site's design: old /v2 links go to the plain address.
+  if (DEFAULT_DESIGN === "v2") {
+    if (stripped !== null && isGet) return { redirect: NextResponse.redirect(new URL(stripped + search, req.url), 308) };
+    return { pathname: stripped ?? pathname, v2: true };
+  }
+
+  if (stripped !== null) return { pathname: stripped, v2: true };
+
+  // Someone previewing v2 followed a plain link: keep them in the preview, unless they asked to leave.
+  const leaving = searchParams.get("design") === "classic";
+  if (isGet && !leaving && req.cookies.get(DESIGN_COOKIE)?.value === "v2") {
+    return { redirect: NextResponse.redirect(new URL(DESIGN_PREFIX + (pathname === "/" ? "" : pathname) + search, req.url), 307) };
+  }
+  return { pathname, v2: false };
+}
+
 export function proxy(req: NextRequest) {
-  if (req.method !== "GET" && req.method !== "HEAD") return NextResponse.next();
-  const { path, suffix } = pagePath(req.nextUrl.pathname);
-  if (!matchMarkdownRoute(path)) return keepSignedIn(req, NextResponse.next());
+  const design = designFor(req);
+  if ("redirect" in design) return design.redirect;
+  const prefixed = DEFAULT_DESIGN !== "v2" && design.v2;
+
+  /** Serve the page at its real path, telling it which design to draw. */
+  const pass = (pathname = design.pathname) => {
+    const headers = new Headers(req.headers);
+    headers.set(DESIGN_HEADER, design.v2 ? "v2" : "classic");
+    const url = req.nextUrl.clone();
+    url.pathname = pathname;
+    const res = pathname === req.nextUrl.pathname ? NextResponse.next({ request: { headers } }) : NextResponse.rewrite(url, { request: { headers } });
+    if (prefixed) {
+      // Preview addresses stay out of search; the plain address is the canonical one.
+      res.headers.set("x-robots-tag", "noindex");
+      if (req.cookies.get(DESIGN_COOKIE)?.value !== "v2") res.cookies.set(DESIGN_COOKIE, "v2", { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 30 });
+    } else if (req.nextUrl.searchParams.get("design") === "classic" && req.cookies.has(DESIGN_COOKIE)) {
+      res.cookies.delete(DESIGN_COOKIE);
+    }
+    return res;
+  };
+
+  if (req.method !== "GET" && req.method !== "HEAD") return pass();
+  const { path, suffix } = pagePath(design.pathname);
+  if (!matchMarkdownRoute(path)) return keepSignedIn(req, pass());
 
   const format = req.nextUrl.searchParams.get("format");
   const accept = req.headers.get("accept");
@@ -56,7 +103,7 @@ export function proxy(req: NextRequest) {
     return NextResponse.rewrite(url);
   }
 
-  const res = NextResponse.next();
+  const res = pass();
   // Note: Next replaces Vary on rendered pages with its own value, so this only survives on non-page
   // responses. Dualmark scores that "recommended" check at -5 (their own Next adapter has the same gap).
   res.headers.set("vary", NEGOTIATION_VARY);

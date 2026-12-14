@@ -10,6 +10,7 @@ import { tidyVendor } from "@/lib/festival/vendor";
 import { repo } from "@/repositories";
 import { ServiceError, badRequest, conflict, forbidden, notFound } from "../errors";
 import { assertOperate, inScope, type HostContext } from "../host";
+import { assertCan } from "../host-permissions";
 import { bumpOpsVersion, sessionDay } from "./config";
 
 /**
@@ -67,6 +68,7 @@ export async function assertSetupAccess(ctx: HostContext, listingId: string): Pr
   if (!listing || listing.hostId !== ctx.host.id) throw notFound("Listing not found");
   if (!inScope(ctx, listingId)) throw forbidden("You don't have access to this event");
   assertOperate(ctx);
+  assertCan(ctx, "event_setup");
   return listing;
 }
 

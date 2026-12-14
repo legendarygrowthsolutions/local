@@ -4,6 +4,7 @@ import { repo } from "@/repositories";
 import { generateSlots, validateRange } from "@/lib/slots/engine";
 import { formatMins, toISO } from "@/lib/time";
 import { loadInventory } from "./inventory";
+import { ticketsPaid } from "@/lib/pricing";
 import { badRequest, conflict } from "./errors";
 
 /**
@@ -135,6 +136,7 @@ export async function buildTicketLines(
       label: t.name,
       qty: line.qty,
       unitPrice: t.price,
+      ...(t.gstPct ? { gstPct: t.gstPct } : {}),
     });
   }
   if (session && nonPass > session.remaining) throw conflict(`Only ${session.remaining} spots left for that date`, "sold_out");
@@ -149,4 +151,5 @@ export async function buildTicketLines(
 
 /** The court line of a venue booking (extras are separate lines without a resource). */
 export const courtItem = (b: Booking) => b.items.find((i) => i.resourceId && i.startsAt && i.endsAt) ?? null;
-export const ticketValue = (b: Booking) => Math.round((b.price.subtotal - b.price.discount) * 100) / 100;
+/** What a refund is a share of: the tickets as paid, with their GST (never the fees). */
+export const ticketValue = (b: Booking) => ticketsPaid(b.price);

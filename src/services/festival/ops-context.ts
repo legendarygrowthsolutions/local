@@ -3,6 +3,7 @@ import { OPS_PERMISSIONS, type Booth, type EventStaff, type FestivalConfig, type
 import { repo } from "@/repositories";
 import { conflict, forbidden, notFound } from "../errors";
 import { festivalOf } from "./config";
+import { memberPermissions } from "../host-permissions";
 
 /**
  * Who is operating an event in the staff portal (`/ops`), and what they may do.
@@ -26,9 +27,24 @@ export interface OpsContext {
   boothIds: string[] | null;
 }
 
-async function managesListing(user: User, listing: Listing) {
+/** The host-team membership that lets this person run the event in the portal: in scope, and a role with Event tools. */
+async function managerMembership(user: User, listing: Listing, host?: Host | null) {
   const members = await repo.members.listByUser(user.id); // active memberships only
-  return members.some((m) => m.hostId === listing.hostId && (m.role === "owner" || m.scope === null || m.scope.includes(listing.id)));
+  const m = members.find((x) => x.hostId === listing.hostId && (x.role === "owner" || x.scope === null || x.scope.includes(listing.id)));
+  if (!m) return null;
+  const h = host ?? (await repo.hosts.byId(listing.hostId));
+  if (!h) return null;
+  const perms = await memberPermissions(h, m);
+  return perms.has("event_setup") ? { member: m, perms } : null;
+}
+
+async function managesListing(user: User, listing: Listing, host?: Host | null) {
+  return (await managerMembership(user, listing, host)) !== null;
+}
+
+/** Rupee totals in the portal's stats for a host-team manager: their role needs See money. */
+export async function managerSeesMoney(user: User, listing: Listing) {
+  return !!(await managerMembership(user, listing))?.perms.has("money");
 }
 
 /** The operator's context for one event, or null when the listing isn't a festival or they have no role in it. */
@@ -38,7 +54,7 @@ export async function resolveOpsContext(user: User, listingId: string): Promise<
   if (!listing || !festival) return null;
   const host = await repo.hosts.byId(listing.hostId);
   if (!host) return null;
-  if (await managesListing(user, listing)) return { user, listing, host, festival, staff: null, isManager: true, permissions: [...OPS_PERMISSIONS], boothIds: null };
+  if (await managesListing(user, listing, host)) return { user, listing, host, festival, staff: null, isManager: true, permissions: [...OPS_PERMISSIONS], boothIds: null };
 
   let staff = (await repo.festival.staff.byUser(user.id)).find((s) => s.listingId === listingId && s.status === "active") ?? null;
   if (!staff) {
@@ -53,6 +69,15 @@ export async function resolveOpsContext(user: User, listingId: string): Promise<
 
 /** Whether the operator may work at this booth (`boothIds: null` = every booth). */
 export const canWorkBooth = (ctx: OpsContext, boothId: string) => ctx.boothIds === null || ctx.boothIds.includes(boothId);
+/**
+ * Whether a card's ledger row from `boothId` is shown to this operator. Counters that look after a guest's
+ * card (issue, top-up, refund) see all of it; staff limited to some booths who only bill (stalls,
+ * activities, gates) see just what happened at their own booths.
+ */
+export function seesCardRow(ctx: OpsContext, boothId: string | null): boolean {
+  if (ctx.boothIds === null || ctx.permissions.some((p) => p === "issue_card" || p === "topup" || p === "refund")) return true;
+  return !!boothId && ctx.boothIds.includes(boothId);
+}
 
 /**
  * Throw 403 unless the operator has `permission` and, when a booth is named, may work there.
@@ -75,8 +100,11 @@ export async function opsBooth(ctx: OpsContext, boothId: string, permission?: Op
 /** The events this person can open in the staff portal: festivals they manage, plus those they are active staff at. Soonest first. */
 export async function opsEventsFor(user: User): Promise<OpsEventSummary[]> {
   const listings = new Map<string, Listing>();
-  for (const m of await repo.members.listByUser(user.id))
+  for (const m of await repo.members.listByUser(user.id)) {
+    const host = await repo.hosts.byId(m.hostId);
+    if (!host || !(await memberPermissions(host, m)).has("event_setup")) continue;
     for (const l of await repo.listings.listByHost(m.hostId)) if (m.role === "owner" || m.scope === null || m.scope.includes(l.id)) listings.set(l.id, l);
+  }
   const rows = [...(await repo.festival.staff.byUser(user.id)), ...(await repo.festival.staff.byPhone(user.phone)).filter((s) => s.userId === null)];
   for (const s of rows) {
     if (s.status !== "active" || listings.has(s.listingId)) continue;

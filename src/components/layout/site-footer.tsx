@@ -53,6 +53,12 @@ export function SiteFooter({ cities, categories }: { cities: City[]; categories:
               <Link href="/legal#help" className={link}>
                 Help
               </Link>
+              <Link href="/blog" className={link}>
+                Blog
+              </Link>
+              <Link href="/contact" className={link}>
+                Contact us
+              </Link>
               <Link href="/legal#refunds" className={link}>
                 Refunds
               </Link>

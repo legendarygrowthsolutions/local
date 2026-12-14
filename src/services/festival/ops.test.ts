@@ -311,6 +311,18 @@ describe("cards", () => {
     expect(await refusal(issueCard(desk, OpsIssueCardSchema.parse({ uid: uid(), boothId: B.food, expectedTotal: 0, version: 0, idempotencyKey: key() }), DAY1))).toMatchObject({ status: 403 });
   });
 
+  it("a stall sees a card's history only at its own booths; card counters and every-booth staff see all of it", async () => {
+    // AB12CD was issued with a ₹300 top-up at the help desk (above).
+    const desks = (await getCard(desk, "AB12CD", DAY1)).recent;
+    expect(desks.map((r) => r.boothId)).toContain(B.desk);
+    expect((await getCard(owner, "AB12CD", DAY1)).recent).toHaveLength(desks.length);
+    const atStall = await getCard(stall, "AB12CD", DAY1);
+    expect(atStall.cash).toBe(300); // the balance is still shown, to bill against
+    expect(atStall.recent.filter((r) => r.boothId !== null && !([B.food, B.chai, B.movie, B.kart] as string[]).includes(r.boothId))).toEqual([]);
+    expect(atStall.recent.some((r) => r.boothId === B.desk)).toBe(false);
+    expect((await getCard(await staffCtx(["charge", "lookup"], null), "AB12CD", DAY1)).recent).toHaveLength(desks.length);
+  });
+
   it("two desks issuing the same card number at once: one card", async () => {
     const CARD = uid();
     const make = async () => OpsIssueCardSchema.parse({ uid: CARD, holderPhone: "9700000001", topup: { amount: 100, method: "cash" }, expectedTotal: 100, version: await version(), idempotencyKey: key() });
@@ -482,7 +494,7 @@ describe("cards", () => {
     expect(done.card.cash).toBe(0);
   });
 
-  it("use-credit: activity booths only; today's dated credit first, then the undated one; never cash", async () => {
+  it("use-credit: activity booths only; today's dated credit first, then the undated one, then bought with the card's money", async () => {
     const u = await makeUser();
     const b = await book(u.id, pick([T.passTier1, 1], [T.movie[0], 1], [T.movie[1], 1]));
     const { card } = await issue({ bookingId: b.id, topup: 300 });
@@ -495,17 +507,34 @@ describe("cards", () => {
 
     expect(await refusal(useCredit(stall, card.uid, { boothId: B.food, qty: 1, idempotencyKey: key() }, DAY1))).toMatchObject({ status: 409, code: "wrong_booth" });
     expect(await refusal(useCredit(desk, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY1))).toMatchObject({ status: 403 });
-    // Three wanted, but only two usable today (Day 2's credit is for tomorrow): nothing is taken.
-    expect(await refusal(useCredit(stall, card.uid, { boothId: B.movie, qty: 3, idempotencyKey: key() }, DAY1))).toMatchObject({ code: "no_credit", available: 2 });
-    expect((await purses())[itemPurse("movie-night", S1)]).toBe(1);
-    await useCredit(stall, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY1);
-    expect(await purses()).toMatchObject({ cash: 300, [itemPurse("movie-night", S1)]: 0, [itemPurse("movie-night", S2)]: 1, "item:movie-night": 1 });
-    await useCredit(stall, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY1);
-    expect(await purses()).toMatchObject({ cash: 300, [itemPurse("movie-night", S2)]: 1, "item:movie-night": 0, "item:go-karting": 1 });
-    expect(await refusal(useCredit(stall, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY1))).toMatchObject({ code: "no_credit", available: 0 });
-    // Day 2: tomorrow's credit is today's.
-    expect((await useCredit(stall, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY2)).credits.map((c) => c.itemKey)).toEqual(["go-karting"]);
-    expect(await cash(card.id)).toBe(300);
+    // Four wanted, two usable today (Day 2's credit is for tomorrow), and ₹500 for the other two is more than the card holds: nothing is taken.
+    expect(await refusal(useCredit(stall, card.uid, { boothId: B.movie, qty: 4, idempotencyKey: key() }, DAY1))).toMatchObject({ code: "no_credit", available: 2, toBuy: 2, unitPrice: 250, amount: 500, balance: 300, shortBy: 200 });
+    expect(await purses()).toMatchObject({ cash: 300, [itemPurse("movie-night", S1)]: 1, "item:movie-night": 1 });
+    // Three: today's credit, then the pass credit, then one Movie Night bought at counter price from the card's money.
+    const three = { boothId: B.movie, qty: 3, idempotencyKey: key() };
+    const used = await useCredit(stall, card.uid, three, DAY1);
+    expect(used.bought).toEqual({ qty: 1, unitPrice: 250, amount: 250 });
+    expect(used.cash).toBe(50);
+    expect(await purses()).toMatchObject({ cash: 50, [itemPurse("movie-night", S1)]: 0, [itemPurse("movie-night", S2)]: 1, "item:movie-night": 0, "item:go-karting": 1 });
+    const rows = await repo.festival.ledger.byRequest(L, three.idempotencyKey);
+    expect(rows.map((r) => [r.type, r.purse, r.amount])).toEqual([
+      ["credit_use", itemPurse("movie-night", S1), -1],
+      ["credit_use", "item:movie-night", -1],
+      ["charge", "cash", -250],
+      ["credit_load", itemPurse("movie-night", S1), 1],
+      ["credit_use", itemPurse("movie-night", S1), -1],
+    ]);
+    expect(rows[2]).toMatchObject({ boothId: B.movie, items: [{ itemId: null, name: "Movie Night", qty: 1, unitPrice: 250 }] });
+    expect(rows[3].refId).toBe(rows[2].id);
+    expect(await useCredit(stall, card.uid, three, DAY1)).toEqual(used); // retry: same answer, nothing more charged
+    expect(await cash(card.id)).toBe(50);
+    // ₹50 left can't buy another.
+    expect(await refusal(useCredit(stall, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY1))).toMatchObject({ code: "no_credit", available: 0, shortBy: 200 });
+    // Day 2: tomorrow's credit is today's, and no money is taken while a credit is there.
+    const day2 = await useCredit(stall, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY2);
+    expect(day2.bought).toBeNull();
+    expect(day2.credits.map((c) => c.itemKey)).toEqual(["go-karting"]);
+    expect(await cash(card.id)).toBe(50);
   });
 
   it("load-credits: a retry loads once; never more than were bought; only the card guest's add-ons", async () => {

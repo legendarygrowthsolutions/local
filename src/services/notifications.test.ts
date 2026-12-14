@@ -6,6 +6,7 @@ import { attendee, makeListing, makeVenue } from "@/test/fixtures";
 import { addDays, todayIST } from "@/lib/time";
 import { cancelBooking, holdBooking, payBooking } from "./bookings";
 import { flushNotifications, notifyBooking } from "./notifications";
+import { addToInbox, inboxCopy, listInbox, markInboxRead, unreadCount } from "./inbox";
 import { resolveHostContext } from "./host";
 import { updateHostSettings } from "./host-settings";
 import * as messaging from "@/lib/providers/messaging";
@@ -100,5 +101,67 @@ describe("booking notifications", () => {
       expect(text.length).toBeLessThan(320);
     }
     expect(messaging.renderMessage("guest_confirmed", v)).toContain("(3 bookings)");
+  });
+});
+
+describe("in-app inbox", () => {
+  it("puts a confirmed booking in the guest's inbox and the host owner's, once each", async () => {
+    const u = await makeUser({ notifications: { whatsapp: false, email: false, offers: false } });
+    const { listing, tickets } = await makeListing({ listing: { templateId: "tpl_rsvp", hostId: "h_mumbai_5" }, tickets: [{ price: 0, qty: 50 }] });
+    const b = await holdBooking(u.id, { kind: "listing", targetId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty: 1 }], attendee: attendee() });
+    await flushNotifications();
+
+    const guest = await listInbox(u.id);
+    expect(guest.unread).toBe(1);
+    expect(guest.items[0]).toMatchObject({ kind: "guest_confirmed", title: "Booking confirmed", read: false, href: `/me/bookings/${b.id}` });
+    expect(guest.items[0].body).toContain(b.code);
+
+    const owner = await listInbox("u_venue");
+    const row = owner.items.find((i) => i.kind === "host_new_booking" && i.body?.includes(listing.title));
+    expect(row).toMatchObject({ title: "New booking", href: "/host/bookings", read: false });
+
+    // Repeating the event writes nothing new.
+    await notifyBooking(b.id, "confirmed", { actor: "guest" });
+    expect((await listInbox(u.id)).items.length).toBe(1);
+  });
+
+  it("adds a cancellation with the refund, and marks read per item or all at once", async () => {
+    const u = await makeUser();
+    const { listing, tickets } = await makeListing({ tickets: [{ price: 300, qty: 10 }] });
+    const b = await holdBooking(u.id, { kind: "listing", targetId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty: 1 }], attendee: attendee() });
+    await payBooking(u.id, b.id, { method: "upi", outcome: "success" });
+    await flushNotifications();
+    await cancelBooking(u.id, b.id);
+    await flushNotifications();
+
+    const page = await listInbox(u.id);
+    expect(page.items.map((i) => i.kind)).toEqual(["guest_cancelled", "guest_confirmed"]);
+    expect(page.unread).toBe(2);
+
+    expect(await markInboxRead(u.id, [page.items[1].id])).toEqual({ unread: 1 });
+    // Someone else's ids are ignored.
+    const other = await makeUser();
+    expect(await markInboxRead(other.id, [page.items[0].id])).toEqual({ unread: 0 });
+    expect(await unreadCount(u.id)).toBe(1);
+    expect(await markInboxRead(u.id, null)).toEqual({ unread: 0 });
+    expect((await listInbox(u.id)).items.every((i) => i.read)).toBe(true);
+  });
+
+  it("writes stored dates in absolute form", () => {
+    const { body } = inboxCopy("guest_rescheduled", { title: "Padel", startsAt: "2026-12-20T13:30:00.000Z", code: "X1", customer: "A" });
+    expect(body).toBe("Padel is now on Sun, 20 Dec · 7 PM.");
+  });
+
+  it("pages back through older items", async () => {
+    const u = await makeUser();
+    for (let i = 0; i < 32; i++)
+      await addToInbox({ userId: u.id, kind: "guest_updated", dedupeKey: `t:${i}`, vars: { title: `Item ${i}`, startsAt: "2026-12-20T13:30:00.000Z", code: "X", customer: "A", change: "x" }, href: null, bookingId: null }, new Date(Date.UTC(2026, 0, 1, 0, i)));
+    const first = await listInbox(u.id);
+    expect(first.items.length).toBe(30);
+    expect(first.items[0].body).toContain("Item 31");
+    expect(first.next).not.toBeNull();
+    const second = await listInbox(u.id, first.next!);
+    expect(second.items.map((i) => i.body?.split(":")[0])).toEqual(["Item 1", "Item 0"]);
+    expect(second.next).toBeNull();
   });
 });

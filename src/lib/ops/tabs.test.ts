@@ -5,7 +5,9 @@ import { tabsFor } from "./tabs";
 describe("tabsFor", () => {
   const all = [...OPS_PERMISSIONS];
   it("follows the booth type", () => {
-    expect(tabsFor("gate", all, true)).toEqual(["scan", "shift"]);
+    expect(tabsFor("gate", all, true)).toEqual(["scan", "issue", "topup", "lookup", "shift"]);
+    expect(tabsFor("gate", ["scan", "lookup"], true)).toEqual(["scan", "lookup", "shift"]);
+    expect(tabsFor("gate", ["scan", "issue_card", "topup", "lookup"], false)).toEqual(["scan", "lookup", "shift"]);
     expect(tabsFor("desk", all, true)).toEqual(["scan", "issue", "sell", "lookup", "shift"]);
     expect(tabsFor("topup", all, true)).toEqual(["topup", "lookup", "shift"]);
     expect(tabsFor("fnb", all, true)).toEqual(["charge", "menu", "lookup", "shift"]);

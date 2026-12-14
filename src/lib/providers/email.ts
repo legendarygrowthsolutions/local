@@ -31,7 +31,8 @@ export interface EmailDelivery {
   body: string;
 }
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const esc = escapeHtml;
 
 const SUBJECT: Partial<Record<MessageKind, (v: MessageVars) => string>> = {
   guest_confirmed: (v) => `You're in: ${v.title}`,
@@ -63,6 +64,8 @@ export interface BookingEmail {
   html: string;
   text: string;
   attachments?: EmailAttachment[];
+  /** Overrides the default Reply-To (the support address), e.g. the sender of a contact-form message. */
+  replyTo?: string;
 }
 
 /** Kinds whose ticket is still good, so the email carries its QR code. */
@@ -136,6 +139,11 @@ export const bookingLink = (bookingId: string) => `${SITE_URL}/book/done/${encod
  * Send one email. Throws ServiceError(502) when Resend refused it; returns `skipped` when there is no
  * key in production. `idempotencyKey` stops Resend sending the same message twice if a call is retried.
  */
+const replyTo = () => {
+  const a = process.env.EMAIL_REPLY_TO ?? COMPANY.email;
+  return /^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(a) ? a : null;
+};
+
 export async function deliverEmail(to: string, mail: BookingEmail, idempotencyKey: string, provider = emailProvider()): Promise<EmailDelivery> {
   if (provider === "dev") {
     console.info(`[email] ${to.replace(/^(.).*(@.*)$/, "$1***$2")} "${mail.subject}": ${mail.text.split("\n")[0]}`);
@@ -151,7 +159,8 @@ export async function deliverEmail(to: string, mail: BookingEmail, idempotencyKe
       body: JSON.stringify({
         from: emailFrom(),
         to: [to],
-        reply_to: process.env.EMAIL_REPLY_TO ?? COMPANY.email,
+        // Locally the support address is support@localhost, which the provider rejects: leave it out then.
+        ...((mail.replyTo ?? replyTo()) ? { reply_to: mail.replyTo ?? replyTo() } : {}),
         subject: mail.subject,
         html: mail.html,
         text: mail.text,

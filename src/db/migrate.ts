@@ -25,6 +25,14 @@ import * as m0022 from "./migrations/0022_discounts";
 import * as m0023 from "./migrations/0023_booth_kot";
 import * as m0024 from "./migrations/0024_listing_terms";
 import * as m0025 from "./migrations/0025_otp_delivery";
+import * as m0026 from "./migrations/0026_team_roles";
+import * as m0027 from "./migrations/0027_ticket_gst";
+import * as m0028 from "./migrations/0028_booking_gst";
+import * as m0029 from "./migrations/0029_user_notifications";
+import * as m0030 from "./migrations/0030_broadcasts";
+import * as m0031 from "./migrations/0031_club_members";
+import * as m0032 from "./migrations/0032_blog";
+import * as m0033 from "./migrations/0033_place_editorial";
 
 /** Static list (no filesystem scan) so it works the same from scripts, tests and the bundled server. */
 export const migrations: Record<string, Migration> = {
@@ -53,6 +61,14 @@ export const migrations: Record<string, Migration> = {
   "0023_booth_kot": m0023,
   "0024_listing_terms": m0024,
   "0025_otp_delivery": m0025,
+  "0026_team_roles": m0026,
+  "0027_ticket_gst": m0027,
+  "0028_booking_gst": m0028,
+  "0029_user_notifications": m0029,
+  "0030_broadcasts": m0030,
+  "0031_club_members": m0031,
+  "0032_blog": m0032,
+  "0033_place_editorial": m0033,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -79,17 +79,16 @@ export function windowTitle(cityName: string, w: TimeWindow, dates: string[]) {
   return `Events in ${cityName} ${WINDOW_PHRASE[w]} (${formatDateRun(dates)})`;
 }
 
-/** Events with a session in the window plus venues (open every day); events first, soonest first. */
+/**
+ * Events with a session in the window, soonest first. Sports stay out: courts and turfs are open every
+ * day and have their own pages, and games are listed there too, so these pages are about what's on.
+ */
 export function windowEntries(entries: Entry[], dates: string[]): Entry[] {
   const want = new Set(dates);
+  const first = (e: Entry) => (e.dates === "always" ? undefined : [...e.dates].filter((d) => want.has(d)).sort()[0]);
   return entries
-    .filter((e) => e.dates === "always" || [...e.dates].some((d) => want.has(d)))
-    .sort((a, b) => {
-      if (a.card.kind !== b.card.kind) return a.card.kind === "event" ? -1 : 1;
-      const fa = a.dates === "always" ? "" : [...a.dates].filter((d) => want.has(d)).sort()[0];
-      const fb = b.dates === "always" ? "" : [...b.dates].filter((d) => want.has(d)).sort()[0];
-      return fa.localeCompare(fb) || (a.card.startsAt ?? "").localeCompare(b.card.startsAt ?? "") || (a.featuredRank ?? 99) - (b.featuredRank ?? 99);
-    });
+    .filter((e) => e.card.kind === "event" && e.card.categorySlug !== "sports" && first(e) !== undefined)
+    .sort((a, b) => first(a)!.localeCompare(first(b)!) || (a.card.startsAt ?? "").localeCompare(b.card.startsAt ?? "") || (a.featuredRank ?? 99) - (b.featuredRank ?? 99));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -226,9 +225,7 @@ export async function loadWindowPage(citySlug: string, w: TimeWindow, now = new 
   const dates = windowDates(w, now);
   const items = windowEntries(entries, dates).map((e) => e.card);
   const title = windowTitle(city.name, w, dates);
-  const events = items.filter((c) => c.kind === "event").length;
-  const venues = items.length - events;
-  const what = [events && `${events} event${events === 1 ? "" : "s"}`, venues && `${venues} court${venues === 1 ? "" : "s"} and turf${venues === 1 ? "" : "s"}`].filter(Boolean).join(" plus ");
+  const what = items.length ? `${items.length} event${items.length === 1 ? "" : "s"}` : "";
   return {
     city,
     window: w,

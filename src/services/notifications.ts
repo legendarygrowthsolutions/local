@@ -10,6 +10,7 @@ import { formatINR } from "@/lib/pricing";
 import { formatWhen, istParts } from "@/lib/time";
 import { hostSettings } from "./host-settings";
 import { DEFAULT_NOTIFICATIONS } from "./users";
+import { addToInbox, guestBookingHref, HOST_BOOKINGS_HREF, teamInboxUsers, type InboxKind, type InboxVars } from "./inbox";
 
 /**
  * Booking messages to guests (SMS or WhatsApp, plus an email when they gave an address) and host teams. Called after the booking write has committed and never
@@ -19,6 +20,9 @@ import { DEFAULT_NOTIFICATIONS } from "./users";
  * Who hears what is configurable at three levels: the guest's notification preferences (WhatsApp or
  * SMS), the host's settings (which events, who on the team, quiet hours) and the platform's provider
  * configuration (templates per kind).
+ *
+ * Each event also lands in the in-app inbox (see inbox.ts) of the guest's account and of team members
+ * with an account. The inbox is silent, so it skips channel preferences and quiet hours.
  */
 
 export type BookingEventName = "confirmed" | "cancelled" | "rescheduled" | "updated" | "no_show";
@@ -83,6 +87,45 @@ function teamRecipients(host: Host, members: HostMember[], targetId: string, now
   return [...phones];
 }
 
+function messageVars(b: Booking, userName: string | undefined, opts: Pick<NotifyOptions, "refundAmount" | "change" | "oldStartsAt">, count: number, now: Date): MessageVars {
+  return {
+    title: b.title,
+    venue: b.venueName || "Venue to be shared",
+    when: formatWhen(b.startsAt, now),
+    code: b.code,
+    customer: b.attendee?.name ?? userName ?? "Guest",
+    amount: b.price.total > 0 ? formatINR(b.price.subtotal - b.price.discount) : "free",
+    due: (b.amountDue ?? 0) > 0 ? formatINR(b.amountDue!) : undefined,
+    refund: opts.refundAmount && opts.refundAmount > 0 ? `${formatINR(opts.refundAmount)} will be refunded to your original payment method in 5-7 days.` : undefined,
+    change: opts.change,
+    oldWhen: opts.oldStartsAt ? formatWhen(opts.oldStartsAt, now) : undefined,
+    count: String(count),
+  };
+}
+
+/**
+ * The team re-sends a confirmed booking's ticket email, to the address on the booking or one they type in.
+ * Sent straight away (not queued) so the team sees whether it went, and logged like every other message.
+ */
+export async function resendTicketEmail(b: Booking, to: string, now = new Date()): Promise<NotificationRecord> {
+  if (!isEmail(to)) throw new Error("Invalid email");
+  const user = await repo.users.byId(b.userId);
+  const vars = messageVars(b, user?.name ?? undefined, {}, 1, now);
+  const rec: NotificationRecord = {
+    id: newId("ntf"), bookingId: b.id, kind: "guest_confirmed", dedupeKey: `resend:${now.getTime()}:guest`, recipient: to.toLowerCase(), audience: "guest",
+    channel: "email", status: "skipped", provider: emailProvider(), providerRef: null, error: "pending", body: null, createdAt: now.toISOString(),
+  };
+  await repo.notifications.tryInsert(rec);
+  try {
+    const d = await deliverEmail(rec.recipient, await renderBookingEmail("guest_confirmed", vars, bookingLink(b.id)), `${b.id}:${rec.dedupeKey}:email`);
+    Object.assign(rec, { status: d.status, provider: d.provider, providerRef: d.ref, body: d.body, error: d.reason ?? null });
+  } catch (e) {
+    Object.assign(rec, { status: "failed", error: String((e as Error).message).slice(0, 300) });
+  }
+  await repo.notifications.update(rec.id, { status: rec.status, provider: rec.provider, providerRef: rec.providerRef, body: rec.body, error: rec.error });
+  return rec;
+}
+
 export async function notifyBooking(bookingId: string, event: BookingEventName, opts: NotifyOptions, now = new Date()): Promise<NotificationRecord[]> {
   const b = await repo.bookings.byId(bookingId);
   if (!b) return [];
@@ -93,19 +136,34 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
   const user = await repo.users.byId(b.userId);
   const dedupe = opts.dedupe ?? event;
   const count = opts.count ?? 1;
-  const vars: MessageVars = {
+  const vars = messageVars(b, user?.name ?? undefined, opts, count, now);
+
+  // In-app inbox. Walk-in placeholder accounts (no real mobile) get nothing.
+  const hostKind = HOST_KIND[event];
+  const flag = event === "confirmed" ? settings.alerts.newBooking : event === "cancelled" ? settings.alerts.cancellation : event === "rescheduled" ? settings.alerts.reschedule : false;
+  const ownAction = opts.actor === "host" && !settings.alerts.hostBookings;
+  const teamWanted = (opts.host ?? true) && !!hostKind && flag && !ownAction;
+  const members = teamWanted ? await repo.members.listByHost(host.id) : [];
+  const inboxVars: InboxVars = {
     title: b.title,
-    venue: b.venueName || "Venue to be shared",
-    when: formatWhen(b.startsAt, now),
+    startsAt: b.startsAt,
     code: b.code,
-    customer: b.attendee?.name ?? user?.name ?? "Guest",
-    amount: b.price.total > 0 ? formatINR(b.price.subtotal - b.price.discount) : "free",
-    due: (b.amountDue ?? 0) > 0 ? formatINR(b.amountDue!) : undefined,
-    refund: opts.refundAmount && opts.refundAmount > 0 ? `${formatINR(opts.refundAmount)} will be refunded to your original payment method in 5-7 days.` : undefined,
+    customer: vars.customer ?? "Guest",
+    oldStartsAt: opts.oldStartsAt,
     change: opts.change,
-    oldWhen: opts.oldStartsAt ? formatWhen(opts.oldStartsAt, now) : undefined,
-    count: String(count),
+    refundAmount: opts.refundAmount,
+    due: b.amountDue ?? 0,
+    count,
   };
+  if ((opts.guest ?? true) && user && isMobile(user.phone)) {
+    await addToInbox({ userId: user.id, kind: GUEST_KIND[event] as InboxKind, dedupeKey: `${b.id}:${dedupe}:guest`, vars: inboxVars, href: guestBookingHref(b), bookingId: b.id }, now);
+  }
+  if (teamWanted) {
+    for (const userId of teamInboxUsers(members, targetId, settings.alerts.toManagers)) {
+      if (userId === b.userId) continue;
+      await addToInbox({ userId, kind: hostKind as InboxKind, dedupeKey: `${b.id}:${dedupe}:host`, vars: inboxVars, href: HOST_BOOKINGS_HREF, bookingId: b.id }, now);
+    }
+  }
 
   const jobs: { kind: MessageKind; recipient: string; audience: "guest" | "host"; channel: "sms" | "whatsapp" | "email" }[] = [];
 
@@ -123,11 +181,7 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
   }
 
   // Team: per the host's alert settings.
-  const hostKind = HOST_KIND[event];
-  const flag = event === "confirmed" ? settings.alerts.newBooking : event === "cancelled" ? settings.alerts.cancellation : event === "rescheduled" ? settings.alerts.reschedule : false;
-  const ownAction = opts.actor === "host" && !settings.alerts.hostBookings;
-  if ((opts.host ?? true) && hostKind && flag && !ownAction) {
-    const members = await repo.members.listByHost(host.id);
+  if (teamWanted) {
     for (const phone of teamRecipients(host, members, targetId, now)) {
       if (phone === guestPhone) continue;
       jobs.push({ kind: hostKind, recipient: phone, audience: "host", channel: settings.alerts.channel });

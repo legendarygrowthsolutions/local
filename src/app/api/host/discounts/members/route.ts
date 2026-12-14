@@ -2,13 +2,14 @@ import { MemberTagInputSchema, MemberTagRemoveSchema } from "@/contracts";
 import { body, route } from "@/lib/api/handler";
 import { addMemberTags, removeMemberTag } from "@/services/discount-admin";
 import { requireHostApi } from "@/lib/host-session";
-import { assertOperate, assertOwner } from "@/services/host";
+import { assertOperate } from "@/services/host";
+import { assertCan } from "@/services/host-permissions";
 
 /** Discounts cost the organiser money and member lists hold phone numbers: owners only. */
 async function scope() {
   const ctx = await requireHostApi();
   assertOperate(ctx);
-  assertOwner(ctx);
+  assertCan(ctx, "discounts");
   return { hostId: ctx.host.id, userId: ctx.user.id };
 }
 

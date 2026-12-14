@@ -26,6 +26,8 @@ export const TicketTypeSchema = z.object({
   perOrderMax: z.number(),
   /** Valid on every session. Always true when `kind` is `pass` (the mappers keep the two in step). */
   isPass: z.boolean(),
+  /** GST added on top of `price` at checkout, in percent; missing or 0 = no GST. Listing pages show `price` without it. */
+  gstPct: z.number().optional(),
   // Festival fields (contracts/festival): kind, itemKey, counterPrice, channel, includes. All default, so plain tickets are `standard`.
   ...TicketFestivalFieldsSchema.shape,
 });

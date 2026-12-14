@@ -1,6 +1,7 @@
 import "server-only";
 import type { City, ListingCard } from "@/contracts";
 import { distanceKm, isGenericName, normaliseBrandName, PLACE_TYPES, placeTypePath, type PlaceType } from "@/lib/places";
+import { rankNearby, rankSimilar } from "@/lib/places-nearby";
 import { brandCityPath, brandPath, placeNodeId, placePath, placesIndexPath } from "@/lib/seo-places";
 import { repo } from "@/repositories";
 import { allCards, getHostProfile, MIN_INDEXABLE } from "./discover";
@@ -132,4 +133,101 @@ export function areaFacets(places: PlaceView[]) {
     m.set(v.area.id, a);
   }
   return [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** A place shown in a list on another place's page. */
+export interface NeighbourPlace {
+  view: PlaceView;
+  citySlug: string;
+  /** Distance from the page's place, km (null when it is in another city). */
+  km: number | null;
+  /** Cuisines shared with the page's place. */
+  shared: string[];
+}
+
+/**
+ * The place lists on a place page:
+ * - `picks`: the admin's curated recommendations (editorial.picks), in their order, public ones only.
+ * - `similar`: same-type places nearby, ranked by shared cuisine, area and distance (see rankSimilar).
+ * - `nearby`: other types within walking distance, mixed (see rankNearby).
+ * Each list leaves out places already in an earlier one, and the place's own brand.
+ */
+export async function placeNeighbours(page: Pick<PlacePage, "city" | "place">, now = new Date()) {
+  const { city, place } = page;
+  const { places } = await placesByCity(city.slug, {}, now);
+  const byId = new Map(places.map((v) => [v.place.id, v]));
+
+  const picks: NeighbourPlace[] = [];
+  for (const id of place.editorial?.picks ?? []) {
+    if (id === place.id) continue;
+    const here = byId.get(id);
+    if (here) {
+      picks.push({ view: here, citySlug: city.slug, km: distanceKm(place, here.place), shared: [] });
+      continue;
+    }
+    // A pick in another live city.
+    const other = await repo.places.byId(id);
+    if (!other || other.status === "hidden" || other.cityId === city.id) continue;
+    const otherCity = await repo.cities.byId(other.cityId);
+    if (!otherCity?.active) continue;
+    const v = (await placesByCity(otherCity.slug, { type: other.type }, now)).places.find((x) => x.place.id === id);
+    if (v) picks.push({ view: v, citySlug: otherCity.slug, km: null, shared: [] });
+  }
+
+  const taken = new Set(picks.map((p) => p.view.place.id));
+  const candidates = places.map((v) => ({ ...v.place, view: v }));
+  const similar: NeighbourPlace[] = rankSimilar(place, candidates, { exclude: taken }).map((r) => ({ view: r.item.view, citySlug: city.slug, km: r.km, shared: r.shared }));
+  for (const s of similar) taken.add(s.view.place.id);
+  const nearby: NeighbourPlace[] = rankNearby(place, candidates, { exclude: taken }).map((r) => ({ view: r.item.view, citySlug: city.slug, km: r.km, shared: [] }));
+  return { picks, similar, nearby };
+}
+
+/** Theme bands on a city's places index; every type is in exactly one. */
+export const PLACE_TYPE_GROUPS: { id: string; title: string; blurb: string; types: PlaceType[] }[] = [
+  { id: "eat-drink", title: "Eat & drink", blurb: "Restaurants, cafes and where to go after dark", types: ["restaurant", "cafe", "bar", "pub", "brewery", "nightclub"] },
+  { id: "culture", title: "Culture & sights", blurb: "Museums, galleries, stages, screens and landmarks", types: ["museum", "gallery", "theatre", "cinema", "attraction", "temple"] },
+  { id: "outdoors", title: "Outdoors", blurb: "Green spaces and water", types: ["park", "lake"] },
+  { id: "active", title: "Play & shop", blurb: "Gyms, courts and malls", types: ["gym", "sports", "mall"] },
+  { id: "stay", title: "Stay & celebrate", blurb: "Hotels and venues for your next occasion", types: ["hotel", "banquet", "event-space"] },
+];
+
+/**
+ * Everything a city's places index shows: counts by type (for themed bands), neighbourhoods with their
+ * top types, places with curated content (editorial or photos), and a few upcoming events.
+ */
+export async function placesHub(citySlug: string, now = new Date()) {
+  const { city, places } = await placesByCity(citySlug, {}, now);
+  const counts = new Map<PlaceType, { total: number; indexable: number }>();
+  const areas = new Map<string, { slug: string; name: string; total: number; types: Map<PlaceType, number> }>();
+  for (const v of places) {
+    const c = counts.get(v.place.type) ?? { total: 0, indexable: 0 };
+    c.total++;
+    if (v.indexable) c.indexable++;
+    counts.set(v.place.type, c);
+    if (v.area) {
+      const a = areas.get(v.area.id) ?? { slug: v.area.slug, name: v.area.name, total: 0, types: new Map() };
+      a.total++;
+      a.types.set(v.place.type, (a.types.get(v.place.type) ?? 0) + 1);
+      areas.set(v.area.id, a);
+    }
+  }
+  const neighbourhoods = [...areas.values()]
+    .filter((a) => a.total >= 3)
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+    .slice(0, 12)
+    .map((a) => ({
+      slug: a.slug,
+      name: a.name,
+      total: a.total,
+      top: [...a.types.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([type, count]) => ({ type, count })),
+    }));
+  const score = (v: PlaceView) => (v.place.editorial ? 2 : 0) + (v.place.media.length ? 1 : 0);
+  const curated = places.filter((v) => score(v) > 0).sort((a, b) => score(b) - score(a) || a.place.name.localeCompare(b.place.name)).slice(0, 6);
+  const { entries } = await allCards(city, now);
+  const events = entries
+    .map((e) => e.card)
+    .filter((c) => c.kind === "event" && c.startsAt)
+    .sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? ""))
+    .slice(0, 3);
+  return { city, counts, total: places.length, neighbourhoods, curated, events };
 }

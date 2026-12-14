@@ -24,6 +24,31 @@ export type OpeningHours = z.infer<typeof OpeningHoursSchema>;
 export const GoogleBusinessStatusSchema = z.enum(["OPERATIONAL", "CLOSED_TEMPORARILY", "CLOSED_PERMANENTLY"]);
 export type GoogleBusinessStatus = z.infer<typeof GoogleBusinessStatusSchema>;
 
+const editText = (max: number) => z.string().trim().max(max);
+
+/**
+ * Optional editorial content on a place page, written by admins (never hosts, never imported). Every
+ * part may be empty; the page shows only the parts that have something.
+ * - `picks`: curated recommendations, ids of other places (any type, any live city), in order.
+ * - `mustTry`: dishes, drinks or things to do, each with an optional one-line note.
+ * - `notes`: general notes / tips, plain text (blank line = new paragraph).
+ * - `testimonials`: quotes from guests or people we spoke to, with who said it.
+ */
+export const PlaceEditorialSchema = z.object({
+  picks: z.array(z.string().max(80)).max(12),
+  picksNote: editText(200).nullable().optional(),
+  mustTry: z.array(z.object({ name: editText(80).min(1, "Name the dish or thing"), note: editText(200).nullable().optional() })).max(12),
+  notes: editText(3000).nullable(),
+  testimonials: z
+    .array(z.object({ quote: editText(600).min(1, "Add the quote"), author: editText(80).min(1, "Who said it?"), context: editText(80).nullable().optional() }))
+    .max(8),
+});
+export type PlaceEditorial = z.infer<typeof PlaceEditorialSchema>;
+
+/** True when an editorial block has nothing to show. */
+export const editorialIsEmpty = (e: PlaceEditorial | null | undefined) =>
+  !e || (!e.picks.length && !e.mustTry.length && !e.notes?.trim() && !e.testimonials.length);
+
 export const PlaceSchema = z.object({
   id: z.string(),
   /** The brand (a host, claimed or not). */
@@ -69,8 +94,11 @@ export const PlaceSchema = z.object({
   googleBusinessStatus: GoogleBusinessStatusSchema.nullable(),
   /** When Google Places was last asked about this place (ISO). */
   googleCheckedAt: z.string().nullable(),
+  /** Admin-written page content (see PlaceEditorialSchema); null = none. */
+  editorial: PlaceEditorialSchema.nullable().optional(),
   createdAt: z.string(),
-  updatedAt: z.string(),  /** Blended rating from this entity's own rating summaries (see contracts/review). Read-only: set by repo.ratings. */
+  updatedAt: z.string(),
+  /** Blended rating from this entity's own rating summaries (see contracts/review). Read-only: set by repo.ratings. */
   rating: z.number().nullable().optional(),
   ratingCount: z.number().optional(),
 });
@@ -121,6 +149,7 @@ export const PlacePatchSchema = z
     description: shortText(5000).nullable(),
     venueId: z.string().max(80).nullable(),
     status: PlaceStatusSchema,
+    editorial: PlaceEditorialSchema.nullable(),
   })
   .partial();
 export type PlacePatch = z.infer<typeof PlacePatchSchema>;

@@ -12,7 +12,8 @@ import { placePath, placesIndexPath } from "@/lib/seo-places";
 import { placeTypeBySlug, placeTypePath } from "@/lib/places";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/states";
-import { Crumbs, FsqAttribution, PlaceList, PlaceRow } from "@/components/places/place-ui";
+import { Crumbs } from "@/components/places/place-ui";
+import { placeTypeTheme } from "@/components/places/themes";
 
 type Params = Promise<{ city: string; type: string }>;
 type Search = Promise<{ area?: string | string[]; page?: string | string[] }>;
@@ -73,6 +74,8 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
     { name: type.plural, path: base },
   ];
   const title = `${type.plural} in ${area ? `${area.name}, ` : ""}${city.name}`;
+  const theme = placeTypeTheme(type.id);
+  const themeProps = { city, type, area, all: d.places, filtered: d.filtered, isLanding: !area && d.page === 1 };
   const href = (opts: { area?: string | null; page?: number }) => {
     const q = new URLSearchParams();
     if (opts.area) q.set("area", opts.area);
@@ -89,7 +92,7 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
       <div className="flex flex-col gap-1">
         <Crumbs crumbs={crumbs} />
         <div className="px-5 md:px-0">
-          <h1 className="font-display text-2xl font-medium md:text-4xl">{title}</h1>
+          <theme.Hero {...themeProps} title={title} />
         </div>
       </div>
 
@@ -112,6 +115,12 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
             );
           })}
         </nav>
+      )}
+
+      {theme.Highlights && themeProps.isLanding && d.filtered.length > 0 && (
+        <div className="px-5 empty:hidden md:px-0">
+          <theme.Highlights {...themeProps} />
+        </div>
       )}
 
       <p className="px-5 text-[13px] text-muted md:px-0">
@@ -138,11 +147,11 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
           />
         </div>
       ) : (
-        <PlaceList>
-          {d.shown.map((v) => (
-            <PlaceRow key={v.place.id} citySlug={city.slug} place={v.place} typeLabel={type.label} areaName={v.area?.name} />
+        <ul className={cn("px-5 md:px-0", theme.listClassName)}>
+          {d.shown.map((v, i) => (
+            <theme.Card key={v.place.id} view={v} citySlug={city.slug} index={i} />
           ))}
-        </PlaceList>
+        </ul>
       )}
 
       {d.pages > 1 && (
@@ -162,7 +171,6 @@ export default async function PlaceTypePage({ params, searchParams }: { params: 
         </nav>
       )}
 
-      {d.shown.some((v) => v.place.source === "fsq") && <FsqAttribution className="pt-4" />}
     </main>
   );
 }
