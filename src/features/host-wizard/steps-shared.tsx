@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
@@ -92,12 +93,12 @@ export function QuestionsEditor({ fields, onChange }: { fields: FormField[]; onC
         <div key={f.id} className="flex flex-col gap-3 rounded-xl border border-line p-3">
           <div className="flex gap-2">
             <input className={inputCls} value={f.label} placeholder="Question" onChange={(e) => update(i, { label: e.target.value })} aria-label="Question" />
-            <select className={cn(inputCls, "w-36 shrink-0")} value={f.type} onChange={(e) => update(i, { type: e.target.value as FormField["type"], options: e.target.value === "select" ? f.options ?? ["Yes", "No"] : undefined })} aria-label="Answer type">
+            <Select className={cn(inputCls, "w-36 shrink-0")} value={f.type} onChange={(val) => update(i, { type: val as FormField["type"], options: val === "select" ? f.options ?? ["Yes", "No"] : undefined })} aria-label="Answer type">
               <option value="text">Short text</option>
               <option value="select">Choice</option>
               <option value="number">Number</option>
               <option value="phone">Phone</option>
-            </select>
+            </Select>
             <button type="button" onClick={() => onChange(fields.filter((_, j) => j !== i))} className="grid size-12 shrink-0 place-items-center rounded-xl hover:bg-field" aria-label="Remove question">
               <Trash2 className="size-4" />
             </button>

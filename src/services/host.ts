@@ -19,6 +19,7 @@ import { assertCan, assertCanAny, can, permissionsFor } from "./host-permissions
 import { hostSlugFrom, slugify, uniqueSlug } from "@/lib/slug";
 // From the file, not the folder's index: festival/setup imports this module.
 import { bumpOpsVersion, isFestival } from "./festival/config";
+import { queueReviewAlert } from "./review-emails";
 
 // ---------------------------------------------------------------------------
 // Context & roles (PLAN §11.1). Money is stripped here, server-side, for managers.
@@ -36,6 +37,12 @@ export interface HostContext {
   /** Their role's name, for the console ("Owner", "Manager" or a custom role). */
   roleName: string;
   memberships: { host: Host; member: HostMember }[];
+  /**
+   * True when a superadmin has opened a host they aren't on the team of: they see and can do what its
+   * owner can. Nothing is stored for it (no member row), so the host's team, alerts and claimability
+   * are untouched, and the access ends the moment the account stops being a superadmin.
+   */
+  adminView?: boolean;
 }
 
 export const forbidden = (what = "Only the owner can see this") => new ServiceError(403, "forbidden", what);
@@ -53,6 +60,14 @@ export async function memberships(userId: string) {
 /** Resolve the active host for a user (cookie-preferred), or null if they have none. */
 export async function resolveHostContext(user: User, preferredHostId?: string | null): Promise<HostContext | null> {
   const all = await memberships(user.id);
+  // A superadmin opens any host from /admin (which sets the host cookie): owner access, checked on every request.
+  if (user.role === "admin" && preferredHostId && !all.some((x) => x.host.id === preferredHostId)) {
+    const host = await repo.hosts.byId(preferredHostId);
+    if (host) {
+      const member: HostMember = { id: `admin_${user.id}`, hostId: host.id, userId: user.id, phone: user.phone, name: user.name, role: "owner", status: "active", invitedBy: null, createdAt: new Date().toISOString(), scope: null, roleId: null };
+      return { user, host, member, isOwner: true, scope: null, perms: new Set(HOST_PERMISSIONS), roleName: "Superadmin", memberships: [...all, { host, member }], adminView: true };
+    }
+  }
   if (!all.length) return null;
   // Without a preference, an approved host first (a pending application must not shadow a live one).
   const pick = all.find((x) => x.host.id === preferredHostId) ?? all.find((x) => x.host.status === "approved") ?? all[0];
@@ -503,7 +518,8 @@ export async function saveListing(ctx: HostContext, input: ListingInput, submit:
   const live = id ? ((await repo.listings.byId(id)) ?? (await repo.venues.byId(id))) : null;
   // Private listings skip moderation, but turning one public is a material edit that a superadmin reviews.
   const staysPrivate = !!live && "visibility" in live && live.visibility === "private" && (input as { visibility?: string }).visibility !== "public";
-  if (id && live && live.hostId === ctx.host.id && live.status === "live" && !staysPrivate) {
+  // A superadmin's edit is already the reviewer's: it applies directly instead of waiting on a revision.
+  if (id && live && live.hostId === ctx.host.id && live.status === "live" && !staysPrivate && !ctx.adminView) {
     input = { ...input, media: await storeImages(ctx.user.id, input.media) } as ListingInput;
     const current = (await listingInputFor(id, ctx.host.id)).input;
     if (materialFingerprint(current) !== materialFingerprint(input)) {
@@ -516,6 +532,8 @@ export async function saveListing(ctx: HostContext, input: ListingInput, submit:
       } catch (e) {
         if (!(e instanceof DryRun)) throw e;
       }
+      // A second edit replaces the one already waiting: the team has been told about that one.
+      const alreadyWaiting = !!(await repo.revisions.pendingFor(id));
       await repo.revisions.submit({
         id: rid("rev"),
         targetId: id,
@@ -528,6 +546,7 @@ export async function saveListing(ctx: HostContext, input: ListingInput, submit:
         createdAt: new Date().toISOString(),
         decidedAt: null,
       });
+      if (!alreadyWaiting) await alertReview(ctx, id, input, "edit");
       return { id, status: "live" as const, pendingReview: true };
     }
   }
@@ -539,7 +558,19 @@ export async function saveListing(ctx: HostContext, input: ListingInput, submit:
     ctx.scope = scope;
     ctx.member.scope = scope;
   }
+  // Newly in the review queue (first submit, or again after a rejection): tell the superadmins.
+  if (saved.status === "review" && live?.status !== "review" && !ctx.adminView) await alertReview(ctx, saved.id, input, "new");
   return { ...saved, pendingReview: false };
+}
+
+/** Queue the "something to approve" email. The city name is read here, before the request ends. */
+async function alertReview(ctx: HostContext, id: string, input: ListingInput, reason: "new" | "edit") {
+  try {
+    const city = (await repo.cities.list()).find((c) => c.id === ctx.host.cityId)?.name ?? null;
+    void queueReviewAlert({ id, reason, kind: input.kind === "event" ? "event" : "venue", title: input.kind === "event" ? input.title : input.name, hostName: ctx.host.brandName, city, submittedBy: ctx.user.name });
+  } catch (e) {
+    console.error("[admin-alert]", (e as Error).message);
+  }
 }
 
 /** Write a listing/venue as given (no revision routing). Also used when a revision is approved. */
@@ -614,8 +645,11 @@ async function saveEvent(ctx: HostContext, input: EventListingInput, submit: boo
     reviewNote: submit ? null : existing?.reviewNote ?? null,
   };
   await repo.transaction(async () => {
-    if (existing) await repo.listings.update(listingId, base);
-    else
+    if (existing) {
+      await repo.listings.update(listingId, base);
+      // A password only guards a share link; a public listing has neither.
+      if (existing.hasPassword && !isPrivate) await repo.listings.setPasswordHash(listingId, null);
+    } else
       await repo.listings.insert({
         ...base,
         id: listingId,

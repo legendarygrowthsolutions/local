@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { Check, Lock, Plus, Trash2, Zap } from "lucide-react";
 import type { CourtInput, VenueInput } from "@/contracts";
 import { formatINR } from "@/lib/pricing";
@@ -41,14 +42,14 @@ export function VenueLocation({ v, set, errors, catalog, host }: P) {
     <>
       <Card title="Location" sub={`Venues go live in ${host.cityName}.`}>
         <Field label="Area" error={errors.areaId}>
-          <select className={inputCls} value={v.areaId} onChange={(e) => set({ areaId: e.target.value })}>
+          <Select className={inputCls} value={v.areaId} onChange={(val) => set({ areaId: val })}>
             <option value="">Choose an area</option>
             {catalog.areas.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Full address" error={errors.address}>
           <textarea className={cn(inputCls, "h-20 resize-none py-3")} value={v.address} onChange={(e) => set({ address: e.target.value })} />
@@ -113,21 +114,21 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
                     <input aria-label={`Court ${i + 1} name`} className={cn(cell, "font-semibold")} value={c.name} onChange={(e) => update(i, { name: e.target.value })} />
                   </td>
                   <td className="px-1.5 py-2">
-                    <select aria-label={`${c.name} sport`} className={cell} value={c.sport} onChange={(e) => update(i, { sport: e.target.value, surface: SURFACES[e.target.value]?.[0] ?? "" })}>
+                    <Select aria-label={`${c.name} sport`} className={cell} value={c.sport} onChange={(val) => update(i, { sport: val, surface: SURFACES[val]?.[0] ?? "" })}>
                       {catalog.sports.map((s) => (
                         <option key={s.slug} value={s.slug}>
                           {s.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </td>
                   <td className="px-1.5 py-2">
-                    <select
+                    <Select
                       aria-label={`${c.name} type`}
                       className={cell}
                       value={`${c.indoor ? "in" : "out"}|${c.surface}`}
-                      onChange={(e) => {
-                        const [io, surface] = e.target.value.split("|");
+                      onChange={(val) => {
+                        const [io, surface] = val.split("|");
                         update(i, { indoor: io === "in", surface });
                       }}
                     >
@@ -138,14 +139,14 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
                           </option>
                         )),
                       )}
-                    </select>
+                    </Select>
                   </td>
                   <td className="px-1.5 py-2">
-                    <select aria-label={`${c.name} slot length`} className={cell} value={c.slotLengthMins} onChange={(e) => update(i, { slotLengthMins: Number(e.target.value) as 30 | 60 | 90 })}>
+                    <Select aria-label={`${c.name} slot length`} className={cell} value={c.slotLengthMins} onChange={(val) => update(i, { slotLengthMins: Number(val) as 30 | 60 | 90 })}>
                       <option value={30}>30 min</option>
                       <option value={60}>60 min</option>
                       <option value={90}>90 min</option>
-                    </select>
+                    </Select>
                   </td>
                   <td className="px-1.5 py-2">
                     <PriceCell label={`${c.name} base price per hour`} value={c.priceBase} onChange={(n) => update(i, { priceBase: n })} cls={cell} />
@@ -188,13 +189,13 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
             {defaultLen === null && <span className="text-xs text-muted">Courts use different lengths</span>}
           </div>
           <Field label="Min / max per booking">
-            <select className={inputCls} value={v.maxMins} onChange={(e) => set({ maxMins: Number(e.target.value) })}>
+            <Select className={inputCls} value={v.maxMins} onChange={(val) => set({ maxMins: Number(val) })}>
               {[60, 90, 120, 180, 240].map((m) => (
                 <option key={m} value={m}>
                   1 slot – {m / 60} hrs
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-semibold">Operating hours</span>
@@ -220,13 +221,13 @@ export function VenueCourts({ v, set, errors, catalog }: P) {
             <NumberInput value={v.advanceDays} min={1} max={60} onChange={(n) => set({ advanceDays: n })} />
           </Field>
           <Field label="Buffer between slots">
-            <select className={inputCls} value={v.bufferMins} onChange={(e) => set({ bufferMins: Number(e.target.value) })}>
+            <Select className={inputCls} value={v.bufferMins} onChange={(val) => set({ bufferMins: Number(val) })}>
               {[0, 5, 10, 15, 30].map((m) => (
                 <option key={m} value={m}>
                   {m} min
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </div>
         <p className="flex items-center gap-2.5 text-sm">

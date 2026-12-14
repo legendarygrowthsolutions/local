@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -294,7 +295,7 @@ function DocumentsForm({ brand, places, initialPlace, onDone }: { brand: string;
       {places.length > 1 && (
         <label className="flex flex-col gap-1 text-sm font-semibold">
           Location the proof is for (optional)
-          <select className={input} value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+          <Select className={input} value={placeId} onChange={(val) => setPlaceId(val)}>
             <option value="">The whole business</option>
             {places.map((p) => (
               <option key={p.id} value={p.id}>
@@ -302,7 +303,7 @@ function DocumentsForm({ brand, places, initialPlace, onDone }: { brand: string;
                 {p.area ? `, ${p.area}` : ""}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       <div className="flex flex-col gap-2">
@@ -320,13 +321,13 @@ function DocumentsForm({ brand, places, initialPlace, onDone }: { brand: string;
         ))}
         {docs.length < 3 && (
           <div className="flex flex-wrap gap-2">
-            <select className={cn(input, "max-w-xs")} value={kind} onChange={(e) => setKind(e.target.value as ClaimDocKind)} aria-label="Document type">
+            <Select className={cn(input, "max-w-xs")} value={kind} onChange={(val) => setKind(val as ClaimDocKind)} aria-label="Document type">
               {CLAIM_DOC_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {CLAIM_DOC_LABELS[k]}
                 </option>
               ))}
-            </select>
+            </Select>
             <label className={cn("inline-flex h-12 cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-dashed border-line-strong px-4 text-sm font-semibold hover:border-brand", reading && "opacity-50")}>
               <Upload className="size-4" /> {reading ? "Reading…" : "Choose file"}
               <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={(e) => (add(e.target.files?.[0]), (e.target.value = ""))} />

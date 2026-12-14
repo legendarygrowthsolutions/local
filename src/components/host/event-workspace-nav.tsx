@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePagePath } from "@/lib/use-page-path";
@@ -44,9 +45,9 @@ export function EventWorkspaceNav({ data }: { data: EventWorkspace }) {
           {data.events.length > 1 && (
             <label className="flex items-center gap-2 text-sm text-muted">
               <span className="max-sm:sr-only">Switch event</span>
-              <select
+              <Select
                 value={data.event.id}
-                onChange={(e) => switchTo(e.target.value)}
+                onChange={(val) => switchTo(val)}
                 aria-label="Switch event"
                 className="h-10 max-w-72 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-ink outline-none focus:border-brand"
               >
@@ -55,7 +56,7 @@ export function EventWorkspaceNav({ data }: { data: EventWorkspace }) {
                     {e.title}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
         </div>

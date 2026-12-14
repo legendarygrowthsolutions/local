@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { useHostBookings, useHostReport } from "@/lib/api/host-hooks";
@@ -48,12 +49,12 @@ export function HostReports({ money, fixedTarget }: { money: boolean; fixedTarge
           </span>
         )}
         {!fixedTarget && (
-          <select value={target} onChange={(e) => setTarget(e.target.value)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
+          <Select value={target} onChange={(val) => setTarget(val)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
             <option value="">All listings</option>
             {targets?.targets.map((t) => (
               <option key={t.id} value={t.id}>{t.title}</option>
             ))}
-          </select>
+          </Select>
         )}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a CSV download, not a page */}
         <a download href={`/api/host/reports/export${qs(params)}`} className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong px-4 text-sm font-semibold hover:border-ink/30">

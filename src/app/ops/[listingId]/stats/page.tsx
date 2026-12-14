@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { OpsAdminBar } from "@/components/ops/admin-bar";
 import { requireOpsPage } from "@/lib/ops-session";
 import { FestivalStatsDashboard } from "@/components/festival-stats/festival-stats";
 
@@ -12,6 +13,7 @@ export default async function OpsStatsPage({ params }: { params: Promise<{ listi
   const allowed = ctx.permissions.includes("stats");
   return (
     <main className="mx-auto flex min-h-dvh max-w-[1180px] flex-col gap-5 px-4 py-4 md:px-8 md:py-6">
+      {ctx.adminView && <OpsAdminBar listingId={listingId} title={ctx.listing.title} asStaff={ctx.asStaff ? (ctx.staff?.name ?? "a staff member") : null} />}
       <header className="flex items-center gap-3">
         <Link href={`/ops/${listingId}`} aria-label="Back to the staff portal" className="grid size-11 shrink-0 place-items-center rounded-full border border-line-strong bg-surface">
           <ArrowLeft className="size-5" />

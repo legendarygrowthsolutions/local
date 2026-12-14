@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -52,13 +53,13 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
             Mark verified
           </Button>
           <span className="flex items-center gap-1.5">
-            <select className="h-9 rounded-lg bg-white/10 px-2 text-white" value={bulkType} onChange={(e) => setBulkType(e.target.value as PlaceType)} aria-label="New type">
+            <Select className="h-9 rounded-lg bg-white/10 px-2 text-white" value={bulkType} onChange={(val) => setBulkType(val as PlaceType)} aria-label="New type">
               {PLACE_TYPE_IDS.map((t) => (
                 <option key={t} value={t} className="text-ink">
                   {PLACE_TYPES[t].label}
                 </option>
               ))}
-            </select>
+            </Select>
             <Button size="sm" variant="onDark" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "retype", ids, type: bulkType })}>
               Retype
             </Button>
@@ -113,11 +114,11 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
                     )}
                   </td>
                   <td className="max-w-[18rem] px-3 py-3">
-                    <select
+                    <Select
                       className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-sm"
                       value={p.type}
                       disabled={bulk.isPending}
-                      onChange={(e) => bulk.mutate({ action: "retype", ids: [p.id], type: e.target.value as PlaceType })}
+                      onChange={(val) => bulk.mutate({ action: "retype", ids: [p.id], type: val as PlaceType })}
                       aria-label={`Type of ${p.name}`}
                     >
                       {PLACE_TYPE_IDS.map((t) => (
@@ -125,7 +126,7 @@ export function PlacesTable({ rows }: { rows: AdminPlaceRow[] }) {
                           {PLACE_TYPES[t].label}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     {p.fsqCategories.length > 0 && (
                       <ul className="mt-1 text-[11px] leading-snug text-muted">
                         {p.fsqCategories.map((c) => (

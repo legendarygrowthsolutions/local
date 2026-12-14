@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Banknote, CalendarClock, Clock, IndianRupee, Mail, MessageSquare, Plus, Trash2, UserX, XCircle } from "lucide-react";
@@ -192,11 +193,11 @@ function Extend({ id, d, done }: { id: string; d: Detail; done: () => void }) {
     <div className="flex flex-col gap-4 pb-4">
       <Back onClick={done} />
       <Field label="New end time" hint={`Currently ends ${formatMins(curEnd)}. Only free time after the booking is offered.`}>
-        <select className={inputCls} value={endMins} onChange={(e) => setEnd(Number(e.target.value))}>
+        <Select className={inputCls} value={endMins} onChange={(val) => setEnd(Number(val))}>
           {options.map((o) => (
             <option key={o.endMins} value={o.endMins}>{formatMins(o.endMins)}{o.price !== null ? ` · +${formatINR(o.price)}` : ""}</option>
           ))}
-        </select>
+        </Select>
       </Field>
       {d.can.price && (
         <Field label="Charge for the extra time ₹" hint={chosen?.price !== null && chosen ? `Leave blank for the slot price (${formatINR(chosen.price)})` : "Leave blank for the slot price"}>
@@ -372,18 +373,18 @@ function Move({ id, d, done }: { id: string; d: Detail; done: () => void }) {
       <p className="text-sm text-muted">Now {formatWhen(d.booking.startsAt)} · {mins / 60} h. The guest keeps the price they paid.</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date">
-          <select className={inputCls} value={date} onChange={(e) => (setDate(e.target.value), setStart(null))}>
+          <Select className={inputCls} value={date} onChange={(val) => (setDate(val), setStart(null))}>
             {dates.map((x) => (
               <option key={x} value={x}>{formatDate(x)}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Court">
-          <select className={inputCls} value={court?.resource.id ?? ""} onChange={(e) => (setResource(e.target.value), setStart(null))}>
+          <Select className={inputCls} value={court?.resource.id ?? ""} onChange={(val) => (setResource(val), setStart(null))}>
             {courts.map((r) => (
               <option key={r.resource.id} value={r.resource.id}>{r.resource.name} · {r.resource.sport.replace("-", " ")}</option>
             ))}
-          </select>
+          </Select>
         </Field>
       </div>
       <Field label="Start">

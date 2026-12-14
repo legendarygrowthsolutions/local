@@ -252,8 +252,10 @@ export const listingToRow = (l: Listing): T.ListingsTable => ({
   terms: l.terms ? j(l.terms) : null,
 });
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const listingFromRow = ({ updatedAt: _u, rating, ratingCount, festival, opsVersion, terms, ...r }: T.ListingsTable): Listing => ({
+export const listingFromRow = ({ updatedAt: _u, rating, ratingCount, festival, opsVersion, terms, passwordHash, ...r }: T.ListingsTable): Listing => ({
   ...r,
+  // The hash itself stays in the database; listings only say whether one is set.
+  ...(passwordHash ? { hasPassword: true } : {}),
   // Only present once set, like `festival`.
   ...(terms ? { terms: pj<Listing["terms"]>(terms, null) } : {}),
   ...ratingFromRow({ rating, ratingCount }),

@@ -302,6 +302,19 @@ export function ListingWizard({
                     onNeedCategory={() => go(0)}
                   />
                 )}
+                {step === "basics" && !id && host.type !== "venue" && host.mode === "marketplace" && isEvent(input) && (
+                  <VisibilityChoice
+                    isPrivate={privateMode}
+                    onChange={(toPrivate) => {
+                      if (toPrivate === privateMode) return;
+                      // The two kinds use different categories and booking types, so only the words and photos carry over.
+                      const keep = { title: input.title, summary: input.summary, description: input.description, media: input.media, ageLimit: input.ageLimit, languages: input.languages };
+                      setDecided(true);
+                      setErrors({});
+                      setInput({ ...(toPrivate ? newPrivateEvent() : newEvent()), ...keep });
+                    }}
+                  />
+                )}
                 {privateMode ? (
                   <PrivateStep step={step} v={input as EventListingInput} set={set as (p: Partial<EventListingInput>) => void} errors={errors} catalog={catalog} host={host} />
                 ) : isEvent(input) ? (
@@ -488,5 +501,33 @@ function Review({ input, catalog, errors, onJump, isLive }: { input: ListingInpu
           : "The tonite team reviews new listings, usually within a day. You'll get a text when it's live."}
       </p>
     </>
+  );
+}
+
+/** Marketplace hosts choose, on a new event, between a public listing and a private one shared by link. */
+function VisibilityChoice({ isPrivate, onChange }: { isPrivate: boolean; onChange: (toPrivate: boolean) => void }) {
+  const options = [
+    { value: false, title: "Public listing", sub: "Shown on the site and in search. Reviewed before it goes live." },
+    { value: true, title: "Private event", sub: "Hidden from the site. Only people with your link can see and book it." },
+  ];
+  return (
+    <div role="radiogroup" aria-label="Who can see it" className="grid gap-2.5 sm:grid-cols-2">
+      {options.map((o) => {
+        const on = o.value === isPrivate;
+        return (
+          <button
+            key={o.title}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={cn("flex flex-col gap-1 rounded-2xl border bg-surface p-4 text-left transition-colors", on ? "border-brand shadow-[0_0_0_1px_var(--color-brand)]" : "border-line hover:border-line-strong")}
+          >
+            <span className="text-[15px] font-semibold">{o.title}</span>
+            <span className="text-[13px] text-muted">{o.sub}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

@@ -1,26 +1,61 @@
 import { requireAdminPage } from "@/lib/guards";
 import { getSessionUser } from "@/lib/session";
 import { adminUsers } from "@/services/admin";
-import { AdminPage } from "@/components/admin/page-bits";
+import { AdminPage, Pager, filterSelect } from "@/components/admin/page-bits";
+import { FilterBar } from "@/components/admin/filter-bar";
+import { Select } from "@/components/ui/select";
+import { EmptyState } from "@/components/ui/states";
+import { cn } from "@/lib/utils";
 import { RoleToggle } from "@/components/admin/role-toggle";
 import { formatDate, fromISO } from "@/lib/time";
 import { NO_SHOW_LIMIT } from "@/contracts";
 
 export const metadata = { title: "Users" };
 
-export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+type Params = { q?: string; role?: string; city?: string; page?: string };
+
+export default async function UsersPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireAdminPage();
-  const { q } = await searchParams;
-  const [users, me] = await Promise.all([adminUsers(q), getSessionUser()]);
+  const sp = await searchParams;
+  const role = sp.role === "admin" || sp.role === "user" ? sp.role : undefined;
+  const [data, me] = await Promise.all([
+    adminUsers({
+      q: sp.q,
+      role,
+      cityId: sp.city || undefined,
+      page: Number(sp.page),
+    }),
+    getSessionUser(),
+  ]);
+  const users = data.items;
+  const filtered = !!(sp.q || role || sp.city);
+  const href = (n: number) => {
+    const q = new URLSearchParams();
+    if (sp.q) q.set("q", sp.q);
+    if (role) q.set("role", role);
+    if (sp.city) q.set("city", sp.city);
+    if (n > 1) q.set("page", String(n));
+    return `/admin/users?${q}`;
+  };
   return (
     <AdminPage title="Users" sub="Everyone who has logged in. Host access comes from host teams; superadmin access is granted here.">
-      <form action="/admin/users" className="flex gap-2">
-        <input name="q" defaultValue={q} placeholder="Name or phone" className="h-11 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand" />
-        <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-surface">
-          Search
-        </button>
-      </form>
-      <div className="overflow-x-auto rounded-[20px] border border-line bg-surface">
+      <FilterBar action="/admin/users" q={sp.q} placeholder="Name or phone" filtered={filtered}>
+        <Select name="city" defaultValue={sp.city ?? ""} className={filterSelect} aria-label="City">
+          <option value="">All cities</option>
+          {data.cities.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+        <Select name="role" defaultValue={role ?? ""} className={filterSelect} aria-label="Role">
+          <option value="">Everyone</option>
+          <option value="admin">Superadmins</option>
+          <option value="user">Not superadmins</option>
+        </Select>
+      </FilterBar>
+      {users.length === 0 && <EmptyState title="No users match" body="Try a different search or fewer filters." />}
+      <div className={cn("overflow-x-auto rounded-[20px] border border-line bg-surface", users.length === 0 && "hidden")}>
         <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs text-muted">
@@ -56,6 +91,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           </tbody>
         </table>
       </div>
+      <Pager page={data.page} pages={data.pages} total={data.total} size={50} href={href} />
     </AdminPage>
   );
 }

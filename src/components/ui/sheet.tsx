@@ -19,6 +19,11 @@ const useDesktop = () =>
     () => false,
   );
 
+/** Escape with a dropdown open inside the sheet closes the dropdown (its own handler), not the sheet. */
+const keepForDropdown = (e: KeyboardEvent) => {
+  if (document.querySelector("[data-combobox-list]")) e.preventDefault();
+};
+
 type Props = {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -46,7 +51,7 @@ function MobileSheet({ open, onOpenChange, title, description, children, footer,
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-feature/40 backdrop-blur-[2px]" />
-        <Drawer.Content className={cn("fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-surface outline-none", className)}>
+        <Drawer.Content onEscapeKeyDown={keepForDropdown} className={cn("fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-surface outline-none", className)}>
           <div className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-line-strong" aria-hidden />
           <Header
             title={<Drawer.Title className="flex items-center gap-2 font-display text-xl font-medium">{title}{titleExtra}</Drawer.Title>}
@@ -67,6 +72,7 @@ function DesktopSheet({ open, onOpenChange, title, description, children, footer
       <Dialog.Portal>
         <Dialog.Overlay className="sheet-overlay fixed inset-0 z-50 bg-feature/40 backdrop-blur-[2px]" />
         <Dialog.Content
+          onEscapeKeyDown={keepForDropdown}
           className={cn(
             "sheet-dialog fixed left-1/2 top-1/2 z-50 flex max-h-[min(720px,88dvh)] w-[calc(100%-48px)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-[28px] bg-surface pt-2 shadow-lift outline-none",
             className,

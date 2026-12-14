@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { m } from "motion/react";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -85,14 +86,14 @@ export function EventLocation({ v, set, errors, catalog, host }: P) {
           <input className={inputCls} value={v.venueName ?? ""} onChange={(e) => set({ venueName: e.target.value })} placeholder="e.g. The Courtyard Studio" />
         </Field>
         <Field label="Area" error={errors.areaId}>
-          <select className={inputCls} value={v.areaId ?? ""} onChange={(e) => set({ areaId: e.target.value })}>
+          <Select className={inputCls} value={v.areaId ?? ""} onChange={(val) => set({ areaId: val })}>
             <option value="">Choose an area</option>
             {catalog.areas.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Full address" error={errors.address}>
           <textarea className={cn(inputCls, "h-20 resize-none py-3")} value={v.address ?? ""} onChange={(e) => set({ address: e.target.value })} placeholder="Building, street, landmark" />
@@ -340,10 +341,10 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
             )}
             {multi && (
               <Field label="Valid for">
-                <select
+                <Select
                   className={inputCls}
                   value={t.isPass ? "pass" : t.sessionIndex === null ? "any" : String(t.sessionIndex)}
-                  onChange={(e) => update(i, e.target.value === "pass" ? { isPass: true, sessionIndex: null } : e.target.value === "any" ? { isPass: false, sessionIndex: null } : { isPass: false, sessionIndex: Number(e.target.value) })}
+                  onChange={(val) => update(i, val === "pass" ? { isPass: true, sessionIndex: null } : val === "any" ? { isPass: false, sessionIndex: null } : { isPass: false, sessionIndex: Number(val) })}
                 >
                   {v.sessions.map((s, j) => (
                     <option key={j} value={j}>
@@ -352,7 +353,7 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
                   ))}
                   <option value="any">Any one day</option>
                   <option value="pass">Season pass (all days)</option>
-                </select>
+                </Select>
               </Field>
             )}
           </div>

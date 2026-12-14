@@ -3,6 +3,7 @@ import { EVENTS_SLUG, onCategoryPage, shownUnderEvents } from "@/lib/event-group
 import { khelomoreCityUrl, sportsBookedElsewhere } from "@/lib/sports-booking";
 import "server-only";
 import { isBookableByLink, isPublic } from "./visibility";
+import { isUnlocked, passwordRequired } from "./private-access";
 import { canOperate, isStandalone } from "./organiser";
 import type { CardKind, City, HomePayload, HomeRail, HostProfile, ListingCard, ListingDetail, Paginated, Resource, SlotRule, User, Venue, VenueDetail } from "@/contracts";
 import { repo } from "@/repositories";
@@ -355,24 +356,39 @@ export async function getListingDetail(citySlug: string, slug: string, now = new
   return buildListingDetail(city, listing.id, now);
 }
 
-export async function getListingDetailById(id: string, opts: { token?: string | null; now?: Date } = {}): Promise<ListingDetail> {
+/** `unlock` is the guest's proof for a password-protected private event (lib/private-unlock.ts readUnlock). */
+export async function getListingDetailById(id: string, opts: { token?: string | null; unlock?: string | null; now?: Date } = {}): Promise<ListingDetail> {
   const now = opts.now ?? new Date();
   const listing = await repo.listings.byId(id);
   if (!listing) throw notFound("Listing not found");
   const host = listing.visibility === "private" ? await repo.hosts.byId(listing.hostId) : null;
   const privateOk = !!host && isBookableByLink(listing, host, opts.token);
   if (!privateOk && !(await isPublic(listing))) throw notFound("Listing not found");
+  if (privateOk && !(await isUnlocked(listing, opts.unlock))) throw passwordRequired();
   const city = (await repo.cities.byId(listing.cityId))!;
   return buildListingDetail(city, id, now);
 }
 
-/** A private listing's detail page, resolved by its share token. Null when the token matches nothing live. */
-export async function getListingByToken(token: string, now = new Date()): Promise<ListingDetail | null> {
+export type ShareLink = { state: "missing" } | { state: "locked"; listingId: string } | { state: "open"; detail: ListingDetail };
+
+/**
+ * What a private event's share link opens. "locked" means the event has a password and `unlock`
+ * (the guest's proof) doesn't match it: nothing about the event is returned.
+ */
+export async function resolveShareLink(token: string, unlock: (listingId: string) => Promise<string | null> | string | null = () => null, now = new Date()): Promise<ShareLink> {
   const listing = await repo.listings.byShareToken(token);
-  if (!listing || listing.visibility !== "private" || listing.status !== "live") return null;
+  if (!listing || listing.visibility !== "private" || listing.status !== "live") return { state: "missing" };
   const host = await repo.hosts.byId(listing.hostId);
-  if (!host || !canOperate(host)) return null;
-  return getListingDetailById(listing.id, { token, now });
+  if (!host || !canOperate(host)) return { state: "missing" };
+  const proof = listing.hasPassword ? await unlock(listing.id) : null;
+  if (!(await isUnlocked(listing, proof))) return { state: "locked", listingId: listing.id };
+  return { state: "open", detail: await getListingDetailById(listing.id, { token, unlock: proof, now }) };
+}
+
+/** A private listing's detail, resolved by its share token. Null when the token matches nothing live, or the event is password-protected and `unlock` doesn't open it. */
+export async function getListingByToken(token: string, now = new Date(), unlock: string | null = null): Promise<ListingDetail | null> {
+  const r = await resolveShareLink(token, () => unlock, now);
+  return r.state === "open" ? r.detail : null;
 }
 
 async function buildListingDetail(city: City, id: string, now: Date): Promise<ListingDetail> {

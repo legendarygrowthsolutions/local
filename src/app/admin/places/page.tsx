@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/guards";
 import { or404 } from "@/lib/or404";
@@ -33,46 +34,46 @@ export default async function PlacesAdminPage({ searchParams }: { searchParams: 
     >
       <form method="get" action="/admin/places" className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-3">
         <input name="q" defaultValue={query.q ?? ""} placeholder="Search name or address" className={cn(sel, "min-w-[14rem] flex-1")} />
-        <select name="city" defaultValue={query.city ?? ""} className={sel} aria-label="City">
+        <Select name="city" defaultValue={query.city ?? ""} className={sel} aria-label="City">
           <option value="">All cities</option>
           {data.cities.map((c) => (
             <option key={c.id} value={c.slug}>
               {c.name}
             </option>
           ))}
-        </select>
-        <select name="type" defaultValue={query.type ?? ""} className={sel} aria-label="Type">
+        </Select>
+        <Select name="type" defaultValue={query.type ?? ""} className={sel} aria-label="Type">
           <option value="">All types</option>
           {PLACE_TYPE_IDS.map((t) => (
             <option key={t} value={t}>
               {PLACE_TYPES[t].label}
             </option>
           ))}
-        </select>
-        <select name="status" defaultValue={query.status ?? ""} className={sel} aria-label="Status">
+        </Select>
+        <Select name="status" defaultValue={query.status ?? ""} className={sel} aria-label="Status">
           <option value="">Any status</option>
           {PLACE_STATUSES.map((s) => (
             <option key={s} value={s}>
               {s}
             </option>
           ))}
-        </select>
-        <select name="claimed" defaultValue={query.claimed ?? ""} className={sel} aria-label="Claimed">
+        </Select>
+        <Select name="claimed" defaultValue={query.claimed ?? ""} className={sel} aria-label="Claimed">
           <option value="">Claimed or not</option>
           <option value="yes">Claimed brands</option>
           <option value="no">Unclaimed brands</option>
-        </select>
-        <select name="source" defaultValue={query.source ?? ""} className={sel} aria-label="Source">
+        </Select>
+        <Select name="source" defaultValue={query.source ?? ""} className={sel} aria-label="Source">
           <option value="">Any source</option>
           <option value="fsq">Foursquare</option>
           <option value="manual">Manual</option>
           <option value="khelomore">KheloMore</option>
-        </select>
-        <select name="google" defaultValue={query.google ?? ""} className={sel} aria-label="Google id">
+        </Select>
+        <Select name="google" defaultValue={query.google ?? ""} className={sel} aria-label="Google id">
           <option value="">Google id: any</option>
           <option value="yes">Has Google id</option>
           <option value="no">No Google id</option>
-        </select>
+        </Select>
         {query.brand && <input type="hidden" name="brand" value={query.brand} />}
         <button className={buttonVariants({ size: "sm" })}>Filter</button>
         <Link href="/admin/places" className={buttonVariants({ size: "sm", variant: "ghost" })}>

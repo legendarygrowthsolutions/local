@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Check, CircleAlert, ExternalLink, Star, X } from "lucide-react";
-import type { ModerationRow } from "@/services/admin";
+import type { ModerationRow, ModerationTicket } from "@/services/admin";
+import { formatINR } from "@/lib/pricing";
 import { Button } from "@/components/ui/button";
 import { Cover } from "@/components/ui/cover";
 import { ListingStatus } from "@/components/host/bits";
 import { cn } from "@/lib/utils";
 import { useAdminAction } from "./use-admin-action";
+import { openHostAction } from "@/app/admin/host-view-actions";
 
 export function ModerationDetail({ row }: { row: ModerationRow }) {
   const [note, setNote] = useState(row.reviewNote ?? "");
@@ -52,30 +54,54 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
               View on tonite <ExternalLink className="size-3.5" />
             </Link>
           )}
+          {/* Everything the host's team sees for this item: bookings, check-in, reports, discounts, the staff portal and the editor. */}
+          <form action={openHostAction.bind(null, row.hostId, row.kind === "event" ? `/host/listings/${row.id}` : `/host/listings/${row.id}/edit`)}>
+            <button type="submit" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand">
+              Open in host console <ExternalLink className="size-3.5" />
+            </button>
+          </form>
+          {row.staffPortal && (
+            <Link href={`/ops/${row.id}`} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand">
+              Open staff portal <ExternalLink className="size-3.5" />
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 border-t border-line pt-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="flex flex-col gap-2">
           <p className="text-sm font-semibold">Checks</p>
           <ul className="flex flex-col gap-1.5">
             {row.checks.map((c) => (
               <li key={c.label} className="flex items-start gap-2 text-sm">
                 {c.ok ? <Check className="mt-0.5 size-4 shrink-0 text-free" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-warn" />}
-                <span className={cn(!c.ok && "text-ink")}>{c.label}</span>
+                <span className={cn(c.ok ? "text-ink-2" : "font-semibold text-ink")}>{c.label}</span>
               </li>
             ))}
           </ul>
         </div>
-        <dl className="flex flex-col gap-2 text-sm">
+        <dl className="grid content-start gap-x-4 gap-y-2 text-sm sm:grid-cols-[7.5rem_minmax(0,1fr)]">
           {row.details.map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-xs text-muted">{k}</dt>
-              <dd className="font-medium">{v}</dd>
+            <div key={k} className="contents">
+              <dt className="text-muted">{k}</dt>
+              <dd className="mb-1 font-medium sm:mb-0">{v}</dd>
             </div>
           ))}
         </dl>
       </div>
+
+      {row.tickets.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold">
+            Tickets <span className="font-normal text-muted">· {row.tickets.length}</span>
+          </p>
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {row.tickets.map((t) => (
+              <TicketRow key={t.name} ticket={t} />
+            ))}
+          </ul>
+        </div>
+      )}
 
       <details className="rounded-xl bg-field/60 p-3">
         <summary className="cursor-pointer text-sm font-semibold">Full description</summary>
@@ -157,5 +183,43 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
       </div>
       )}
     </section>
+  );
+}
+
+const qtyLabel = (qty: number | null) => (qty === null ? "No limit" : `${qty.toLocaleString("en-IN")} seats`);
+
+/** One ticket name. Sold on several dates at one price and quantity it stays a single line; otherwise the dates are listed under it. */
+function TicketRow({ ticket }: { ticket: ModerationTicket }) {
+  const { lines } = ticket;
+  const prices = lines.map((l) => l.price);
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  const dated = lines.filter((l) => l.date);
+  const sameQty = lines.every((l) => l.qty === lines[0].qty);
+  const varies = lines.length > 1 && (lo !== hi || !sameQty);
+  const when = ticket.tag === "Pass" ? "All dates" : dated.length > 1 ? `${dated.length} dates` : (dated[0]?.date ?? "Any date");
+  return (
+    <li className="px-3.5 py-2.5 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <span className="min-w-0 flex-1 font-medium">
+          {ticket.name}
+          {ticket.tag && <span className="ml-2 rounded-full bg-tint px-2 py-0.5 text-xs font-semibold text-brand-ink">{ticket.tag}</span>}
+        </span>
+        <span className="text-muted">{when}</span>
+        {!varies && <span className="text-muted">{qtyLabel(lines[0].qty)}{dated.length > 1 ? " each" : ""}</span>}
+        <span className="w-28 text-right font-semibold tabular-nums">{lo === hi ? formatINR(lo, { free: "Free" }) : `${formatINR(lo)} – ${formatINR(hi)}`}</span>
+      </div>
+      {varies && (
+        <ul className="mt-1.5 flex flex-col gap-0.5 text-[13px] text-muted">
+          {lines.map((l, i) => (
+            <li key={i} className="flex gap-x-3">
+              <span className="flex-1">{l.date ?? "Any date"}</span>
+              <span>{qtyLabel(l.qty)}</span>
+              <span className="w-28 text-right tabular-nums text-ink-2">{formatINR(l.price, { free: "Free" })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }

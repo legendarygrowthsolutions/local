@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Plus, TicketPercent, Trash2 } from "lucide-react";
 import type { AdminCouponRow } from "@/services/coupons";
@@ -225,14 +226,14 @@ export function CouponManager({ coupons, cities }: { coupons: AdminCouponRow[]; 
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-sm font-semibold">City</span>
-                <select className={input} value={draft.cityId} onChange={(e) => setDraft({ ...draft, cityId: e.target.value })}>
+                <Select className={input} value={draft.cityId} onChange={(val) => setDraft({ ...draft, cityId: val })}>
                   <option value="">All cities</option>
                   {cities.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
             <label className="flex flex-col gap-1.5">

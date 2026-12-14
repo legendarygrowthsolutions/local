@@ -6,7 +6,7 @@ import { ListingWizard } from "@/features/host-wizard/wizard";
 import { repo } from "@/repositories";
 import { abs } from "@/lib/seo";
 import { SharePanel } from "@/components/host/share-panel";
-import { regenerateShareTokenAction } from "@/app/organiser/share-actions";
+import { regenerateShareTokenAction, setSharePasswordAction } from "@/app/organiser/share-actions";
 
 export const metadata = { title: "Edit listing" };
 
@@ -20,7 +20,7 @@ export default async function EditListing({ params }: { params: Promise<{ id: st
     <>
       {share && (
         <div className="mx-auto max-w-3xl px-4 pt-6 md:px-8">
-          <SharePanel origin={abs("/").replace(/\/$/, "")} shareToken={share} onRegenerateAction={regenerateShareTokenAction.bind(null, id)} />
+          <SharePanel origin={abs("/").replace(/\/$/, "")} shareToken={share} onRegenerateAction={regenerateShareTokenAction.bind(null, id)} hasPassword={!!listing?.hasPassword} onSetPasswordAction={setSharePasswordAction.bind(null, id)} />
         </div>
       )}
       <ListingWizard {...props} id={id} initial={input} status={status} pendingReview={pendingReview} revisionNote={revisionNote} embedded />

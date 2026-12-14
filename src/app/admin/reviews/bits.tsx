@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
@@ -68,14 +69,14 @@ export function TargetPicker({ value, onPick }: { value: ReviewTargetInfo | null
   return (
     <div className="flex flex-col gap-2">
       <div className="flex gap-2">
-        <select value={kind} onChange={(e) => setKind(e.target.value as ReviewTargetKind | "")} className={cn(field, "w-auto")} aria-label="Kind">
+        <Select value={kind} onChange={(val) => setKind(val as ReviewTargetKind | "")} className={cn(field, "w-auto")} aria-label="Kind">
           <option value="">Anything</option>
           {REVIEW_TARGET_KINDS.map((k) => (
             <option key={k} value={k}>
               {REVIEW_TARGET_LABEL[k]}
             </option>
           ))}
-        </select>
+        </Select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" className={field} aria-label="Search venues, events, brands and places" />
       </div>
       {debounced.length >= 2 && !results.isLoading && items.length === 0 && <p className="text-sm text-muted">Nothing matches.</p>}

@@ -1,23 +1,26 @@
 "use client";
 
+import { leaveHostViewAction } from "@/app/admin/host-view-actions";
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePagePath } from "@/lib/use-page-path";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { m } from "motion/react";
 import {
-  ArrowUpRight, BadgePercent, BarChart3, CalendarRange, ExternalLink, LayoutDashboard, ListChecks, MapPin, Menu, ScanLine, Settings, Ticket, Users, Wallet,
+  ArrowUpRight, BadgePercent, BarChart3, CalendarRange, ExternalLink, LayoutDashboard, ListChecks, MapPin, Menu, PanelLeftClose, PanelLeftOpen, ScanLine, Settings, Ticket, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { useSwitchHost } from "@/lib/api/host-hooks";
 import { Wordmark } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { HOST_NAV_COOKIE } from "@/lib/host-nav";
 import { cn, SITE_NAME } from "@/lib/utils";
 import type { HostPermission } from "@/contracts";
 
 export interface ShellProps {
-  host: { id: string; brandName: string; type: string; kycStatus: string; mode: "marketplace" | "standalone" };
+  host: { id: string; slug: string; brandName: string; type: string; kycStatus: string; mode: "marketplace" | "standalone" };
   role: "owner" | "manager";
   /** The role's name: "Owner", "Manager" or a custom role. */
   roleName: string;
@@ -29,30 +32,46 @@ export interface ShellProps {
   memberships: { id: string; brandName: string; role: string }[];
   userName: string;
   citySlug: string;
+  /** A superadmin looking at a host they aren't on the team of. */
+  adminView?: boolean;
+  /** The desktop menu starts as the icon rail (the saved choice, read from HOST_NAV_COOKIE). */
+  navCollapsed?: boolean;
   children: React.ReactNode;
 }
 
 /** `perm`: shown with any of these permissions; `owner`: the owner only (team and roles). */
-type NavItem = { href: string; label: string; icon: LucideIcon; owner?: boolean; perm?: HostPermission[]; venue?: boolean; exact?: boolean; publicOnly?: boolean };
+type NavItem = { href: string; label: string; icon: LucideIcon; owner?: boolean; perm?: HostPermission[]; venue?: boolean; exact?: boolean; publicOnly?: boolean; group?: keyof typeof GROUPS };
+/**
+ * The sidebar's headings. An event's own bookings, check-in, reports and discounts are tabs inside that event
+ * (see event-workspace-nav), so the menu leaves them out. A host with courts has no event tabs for those, so it
+ * keeps the pages that cover every listing (`venue`). The pages stay reachable by link for everyone:
+ * notifications open /host/bookings, and member tags live on /host/discounts.
+ */
+const GROUPS = { all: "Across all listings", account: "Account" } as const;
 // Wireframe 19 order and labels ("Reviews" is out of scope for v1).
 const NAV: NavItem[] = [
   { href: "/host", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/host/listings", label: "Listings", icon: ListChecks },
-  { href: "/host/bookings", label: "Bookings", icon: Ticket, perm: ["bookings"] },
-  { href: "/host/slots", label: "Slots & calendar", icon: CalendarRange, venue: true, publicOnly: true, perm: ["slots", "bookings", "record"] },
-  { href: "/host/checkin", label: "Check-in scanner", icon: ScanLine, perm: ["checkin"] },
-  { href: "/host/reports", label: "Reports", icon: BarChart3, perm: ["reports"] },
-  { href: "/host/discounts", label: "Discounts", icon: BadgePercent, perm: ["discounts"] },
-  { href: "/host/payouts", label: "Payouts", icon: Wallet, perm: ["payouts"] },
-  { href: "/host/locations", label: "Locations", icon: MapPin, perm: ["locations"] },
-  { href: "/host/team", label: "Team & roles", icon: Users, owner: true },
-  { href: "/host/settings", label: "Settings", icon: Settings, perm: ["settings"] },
+  { href: "/host/bookings", label: "Bookings", icon: Ticket, perm: ["bookings"], venue: true, group: "all" },
+  { href: "/host/slots", label: "Slots & calendar", icon: CalendarRange, venue: true, publicOnly: true, perm: ["slots", "bookings", "record"], group: "all" },
+  { href: "/host/checkin", label: "Check-in scanner", icon: ScanLine, perm: ["checkin"], venue: true, group: "all" },
+  { href: "/host/reports", label: "Reports", icon: BarChart3, perm: ["reports"], venue: true, group: "all" },
+  { href: "/host/discounts", label: "Discounts", icon: BadgePercent, perm: ["discounts"], venue: true, group: "all" },
+  { href: "/host/payouts", label: "Payouts", icon: Wallet, perm: ["payouts"], group: "account" },
+  { href: "/host/locations", label: "Locations", icon: MapPin, perm: ["locations"], group: "account" },
+  { href: "/host/team", label: "Team & roles", icon: Users, owner: true, group: "account" },
+  { href: "/host/settings", label: "Settings", icon: Settings, perm: ["settings"], group: "account" },
 ];
 
-export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memberships, userName, citySlug, children }: ShellProps) {
+export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memberships, userName, citySlug, adminView, navCollapsed, children }: ShellProps) {
   const pathname = usePagePath();
   const router = useRouter();
   const [more, setMore] = useState(false);
+  const [collapsed, setCollapsed] = useState(!!navCollapsed);
+  const setNav = (to: boolean) => {
+    setCollapsed(to);
+    document.cookie = `${HOST_NAV_COOKIE}=${to ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+  };
   const switchHost = useSwitchHost();
   const isOrganiser = host.mode === "standalone";
   const items = NAV.filter((n) => (!n.owner || role === "owner") && (!n.perm || n.perm.some((p) => perms.includes(p))) && (!n.venue || hasVenues) && !(n.publicOnly && isOrganiser));
@@ -60,12 +79,36 @@ export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memb
   const primary = items.filter((n) => ["/host", "/host/listings", "/host/bookings", "/host/checkin"].includes(n.href));
   const rest = items.filter((n) => !primary.includes(n));
   // The listing editor runs full width with its own top bar (wireframe 20).
-  if (/^\/host\/listings\/(new|[^/]+\/edit)/.test(pathname)) return <div className="min-h-dvh bg-ground">{children}</div>;
+  // A superadmin looking at someone else's console leaves to that host's public page, not the city home
+  // (organisers with private events only have no public page).
+  const toHost = !!adminView && host.mode !== "standalone";
+  const exitHref = toHost ? `/b/${host.slug}` : `/${citySlug}`;
+  const exitLabel = toHost ? `${host.brandName}'s page` : `Back to ${SITE_NAME}`;
+  const AdminBar = adminView ? (
+    <form action={leaveHostViewAction} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-ink px-4 py-2 text-sm text-surface md:px-8">
+      <span>
+        Superadmin view of <b>{host.brandName}</b>. You have the owner&apos;s access, and what you change here is real.
+      </span>
+      <button type="submit" className="font-semibold underline underline-offset-2">
+        Back to superadmin
+      </button>
+    </form>
+  ) : null;
+  if (/^\/host\/listings\/(new|[^/]+\/edit)/.test(pathname))
+    return (
+      <div className="min-h-dvh bg-ground">
+        {AdminBar}
+        {children}
+      </div>
+    );
 
   const RoleCard = (
     <div className="flex flex-col gap-1.5 rounded-xl bg-tint p-3 text-[13px]">
       <b className="truncate">{host.brandName}</b>
-      <span className={cn("font-semibold", host.kycStatus === "verified" ? "text-free" : "text-warn")}>{host.kycStatus === "verified" ? "Verified host" : "Verification pending"}</span>
+      {/* Everyone in the console is an approved host. KYC is only about paid ticketing, so "none" is not a warning. */}
+      <span className={cn("font-semibold", host.kycStatus === "pending" ? "text-warn" : "text-free")}>
+        {host.kycStatus === "verified" ? "Verified host" : host.kycStatus === "pending" ? "Approved · KYC in review" : "Approved host"}
+      </span>
       <span className="flex items-center gap-1.5">
         <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-brand text-on-brand" : "bg-ink text-surface")}>{roleName.toUpperCase()}</span>
         <span className="truncate text-xs text-brand-ink">{userName}</span>
@@ -80,10 +123,10 @@ export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memb
 
   const HostSwitcher =
     memberships.length > 1 ? (
-      <select
+      <Select
         aria-label="Switch host"
         value={host.id}
-        onChange={(e) => switchHost.mutate(e.target.value, { onSuccess: () => router.refresh() })}
+        onChange={(val) => switchHost.mutate(val, { onSuccess: () => router.refresh() })}
         className="mt-1 w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none"
       >
         {memberships.map((m) => (
@@ -91,46 +134,89 @@ export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memb
             {m.brandName} ({m.role})
           </option>
         ))}
-      </select>
+      </Select>
     ) : null;
 
   return (
-    <div className="min-h-dvh bg-ground md:grid md:grid-cols-[250px_1fr]">
+    <div className={cn("min-h-dvh bg-ground md:grid", collapsed ? "md:grid-cols-[68px_1fr]" : "md:grid-cols-[250px_1fr]")}>
       {/* Desktop sidebar (wireframe 19) */}
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto border-r border-line bg-surface px-3.5 py-5 md:flex">
-        <Link href="/host" className="self-start px-3 pb-1 text-logo">
-          <Wordmark />
-        </Link>
-        <p className="px-3 pb-3.5 text-[11px] font-medium text-muted">Host console</p>
-        {memberships.length > 1 && <div className="mx-1 mb-3">{HostSwitcher}</div>}
-        <nav aria-label="Host" className="flex flex-col gap-1">
-          {items.map((n) => {
-            const on = active(n);
-            return (
-              <Link
-                key={n.href}
-                href={n.href}
-                aria-current={on ? "page" : undefined}
-                className={cn("relative flex h-[44px] items-center rounded-lg px-3 text-sm font-medium transition-colors", on ? "text-on-brand" : "text-ink-2 hover:bg-field")}
-              >
-                {on && <m.span layoutId="host-nav" className="absolute inset-0 rounded-lg bg-brand" />}
-                <span className="relative">{n.label}</span>
+      <aside className={cn("sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface py-5 md:flex", collapsed ? "items-center px-3" : "px-3.5")}>
+        {collapsed ? (
+          <>
+            <Link href="/host" className="grid size-11 place-items-center text-logo" aria-label="Host console home">
+              {/* The app icon: a filled tile, so it is painted as a picture and not as a text-coloured mask like the wordmark. */}
+              <span aria-hidden className="size-9 rounded-[7px] bg-cover" style={{ backgroundImage: "url(/brand/tonite-icon-tn.svg)" }} />
+            </Link>
+            <button type="button" onClick={() => setNav(false)} aria-label="Expand menu" title="Expand menu" className="mt-1 mb-2 grid size-11 place-items-center rounded-lg text-muted hover:bg-field hover:text-ink">
+              <PanelLeftOpen className="size-5" />
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center justify-between pl-3">
+              <Link href="/host" className="text-logo">
+                <Wordmark />
               </Link>
+              <button type="button" onClick={() => setNav(true)} aria-label="Collapse menu" title="Collapse menu" className="grid size-11 place-items-center rounded-lg text-muted hover:bg-field hover:text-ink">
+                <PanelLeftClose className="size-5" />
+              </button>
+            </div>
+            <p className="px-3 pb-3.5 text-[11px] font-medium text-muted">Host console</p>
+            {memberships.length > 1 && <div className="mx-1 mb-3">{HostSwitcher}</div>}
+          </>
+        )}
+        {/* Only the menu scrolls; the block under it stays at the bottom of the screen. */}
+        <nav aria-label="Host" className={cn("no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto", !collapsed && "self-stretch")}>
+          {items.map((n, i) => {
+            const on = active(n);
+            const newGroup = n.group && n.group !== items[i - 1]?.group;
+            return (
+              <Fragment key={n.href}>
+                {newGroup && (collapsed ? <hr className="my-2 w-full shrink-0 border-line" /> : <p className="px-3 pt-4 pb-1 text-[11px] font-medium text-muted">{GROUPS[n.group!]}</p>)}
+                <Link
+                  href={n.href}
+                  aria-current={on ? "page" : undefined}
+                  aria-label={collapsed ? n.label : undefined}
+                  title={collapsed ? n.label : undefined}
+                  className={cn(
+                    "relative flex h-[44px] shrink-0 items-center rounded-lg text-sm font-medium transition-colors",
+                    collapsed ? "w-11 justify-center" : "px-3",
+                    on ? "text-on-brand" : "text-ink-2 hover:bg-field",
+                  )}
+                >
+                  {on && <m.span layoutId="host-nav" className="absolute inset-0 rounded-lg bg-brand" />}
+                  {collapsed ? <n.icon className="relative size-5" /> : <span className="relative">{n.label}</span>}
+                </Link>
+              </Fragment>
             );
           })}
         </nav>
-        <div className="mt-auto flex flex-col gap-3 pt-6">
-          {isOrganiser && role === "owner" && (
-            <Link href="/host/apply" className="flex h-10 items-center justify-center rounded-lg border border-brand px-3 text-sm font-semibold text-brand-ink hover:bg-tint">
-              List publicly
+        {collapsed ? (
+          <div className="flex shrink-0 flex-col items-center gap-1 border-t border-line pt-3">
+            {isOrganiser && role === "owner" && (
+              <Link href="/host/apply" aria-label="List publicly" title="List publicly" className="grid size-11 place-items-center rounded-lg text-brand hover:bg-tint">
+                <ArrowUpRight className="size-5" />
+              </Link>
+            )}
+            <Link href={exitHref} aria-label={exitLabel} title={exitLabel} className="grid size-11 place-items-center rounded-lg text-muted hover:bg-field hover:text-ink">
+              <ExternalLink className="size-5" />
             </Link>
-          )}
-          {RoleCard}
-          <Link href={`/${citySlug}`} className="flex items-center gap-2 px-3 text-sm text-muted hover:text-ink">
-            <ExternalLink className="size-4" /> Back to {SITE_NAME}
-          </Link>
-          <ThemeToggle withLabel className="h-9 justify-start self-start px-3 text-muted hover:text-ink" />
-        </div>
+            <ThemeToggle className="rounded-lg text-muted hover:text-ink" />
+          </div>
+        ) : (
+          <div className="flex shrink-0 flex-col gap-3 border-t border-line pt-4">
+            {isOrganiser && role === "owner" && (
+              <Link href="/host/apply" className="flex h-10 items-center justify-center rounded-lg border border-brand px-3 text-sm font-semibold text-brand-ink hover:bg-tint">
+                List publicly
+              </Link>
+            )}
+            {RoleCard}
+            <Link href={exitHref} className="flex items-center gap-2 px-3 text-sm text-muted hover:text-ink">
+              <ExternalLink className="size-4 shrink-0" /> <span className="truncate">{exitLabel}</span>
+            </Link>
+            <ThemeToggle withLabel className="h-9 justify-start self-start px-3 text-muted hover:text-ink" />
+          </div>
+        )}
       </aside>
 
       {/* Mobile top bar */}
@@ -142,7 +228,10 @@ export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memb
         <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-semibold", role === "owner" ? "bg-tint text-brand-ink" : "bg-field text-muted")}>{roleName.toUpperCase()}</span>
       </header>
 
-      <main className="min-w-0 pb-24 md:pb-10">{children}</main>
+      <main className="min-w-0 pb-24 md:pb-10">
+        {AdminBar}
+        {children}
+      </main>
 
       {/* Mobile bottom nav */}
       <nav aria-label="Host" className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md md:hidden">
@@ -182,8 +271,8 @@ export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memb
               <n.icon className="size-5 text-brand" /> {n.label}
             </Link>
           ))}
-          <Link href={`/${citySlug}`} onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-medium text-muted hover:bg-field">
-            <ExternalLink className="size-5" /> Back to {SITE_NAME}
+          <Link href={exitHref} onClick={() => setMore(false)} className="flex h-12 items-center gap-3 rounded-xl px-3 font-medium text-muted hover:bg-field">
+            <ExternalLink className="size-5 shrink-0" /> <span className="truncate">{exitLabel}</span>
           </Link>
           <ThemeToggle withLabel className="h-12 w-full justify-start gap-3 rounded-xl px-3 text-base text-muted" />
           {isOrganiser && role === "owner" && (

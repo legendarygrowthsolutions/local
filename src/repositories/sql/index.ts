@@ -315,6 +315,10 @@ export const sqlRepository: Repository = {
       const r = await db().selectFrom("listings").selectAll().where("shareToken", "=", token).executeTakeFirst();
       return r ? M.listingFromRow(r) : null;
     },
+    passwordHash: async (id) => (await db().selectFrom("listings").select("passwordHash").where("id", "=", id).executeTakeFirst())?.passwordHash ?? null,
+    setPasswordHash: async (id, hash) => {
+      await db().updateTable("listings").set({ passwordHash: hash }).where("id", "=", id).execute();
+    },
     bySlug: async (cityId, slug) => {
       const r = await db().selectFrom("listings").selectAll().where("cityId", "=", cityId).where("slug", "=", slug).executeTakeFirst();
       return r ? M.listingFromRow(r) : null;

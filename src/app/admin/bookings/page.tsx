@@ -4,6 +4,7 @@ import { adminBookings } from "@/services/admin";
 import { AdminPage } from "@/components/admin/page-bits";
 import { BookingStatusPill } from "@/components/host/bits";
 import { RefundButton } from "@/components/admin/refund-button";
+import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/states";
 import { formatINR } from "@/lib/pricing";
 import { formatWhen } from "@/lib/time";
@@ -35,23 +36,23 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   return (
     <AdminPage title="Bookings & refunds" sub="Find any booking by code, phone, name or listing. Support can cancel with a full, half or no refund of the ticket value." wide>
       <form className="flex flex-wrap gap-2" action="/admin/bookings">
-        <input name="q" defaultValue={sp.q} placeholder="Code, phone, name or listing" className="h-11 min-w-56 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand" />
-        <select name="status" defaultValue={sp.status ?? ""} className="h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-semibold" aria-label="Status">
+        <input name="q" defaultValue={sp.q} placeholder="Code, phone, name or listing" className="h-12 min-w-56 flex-1 rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand" />
+        <Select name="status" defaultValue={sp.status ?? ""} className="w-44" aria-label="Status">
           {STATUSES.map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>
           ))}
-        </select>
-        <select name="city" defaultValue={sp.city ?? ""} className="h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-semibold" aria-label="City">
+        </Select>
+        <Select name="city" defaultValue={sp.city ?? ""} className="w-44" aria-label="City">
           <option value="">All cities</option>
           {data.cities.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
-        </select>
-        <button type="submit" className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-surface">
+        </Select>
+        <button type="submit" className="h-12 rounded-xl bg-ink px-5 text-sm font-semibold text-surface">
           Search
         </button>
       </form>

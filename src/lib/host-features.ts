@@ -85,11 +85,12 @@ export const HOST_FEATURE_GROUPS: HostFeatureGroup[] = [
     id: "private-events",
     label: "Private events",
     title: "Private, invite-only events",
-    lede: "For organiser accounts: events that never appear in search and open only for people who have your link.",
+    lede: "Events that never appear on the site or in search and open only for people who have your link.",
     features: [
       { title: "Private events", body: "Set up an invite-only event with free RSVPs, or paid tickets once you're verified." },
       { title: "Share link and QR code", body: "Every private event gets its own link and QR code to send to your guests." },
       { title: "Regenerate the link", body: "Replace the link at any time and the old one stops working." },
+      { title: "Password on the link", body: "Add a password so guests need both the link and the password to see the event." },
       { title: "Live straight away", body: "Private events skip the review queue and open for bookings the moment you create them." },
     ],
   },

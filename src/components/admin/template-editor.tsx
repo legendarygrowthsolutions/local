@@ -1,5 +1,6 @@
 "use client";
 
+import { Select as UiSelect } from "@/components/ui/select";
 import { Reorder, useDragControls } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -323,13 +324,13 @@ function Select({ label, value, onChange, options, disabled }: { label: string; 
   return (
     <label className="flex min-w-0 flex-col gap-1.5">
       <span className="text-xs text-ink-2">{label}</span>
-      <select className={cn(input, disabled && "bg-field text-muted")} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} title={disabled ? "Can't change while listings use this template" : undefined}>
+      <UiSelect className={cn(input, disabled && "bg-field text-muted")} value={value} disabled={disabled} onChange={(val) => onChange(val)} title={disabled ? "Can't change while listings use this template" : undefined}>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
           </option>
         ))}
-      </select>
+      </UiSelect>
     </label>
   );
 }

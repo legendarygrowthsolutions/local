@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { requireHostPage } from "@/lib/host-session";
+import { repo } from "@/repositories";
 import { ServiceError } from "@/services/errors";
 import { eventWorkspace } from "@/services/event-workspace";
 import { EventWorkspaceNav } from "@/components/host/event-workspace-nav";
@@ -8,6 +9,9 @@ import { EventWorkspaceNav } from "@/components/host/event-workspace-nav";
 export default async function EventWorkspaceLayout({ children, params }: LayoutProps<"/host/listings/[id]">) {
   const { id } = await params;
   const ctx = await requireHostPage(`/host/listings/${id}`);
+  // A venue has no event workspace, only its editor: show that without the event header.
+  const venue = await repo.venues.byId(id);
+  if (venue && venue.hostId === ctx.host.id) return <>{children}</>;
   const data = await eventWorkspace(ctx, id).catch((e) => {
     if (e instanceof ServiceError && e.status === 404) notFound();
     // A team member who wasn't given this event.

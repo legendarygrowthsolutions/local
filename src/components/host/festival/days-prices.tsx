@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useState } from "react";
 import { Copy, Plus, Trash2 } from "lucide-react";
@@ -189,11 +190,11 @@ function ItemHead({ item, sold, firstDay, multiDay, onPatch, onCopy, onRemove }:
       <input value={item.name} onChange={(e) => onPatch({ name: e.target.value.slice(0, 60) })} aria-label="Name" placeholder="Name" className="h-10 w-full rounded-lg border border-line-strong px-2.5 font-semibold outline-none focus:border-brand" />
       <label className="flex flex-col gap-1">
         <span className="text-xs text-muted">Sold where</span>
-        <select value={item.channel} onChange={(e) => onPatch({ channel: e.target.value as SalesChannel })} className={selectCls}>
+        <Select value={item.channel} onChange={(val) => onPatch({ channel: val as SalesChannel })} className={selectCls}>
           {CHANNELS.map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
-        </select>
+        </Select>
       </label>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
         {multiDay && (

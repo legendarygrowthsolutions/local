@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { startOrganiserAction, type StartOrganiserState } from "../actions";
@@ -18,13 +19,13 @@ export function StartForm({ cities, defaultCityId }: { cities: { id: string; nam
       </label>
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">City</span>
-        <select name="cityId" defaultValue={defaultCityId} className={inputCls}>
+        <Select name="cityId" defaultValue={defaultCityId} className={inputCls}>
           {cities.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {state.error && <p className="text-sm text-danger">{state.error}</p>}
       <Button type="submit" size="lg" block loading={pending}>

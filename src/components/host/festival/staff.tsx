@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Link2, Pencil, UserPlus, X } from "lucide-react";
+import { Link2, LogIn, Pencil, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { OPS_PERMISSIONS, OPS_PERMISSION_LABELS, PhoneSchema, type EventStaff, type FestivalSetup, type OpsPermission } from "@/contracts";
 import { cn } from "@/lib/utils";
@@ -9,14 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { maskPhone } from "@/components/host/bits";
 import { Note, STAFF_PRESETS, festivalApi, samePermissions } from "./shared";
+import { openAsStaffAction } from "@/app/admin/host-view-actions";
 
-type Props = { setup: FestivalSetup; onSetup: (next: FestivalSetup) => void };
+type Props = { setup: FestivalSetup; onSetup: (next: FestivalSetup) => void; /** A superadmin: can open the portal as each staff member. */ adminView?: boolean };
 type Editing = { id?: string; phone: string; name: string; boothIds: string[] | null; permissions: OpsPermission[] };
 
 const presetOf = (p: OpsPermission[]) => STAFF_PRESETS.find((x) => samePermissions(x.permissions, p))?.label ?? null;
 
 /** People who work the event in the staff portal. They never see the host console. */
-export function Staff({ setup, onSetup }: Props) {
+export function Staff({ setup, onSetup, adminView }: Props) {
   const id = setup.listing.id;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,6 +105,13 @@ Event staff and outside vendors sign in at <b>/ops</b> with their phone number a
                   <p className="truncate text-xs text-muted">{presetOf(s.permissions) ?? s.permissions.map((p) => OPS_PERMISSION_LABELS[p]).join(", ")}</p>
                 </div>
                 {!s.userId && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-semibold text-warn max-sm:hidden">Not signed in yet</span>}
+                {adminView && (
+                  <form action={openAsStaffAction.bind(null, id, s.id)}>
+                    <button type="submit" className="flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-field" title="Superadmin: open the staff portal with this person's booths and actions">
+                      <LogIn className="size-4" /> <span className="max-sm:hidden">Use portal as</span>
+                    </button>
+                  </form>
+                )}
                 <button type="button" onClick={() => copyInvite(s)} className="grid size-10 place-items-center rounded-lg hover:bg-field" aria-label={`Copy invite for ${s.name ?? s.phone}`} title="Copy invite message">
                   <Link2 className="size-4" />
                 </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { BulkScheduleInput, HostAccess, HostSettings } from "@/contracts";
@@ -106,18 +107,18 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { 
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Start">
-            <select className={inputCls} value={startMins} onChange={(e) => setStart(Number(e.target.value))}>
+            <Select className={inputCls} value={startMins} onChange={(val) => setStart(Number(val))}>
               {times.map((t) => (
                 <option key={t.value} value={t.value}>{t.label}</option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="End">
-            <select className={inputCls} value={endMins} onChange={(e) => setEnd(Number(e.target.value))}>
+            <Select className={inputCls} value={endMins} onChange={(val) => setEnd(Number(val))}>
               {times.map((t) => (
                 <option key={t.value} value={t.value}>{t.label}</option>
               ))}
-            </select>
+            </Select>
           </Field>
         </div>
         {action === "block" ? (

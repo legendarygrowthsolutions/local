@@ -5,6 +5,8 @@ import { getListingDetailById, getVenueDetailById } from "@/services/discover";
 import { isFestival } from "@/services/festival";
 import { loadInventory } from "@/services/inventory";
 import { or404 } from "@/lib/or404";
+import { readUnlock } from "@/lib/private-unlock";
+import { ServiceError } from "@/services/errors";
 import { Journey } from "@/features/booking/journey";
 import type { JourneyTarget } from "@/features/booking/types";
 
@@ -12,7 +14,14 @@ export const metadata: Metadata = { title: "Book" };
 
 async function loadTarget(kind: string, id: string, token: string | null): Promise<JourneyTarget> {
   if (kind === "e") {
-    const detail = await or404(getListingDetailById(id, { token }));
+    // A password-protected private event goes back to its link page, which asks for the password.
+    const unlock = token ? await readUnlock(id) : null;
+    const detail = await or404(
+      getListingDetailById(id, { token, unlock }).catch((e) => {
+        if (token && e instanceof ServiceError && e.code === "password_required") redirect(`/x/${encodeURIComponent(token)}`);
+        throw e;
+      }),
+    );
     if (detail.template.bookingMode === "none") notFound();
     // A multi-day event's picker shows every day, ended ones too (the detail only carries upcoming days).
     if (isFestival(detail.listing)) return { kind: "e", detail, festivalSessions: (await loadInventory([detail.listing])).get(detail.listing.id)?.sessions };

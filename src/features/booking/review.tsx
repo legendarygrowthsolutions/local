@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
@@ -285,17 +286,17 @@ function DetailsCard({ details }: { details: DetailsProps }) {
       {details.fields.map((f) => (
         <Field key={f.id} id={`rv-${f.id}`} label={`Host asks: ${f.label}`} error={errs[f.id]}>
           {f.type === "select" && f.options?.length ? (
-            <select
+            <Select
               id={`rv-${f.id}`}
               value={details.attendee.answers[f.id] ?? ""}
-              onChange={(e) => set({ answers: { ...details.attendee.answers, [f.id]: e.target.value } })}
+              onChange={(val) => set({ answers: { ...details.attendee.answers, [f.id]: val } })}
               className={cn(FIELD, "border-line-strong")}
             >
               <option value="">{f.required ? "Choose one" : "Skip"}</option>
               {f.options.map((o) => (
                 <option key={o}>{o}</option>
               ))}
-            </select>
+            </Select>
           ) : (
             <input
               id={`rv-${f.id}`}

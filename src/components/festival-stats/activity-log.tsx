@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
@@ -10,7 +11,7 @@ import { ErrorState } from "@/components/ui/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Empty, Section, inr } from "./bits";
 
-const PAGE = 50;
+const PAGE = 20;
 /** The same groups the server knows (`AUDIT_GROUPS` in services/festival/stats). */
 const TYPES: [string, string][] = [["", "Everything"], ["topups", "Top-ups"], ["charges", "Charges"], ["refunds", "Refunds"], ["admissions", "Admissions"], ["credits", "Add-on credits"], ["sales", "Counter sales"], ["cards", "Cards"], ["setup", "Setup changes"]];
 const TONE: Record<string, string> = { charge: "bg-tint text-brand-ink", topup: "bg-free-tint text-free", comp_topup: "bg-warn-tint text-warn", refund: "bg-urgent-tint text-urgent", admit: "bg-free-tint text-free", sale: "bg-tint text-brand-ink" };
@@ -70,21 +71,21 @@ export function FestivalActivityLog({ endpoint, day: dashboardDay, days }: { end
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
           <input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Card, booking code or phone" className="h-10 w-full rounded-full border border-line-strong bg-surface pl-10 pr-3 text-sm outline-none focus:border-brand" />
         </label>
-        <select aria-label="Day" className={select} value={day ?? ""} onChange={(e) => setOwnDay(e.target.value || null)}>
+        <Select aria-label="Day" className={select} value={day ?? ""} onChange={(val) => setOwnDay(val || null)}>
           <option value="">All days</option>
           {days.map((d) => <option key={d.day} value={d.day}>{d.label}</option>)}
-        </select>
-        <select aria-label="Type" className={select} value={kind} onChange={(e) => setKind(e.target.value)}>
+        </Select>
+        <Select aria-label="Type" className={select} value={kind} onChange={(val) => setKind(val)}>
           {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select aria-label="Booth" className={select} value={boothId} onChange={(e) => setBoothId(e.target.value)}>
+        </Select>
+        <Select aria-label="Booth" className={select} value={boothId} onChange={(val) => setBoothId(val)}>
           <option value="">Every booth</option>
           {options?.booths.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-        <select aria-label="Staff" className={select} value={operatorId} onChange={(e) => setOperatorId(e.target.value)}>
+        </Select>
+        <Select aria-label="Staff" className={select} value={operatorId} onChange={(val) => setOperatorId(val)}>
           <option value="">Everyone</option>
           {options?.operators.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
+        </Select>
       </div>
 
       {error && !data ? (
@@ -115,12 +116,13 @@ export function FestivalActivityLog({ endpoint, day: dashboardDay, days }: { end
         </ol>
       )}
 
-      {(page > 0 || hasNext) && (
+      {/* Always under a list with rows, so it is clear where the log ends: the buttons grey out when there is nowhere to go. */}
+      {(page > 0 || rows.length > 0) && (
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm md:px-5">
           <button type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="inline-flex h-10 items-center gap-1 rounded-full border border-line-strong px-4 font-semibold disabled:opacity-40">
             <ChevronLeft className="size-4" /> Newer
           </button>
-          <span className="text-muted tabular-nums">{page * PAGE + 1}–{page * PAGE + rows.length}</span>
+          <span className="text-muted tabular-nums">{rows.length ? `${page * PAGE + 1}–${page * PAGE + rows.length}${hasNext ? "" : ` of ${page * PAGE + rows.length}`}` : "No more"}</span>
           <button type="button" disabled={!hasNext} onClick={() => setPage((p) => p + 1)} className="inline-flex h-10 items-center gap-1 rounded-full border border-line-strong px-4 font-semibold disabled:opacity-40">
             Older <ChevronRight className="size-4" />
           </button>

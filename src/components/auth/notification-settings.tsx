@@ -43,7 +43,7 @@ export function NotificationSettings() {
                 onClick={() => prefs && update.mutate({ notifications: { ...prefs, [r.key]: !on } })}
                 className={cn("relative h-6 w-10 flex-none rounded-full transition-colors", on ? "bg-brand" : "bg-ink/25")}
               >
-                <span className={cn("absolute top-[3px] size-[20px] rounded-full bg-surface transition-[left]", on ? "left-[19px]" : "left-[3px]")} />
+                <span className={cn("absolute top-[2px] size-[20px] rounded-full bg-surface transition-[left]", on ? "left-[18px]" : "left-[2px]")} />
               </button>
             </li>
           );

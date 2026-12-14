@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from "lucide-react";
 import type { FestivalSetup, SalesChannel } from "@/contracts";
 import { Button } from "@/components/ui/button";
@@ -86,11 +87,11 @@ export function Passes({ setup, draft, setDraft }: Props) {
                 <p className="text-xs text-muted">Leave Counter blank to charge the same at the venue. Leave Quantity blank for unlimited (a tier below it would then never go on sale).</p>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-semibold">Sold where</span>
-                  <select value={p.channel} onChange={(e) => patch(p.key, { channel: e.target.value as SalesChannel })} className={selectCls}>
+                  <Select value={p.channel} onChange={(val) => patch(p.key, { channel: val as SalesChannel })} className={selectCls}>
                     {CHANNELS.map(([v, l]) => (
                       <option key={v} value={v}>{l}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               </div>
 

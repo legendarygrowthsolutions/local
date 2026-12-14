@@ -41,7 +41,7 @@ function problem(d: Draft, s: FestivalSetup): { tab: Tab; message: string } | nu
   return null;
 }
 
-export function FestivalSetupScreen({ initial }: { initial: FestivalSetup }) {
+export function FestivalSetupScreen({ initial, adminView }: { initial: FestivalSetup; adminView?: boolean }) {
   const [setup, setSetup] = useState(initial);
   const [draft, setDraftState] = useState(() => draftFrom(initial));
   const [tab, setTab] = useState<Tab>("prices");
@@ -139,7 +139,7 @@ export function FestivalSetupScreen({ initial }: { initial: FestivalSetup }) {
         {tab === "passes" && <Passes setup={setup} draft={draft} setDraft={setDraft} />}
         {tab === "wallet" && <WalletSettings draft={draft} setDraft={setDraft} />}
         {tab === "booths" && <Booths setup={setup} onSetup={mergeLive} />}
-        {tab === "staff" && <Staff setup={setup} onSetup={mergeLive} />}
+        {tab === "staff" && <Staff setup={setup} onSetup={mergeLive} adminView={adminView} />}
       </div>
 
       {dirty && (

@@ -1,17 +1,19 @@
 import "server-only";
 import { revokeEntitlements } from "./festival/entitlements";
+import { isFestival } from "./festival/config";
 import { BookingStatusSchema, richTextToPlain } from "@/contracts";
 import type {
-  Booking, Category, CategoryInput, City, CityInput, Host, JourneyTemplate, Listing, TemplateInput, User, Venue,
+  Booking, Category, CategoryInput, City, CityInput, Host, JourneyTemplate, Listing, TemplateInput, TicketType, User, Venue,
 } from "@/contracts";
 import { repo } from "@/repositories";
-import { formatWhen, istParts } from "@/lib/time";
+import { formatDate, formatWhen, fromISO, istParts } from "@/lib/time";
 import { ServiceError, badRequest, conflict, notFound } from "./errors";
 import { applyListing, listingInputFor, resolveHostContext } from "./host";
 import { cancelWithRefund } from "./payments";
 import { gatewayView } from "./gateway-accounts";
 import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { queueNotification } from "./notifications";
+import { queueHostDecision, queueListingDecision } from "./review-emails";
 import { newId } from "@/lib/crypto";
 import { ticketsPaid } from "@/lib/pricing";
 import type { ListingInput } from "@/contracts";
@@ -24,6 +26,24 @@ export function assertAdmin(u: User | null): asserts u is User {
 const COUNTED: Booking["status"][] = ["confirmed", "checked_in", "requested"];
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const slugify = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+export const ADMIN_PAGE_SIZE = 30;
+export interface PageOpts {
+  page?: number;
+  /** Open the page that holds this row (a link from an email or the overview), whatever `page` says. */
+  focusId?: string;
+}
+
+/** One page of a list that is already filtered and sorted. A page past the end is pulled back to the last one. */
+function pageOf<T extends { id: string }>(rows: T[], opts: PageOpts, size = ADMIN_PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const at = opts.focusId ? rows.findIndex((r) => r.id === opts.focusId) : -1;
+  const page = at >= 0 ? Math.floor(at / size) + 1 : Math.min(pages, Math.max(1, Math.floor(Number(opts.page) || 1)));
+  return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, pages };
+}
+
+const needleOf = (q?: string) => q?.trim().toLowerCase().slice(0, 80) || undefined;
+const has = (needle: string, ...fields: (string | null | undefined)[]) => fields.some((f) => f?.toLowerCase().includes(needle));
 
 // ---------------------------------------------------------------------------
 // Overview
@@ -91,7 +111,9 @@ export async function adminBadges() {
 
 export type HostTab = "pending" | "changes" | "approved" | "rejected" | "kyc";
 
-export async function listApplications(tab: HostTab) {
+export const HOST_TYPES = ["organiser", "venue", "instructor", "community"] as const;
+
+export async function listApplications(tab: HostTab, opts: PageOpts & { q?: string; cityId?: string; type?: string } = {}) {
   const [hosts, cities, members, listings, venues, gateways] = await Promise.all([
     repo.hosts.list(),
     repo.cities.listAll(),
@@ -100,10 +122,16 @@ export async function listApplications(tab: HostTab) {
     repo.venues.listAll(),
     repo.gatewayAccounts.list(),
   ]);
-  const rows = hosts
-    .map((h, i) => ({ h, members: members[i] }))
-    .filter(({ h }) => (tab === "kyc" ? h.status === "approved" && h.kycStatus === "pending" : h.status === tab))
+  const needle = needleOf(opts.q);
+  const cityName = (id: string) => cities.find((c) => c.id === id)?.name ?? "";
+  const inTab = (h: Host, t: HostTab) => (t === "kyc" ? h.status === "approved" && h.kycStatus === "pending" : h.status === t);
+  const found = hosts
+    .map((h, i) => ({ id: h.id, h, members: members[i], owner: members[i].find((m) => m.role === "owner") ?? null }))
+    .filter(({ h }) => (!opts.cityId || h.cityId === opts.cityId) && (!opts.type || h.type === opts.type))
+    .filter(({ h, owner }) => !needle || has(needle, h.brandName, owner?.name, owner?.phone, cityName(h.cityId)))
     .sort((a, b) => b.h.submittedAt.localeCompare(a.h.submittedAt));
+  const paged = pageOf(found.filter(({ h }) => inTab(h, tab)), opts);
+  const tabs: HostTab[] = ["pending", "kyc", "changes", "approved", "rejected"];
   const counts = {
     pending: hosts.filter((h) => h.status === "pending").length,
     changes: hosts.filter((h) => h.status === "changes").length,
@@ -113,10 +141,16 @@ export async function listApplications(tab: HostTab) {
   };
   return {
     counts,
-    items: rows.map(({ h, members }) => ({
+    /** How many hosts match the search and filters in each tab, so a miss in one queue points at the others. */
+    matches: Object.fromEntries(tabs.map((t) => [t, found.filter(({ h }) => inTab(h, t)).length])) as Record<HostTab, number>,
+    cities: cities.map((c) => ({ id: c.id, name: c.name })),
+    total: paged.total,
+    page: paged.page,
+    pages: paged.pages,
+    items: paged.items.map(({ h, members, owner }) => ({
       ...h,
-      cityName: cities.find((c) => c.id === h.cityId)?.name ?? "",
-      owner: members.find((m) => m.role === "owner") ?? null,
+      cityName: cityName(h.cityId),
+      owner,
       teamSize: members.length,
       listingCount: listings.filter((l) => l.hostId === h.id).length + venues.filter((v) => v.hostId === h.id).length,
       // Never a secret: only what the panel shows.
@@ -142,7 +176,9 @@ export async function decideHost(hostId: string, decision: "approved" | "changes
   // A standalone host declined or sent back for a public upgrade keeps private-event access (status approved,
   // mode standalone). The note stays on the host, and "Go public" shows it so the organiser can fix and resubmit.
   if (isStandalone(h) && decision !== "approved") patch.status = "approved";
-  return repo.hosts.update(hostId, patch);
+  const updated = await repo.hosts.update(hostId, patch);
+  void queueHostDecision(h.email, { brandName: h.brandName, decision, note, kycPending: decision === "approved" && h.wantsPaid && patch.kycStatus !== "verified", upgrade: isStandalone(h) });
+  return updated;
 }
 
 export async function decideDocument(hostId: string, docId: string, status: "verified" | "rejected" | "uploaded") {
@@ -165,6 +201,9 @@ export interface ModerationRow {
   kind: "event" | "venue";
   title: string;
   hostName: string;
+  hostId: string;
+  /** Events with the staff portal switched on (festival tools): a superadmin can open it. */
+  staffPortal: boolean;
   hostKyc: string;
   cityName: string;
   citySlug: string;
@@ -183,11 +222,44 @@ export interface ModerationRow {
   publicHref: string | null;
   checks: { label: string; ok: boolean }[];
   details: [string, string][];
+  /** Ticket types, one entry per name: the same ticket sold on several dates is one group with a line per date. */
+  tickets: ModerationTicket[];
   /** A host's pending edit to this live item: what would change. */
   revision: { submittedAt: string; changes: [string, string, string][] } | null;
 }
 
-export async function listModeration(tab: ModerationTab, cityId?: string, now = new Date()) {
+export interface ModerationTicket {
+  name: string;
+  /** "Pass", "Add-on" or null for an ordinary ticket. */
+  tag: string | null;
+  /** `date` is null when the ticket is valid on any date; `qty` is null when there is no limit. */
+  lines: { date: string | null; price: number; qty: number | null }[];
+}
+
+function groupTickets(types: TicketType[], sessions: { id: string; startsAt: string }[]): ModerationTicket[] {
+  const groups = new Map<string, ModerationTicket>();
+  const startOf = (id: string | null) => sessions.find((s) => s.id === id)?.startsAt ?? "";
+  for (const t of [...types].sort((a, b) => startOf(a.sessionId).localeCompare(startOf(b.sessionId)))) {
+    const g = groups.get(t.name) ?? { name: t.name, tag: t.isPass ? "Pass" : t.kind === "addon" ? "Add-on" : null, lines: [] };
+    const start = startOf(t.sessionId);
+    g.lines.push({ date: start ? formatDate(fromISO(start).ymd) : null, price: t.price, qty: t.qty < 9999 ? t.qty : null });
+    groups.set(t.name, g);
+  }
+  // Keep the host's order: a group sits where its first ticket type was.
+  return [...new Set(types.map((t) => t.name))].map((n) => groups.get(n)!);
+}
+
+export type ModerationShow = "featured" | "attention" | "edits";
+export interface ModerationOpts extends PageOpts {
+  cityId?: string;
+  q?: string;
+  kind?: "event" | "venue";
+  /** Narrow to featured items, items with a failed check, or edits to live items. */
+  show?: ModerationShow;
+}
+
+export async function listModeration(tab: ModerationTab, opts: ModerationOpts = {}, now = new Date()) {
+  const { cityId } = opts;
   const [listings, venues, hosts, cities, areas, cats, templates] = await Promise.all([
     repo.listings.listAll(),
     repo.venues.listAll(),
@@ -221,6 +293,8 @@ export async function listModeration(tab: ModerationTab, cityId?: string, now = 
       kind: "event",
       title: l.title,
       hostName: host?.brandName ?? "-",
+      hostId: l.hostId,
+      staffPortal: isFestival(l),
       hostKyc: host?.kycStatus ?? "none",
       cityName: city(l.cityId)?.name ?? "",
       citySlug: city(l.cityId)?.slug ?? "",
@@ -249,10 +323,10 @@ export async function listModeration(tab: ModerationTab, cityId?: string, now = 
       details: [
         ["Venue", `${l.venueName ?? "Venue to be shared"}, ${areas.find((a) => a.id === l.areaId)?.name ?? ""}`],
         ["Address", l.address ?? "-"],
-        ["Tickets", lt.length ? lt.map((t) => `${t.name} ₹${t.price}${t.qty < 9999 ? ` × ${t.qty}` : ""}`).join(", ") : "-"],
         ["Age · language", `${l.ageLimit} · ${l.languages.join(", ")}`],
         ["Questions", l.formFields.map((f) => f.label).join(", ") || "-"],
       ],
+      tickets: groupTickets(lt, ls),
     });
   }
   for (const v of venues.filter((x) => match(x.status, x.id) && (!cityId || x.cityId === cityId))) {
@@ -266,6 +340,8 @@ export async function listModeration(tab: ModerationTab, cityId?: string, now = 
       kind: "venue",
       title: v.name,
       hostName: host?.brandName ?? "-",
+      hostId: v.hostId,
+      staffPortal: false,
       hostKyc: host?.kycStatus ?? "none",
       cityName: city(v.cityId)?.name ?? "",
       citySlug: city(v.cityId)?.slug ?? "",
@@ -295,21 +371,48 @@ export async function listModeration(tab: ModerationTab, cityId?: string, now = 
         ["Courts", vr.map((r) => `${r.name} (${r.sport}, ${r.slotLengthMins}m)`).join(", ")],
         ["Amenities", v.amenities.join(", ") || "-"],
       ],
+      tickets: [],
     });
   }
-  for (const r of rows) {
+  const needle = needleOf(opts.q);
+  const found = rows.filter(
+    (r) =>
+      (!opts.kind || r.kind === opts.kind) &&
+      (!needle || has(needle, r.title, r.hostName, r.areaName, r.categoryLabel)) &&
+      (opts.show === "featured" ? r.featured : opts.show === "attention" ? r.checks.some((c) => !c.ok) : opts.show === "edits" ? tab === "review" && pending.has(r.id) : true),
+  );
+  // The date an edit was sent in decides where it sorts, so set it before sorting; the diff itself is only worked out for the page shown.
+  for (const r of found) {
     const rev = tab === "review" ? pending.get(r.id) : undefined;
-    r.revision = rev ? { submittedAt: rev.createdAt, changes: revisionChanges((await listingInputFor(r.id, rev.hostId)).input, rev.input, areas, cats) } : null;
     if (rev) r.createdAt = rev.createdAt;
   }
   const order = (r: ModerationRow) => (tab === "live" ? (r.featured ? 0 : 1) : 0);
-  rows.sort((a, b) => order(a) - order(b) || b.createdAt.localeCompare(a.createdAt) || a.title.localeCompare(b.title));
+  found.sort((a, b) => order(a) - order(b) || b.createdAt.localeCompare(a.createdAt) || a.title.localeCompare(b.title));
+  const paged = pageOf(found, opts);
+  for (const r of paged.items) {
+    const rev = tab === "review" ? pending.get(r.id) : undefined;
+    r.revision = rev ? { submittedAt: rev.createdAt, changes: revisionChanges((await listingInputFor(r.id, rev.hostId)).input, rev.input, areas, cats) } : null;
+  }
   const all = [...listings, ...venues];
+  // The same search in the other tabs, without building their rows. `show` depends on the full row, so no numbers then.
+  const hostName = (id: string) => hosts.find((h) => h.id === id)?.brandName;
+  const names = (ids: (string | null | undefined)[]) => ids.map((id) => cats.find((c) => c.id === id)?.name).join(" ");
+  const hit = [
+    ...listings.filter(() => opts.kind !== "venue").map((l) => ({ x: l, text: [l.title, names([l.categoryId, l.subcategoryId])] })),
+    ...venues.filter(() => opts.kind !== "event").map((v) => ({ x: v, text: [v.name, `Sports ${v.sports.join(", ")}`] })),
+  ].filter(({ x, text }) => (!cityId || x.cityId === cityId) && (!needle || has(needle, ...text, hostName(x.hostId), areas.find((a) => a.id === x.areaId)?.name)));
+  const matches = opts.show
+    ? null
+    : {
+        review: hit.filter(({ x }) => x.status === "review" || (x.status === "live" && pending.has(x.id))).length,
+        live: hit.filter(({ x }) => x.status === "live").length,
+        rejected: hit.filter(({ x }) => x.status === "rejected").length,
+      };
   return {
+    matches,
     counts: { review: all.filter((x) => x.status === "review").length + pending.size, live: all.filter((x) => x.status === "live").length, rejected: all.filter((x) => x.status === "rejected").length },
     cities: cities.map((c) => ({ id: c.id, name: c.name })),
-    items: rows.slice(0, 120),
-    total: rows.length,
+    ...paged,
   };
 }
 
@@ -336,7 +439,31 @@ export async function decideListing(id: string, decision: "approve" | "reject", 
     if (paid && host.kycStatus !== "verified") throw conflict("This listing sells tickets but the host's KYC isn't verified");
   }
   const patch = { status: decision === "approve" ? ("live" as const) : ("rejected" as const), reviewNote: decision === "reject" ? note! : null };
-  return t.kind === "event" ? repo.listings.update(id, patch) : repo.venues.update(id, patch);
+  const updated = t.kind === "event" ? await repo.listings.update(id, patch) : await repo.venues.update(id, patch);
+  await tellHost(id, t.item.hostId, decision, false, note);
+  return updated;
+}
+
+/** Email the host the decision and what to do next. Never fails the decision itself. */
+async function tellHost(id: string, hostId: string, decision: "approve" | "reject", edit: boolean, note: string | undefined) {
+  try {
+    const host = await repo.hosts.byId(hostId);
+    if (!host?.email) return;
+    const l = await repo.listings.byId(id);
+    const v = l ? null : await repo.venues.byId(id);
+    const item = l ?? v;
+    if (!item) return;
+    const city = (await repo.cities.list()).find((c) => c.id === item.cityId)?.slug;
+    const live = item.status === "live";
+    const publicPath = !live ? null : l ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : city ? `/${city}/e/${l.slug}` : null) : city ? `/${city}/v/${v!.slug}` : null;
+    const paid = l
+      ? (await repo.listings.ticketTypes([id])).some((x) => x.price > 0)
+      : (await repo.venues.slotRules((await repo.venues.resources([id])).map((r) => r.id))).some((r) => r.priceBase > 0);
+    const title = l ? l.title : v!.name;
+    void queueListingDecision(host.email, { id, kind: l ? "event" : "venue", title, decision: decision === "approve" ? "approved" : "rejected", edit, note, publicPath, paid });
+  } catch (e) {
+    console.error("[host-decision]", (e as Error).message);
+  }
 }
 
 /**
@@ -350,6 +477,7 @@ export async function decideRevision(id: string, decision: "approve" | "reject",
   if (decision === "reject") {
     if (!note) throw badRequest("Tell the host what to fix");
     await repo.revisions.decide(rev.id, "rejected", note, now.toISOString());
+    await tellHost(id, rev.hostId, "reject", true, note);
     return null;
   }
   const host = await repo.hosts.byId(rev.hostId);
@@ -364,11 +492,13 @@ export async function decideRevision(id: string, decision: "approve" | "reject",
   if (!ctx || ctx.host.id !== rev.hostId) throw conflict("Nobody on the host's team can apply this edit");
   const current = (await listingInputFor(id, rev.hostId)).input;
   const merged = mergeOperational(rev.input, current);
-  return repo.transaction(async () => {
+  const saved = await repo.transaction(async () => {
     const saved = await applyListing(ctx, merged, false, id);
     await repo.revisions.decide(rev.id, "approved", note ?? null, now.toISOString());
     return saved;
   });
+  await tellHost(id, rev.hostId, "approve", true, note);
+  return saved;
 }
 
 function mergeOperational(rev: ListingInput, cur: ListingInput): ListingInput {
@@ -643,13 +773,16 @@ export async function adminRefund(id: string, refundPct: 0 | 50 | 100) {
 // Users
 // ---------------------------------------------------------------------------
 
-export async function adminUsers(q?: string) {
+export async function adminUsers(opts: PageOpts & { q?: string; role?: string; cityId?: string } = {}) {
   const [users, counts, noShows, cities] = await Promise.all([repo.users.list(), repo.bookings.countByUser(UNPAID), repo.bookings.noShowCounts(null), repo.cities.listAll()]);
-  const needle = q?.trim().toLowerCase();
-  const rows = await Promise.all(
-    users
-      .filter((u) => !needle || [u.name, u.phone].some((x) => x?.toLowerCase().includes(needle)))
-      .map(async (u) => {
+  const needle = needleOf(opts.q);
+  const found = users
+    .filter((u) => !needle || has(needle, u.name, u.phone))
+    .filter((u) => (!opts.role || u.role === opts.role) && (!opts.cityId || u.cityId === opts.cityId))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const paged = pageOf(found, opts, 50);
+  const items = await Promise.all(
+    paged.items.map(async (u) => {
         const ms = await repo.members.listByUser(u.id);
         const hosts = await Promise.all(ms.map((m) => repo.hosts.byId(m.hostId)));
         return {
@@ -663,9 +796,9 @@ export async function adminUsers(q?: string) {
           noShows: noShows.get(u.id) ?? 0,
           hostRoles: ms.map((m, i) => `${hosts[i]?.brandName ?? "?"} (${m.role})`),
         };
-      }),
+    }),
   );
-  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { ...paged, items, cities: cities.map((c) => ({ id: c.id, name: c.name })) };
 }
 
 export async function setUserRole(actor: User, id: string, role: "user" | "admin") {

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/guards";
 import { or404 } from "@/lib/or404";
@@ -53,31 +54,31 @@ export default async function ReviewsAdminPage({ searchParams }: { searchParams:
       <form method="get" action="/admin/reviews" className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-3">
         <input type="hidden" name="tab" value={query.tab ?? "unpublished"} />
         {!sources && <input name="q" defaultValue={query.q ?? ""} placeholder="Search author or text" className={cn(sel, "min-w-[14rem] flex-1")} />}
-        <select name="kind" defaultValue={query.kind ?? ""} className={sel} aria-label="Reviewed thing">
+        <Select name="kind" defaultValue={query.kind ?? ""} className={sel} aria-label="Reviewed thing">
           <option value="">Venues, events, brands, places</option>
           {REVIEW_TARGET_KINDS.map((k) => (
             <option key={k} value={k}>
               {REVIEW_TARGET_LABEL[k]}s
             </option>
           ))}
-        </select>
-        <select name="source" defaultValue={query.source ?? ""} className={sel} aria-label="Source">
+        </Select>
+        <Select name="source" defaultValue={query.source ?? ""} className={sel} aria-label="Source">
           <option value="">Any source</option>
           {REVIEW_SOURCES.map((s) => (
             <option key={s} value={s}>
               {REVIEW_SOURCE_LABEL[s]}
             </option>
           ))}
-        </select>
+        </Select>
         {!sources && (
-          <select name="rating" defaultValue={query.rating ?? ""} className={sel} aria-label="Stars">
+          <Select name="rating" defaultValue={query.rating ?? ""} className={sel} aria-label="Stars">
             <option value="">Any stars</option>
             {[5, 4, 3, 2, 1].map((n) => (
               <option key={n} value={n}>
                 {n} star{n === 1 ? "" : "s"}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         {query.target && <input type="hidden" name="target" value={query.target} />}
         <button className={buttonVariants({ size: "sm" })}>Filter</button>

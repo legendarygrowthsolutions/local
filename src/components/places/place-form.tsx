@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -103,13 +104,13 @@ export function PlaceForm({ place, photos: initialPhotos, admin, saving, onSave,
         </Field>
         {admin && (
           <Field label="Type">
-            <select className={input} value={v.type} onChange={(e) => set({ type: e.target.value as PlaceType })}>
+            <Select className={input} value={v.type} onChange={(val) => set({ type: val as PlaceType })}>
               {PLACE_TYPE_IDS.map((t) => (
                 <option key={t} value={t}>
                   {PLACE_TYPES[t].label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         )}
         <Field label="Address" className="sm:col-span-2">
@@ -131,14 +132,14 @@ export function PlaceForm({ place, photos: initialPhotos, admin, saving, onSave,
           <input className={input} value={v.instagram} onChange={(e) => set({ instagram: e.target.value })} maxLength={60} placeholder="@handle" />
         </Field>
         <Field label="Price range">
-          <select className={input} value={v.priceRange} onChange={(e) => set({ priceRange: Number(e.target.value) })}>
+          <Select className={input} value={v.priceRange} onChange={(val) => set({ priceRange: Number(val) })}>
             <option value={0}>Not set</option>
             {[1, 2, 3, 4].map((n) => (
               <option key={n} value={n}>
                 {"₹".repeat(n)}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Cuisines (comma separated)">
           <input className={input} value={v.cuisines} onChange={(e) => set({ cuisines: e.target.value })} placeholder="North Indian, Chinese" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Download, Plus, Search } from "lucide-react";
@@ -65,14 +66,14 @@ export function HostBookings({ access, settings, fixedTarget }: { access: HostAc
           </Chip>
         ))}
         {!fixedTarget && (
-          <select value={target} onChange={(e) => setTarget(e.target.value)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
+          <Select value={target} onChange={(val) => setTarget(val)} className="h-10 max-w-64 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Filter by listing">
             <option value="">All listings</option>
             {data?.targets.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.title}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         <label className="relative ml-auto min-w-48 flex-1 md:max-w-xs md:flex-none">
           <span className="sr-only">Search bookings</span>

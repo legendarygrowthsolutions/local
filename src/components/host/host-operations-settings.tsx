@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -65,17 +66,17 @@ function AlertsCard({ s, g, onSave, saving }: { s: HostSettings["alerts"]; g: Ho
             </button>
             {quiet && (
               <>
-                <select aria-label="Quiet from" className="h-10 rounded-xl border border-line-strong bg-surface px-2 text-sm" value={a.quietFromMins ?? 0} onChange={(e) => setA({ ...a, quietFromMins: Number(e.target.value) })}>
+                <Select aria-label="Quiet from" className="h-10 rounded-xl border border-line-strong bg-surface px-2 text-sm" value={a.quietFromMins ?? 0} onChange={(val) => setA({ ...a, quietFromMins: Number(val) })}>
                   {quietTimes.map((t) => (
                     <option key={t.value} value={t.value}>{t.label}</option>
                   ))}
-                </select>
+                </Select>
                 <span className="text-sm text-muted">to</span>
-                <select aria-label="Quiet until" className="h-10 rounded-xl border border-line-strong bg-surface px-2 text-sm" value={a.quietToMins ?? 0} onChange={(e) => setA({ ...a, quietToMins: Number(e.target.value) })}>
+                <Select aria-label="Quiet until" className="h-10 rounded-xl border border-line-strong bg-surface px-2 text-sm" value={a.quietToMins ?? 0} onChange={(val) => setA({ ...a, quietToMins: Number(val) })}>
                   {quietTimes.map((t) => (
                     <option key={t.value} value={t.value}>{t.label}</option>
                   ))}
-                </select>
+                </Select>
               </>
             )}
           </div>
@@ -254,10 +255,10 @@ function ExtrasCard({ s, onSave, saving }: { s: HostSettings["extras"]; onSave: 
           <input type="number" min={0} className={inputCls} value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
         </Field>
         <Field label="Charged">
-          <select className={inputCls} value={draft.per} onChange={(e) => setDraft({ ...draft, per: e.target.value as "booking" | "hour" })}>
+          <Select className={inputCls} value={draft.per} onChange={(val) => setDraft({ ...draft, per: val as "booking" | "hour" })}>
             <option value="booking">per booking</option>
             <option value="hour">per hour</option>
-          </select>
+          </Select>
         </Field>
         <Button type="button" variant="secondary" onClick={add} disabled={!draft.name.trim() || draft.price === "" || list.length >= 30}>
           <Plus className="size-4" /> Add

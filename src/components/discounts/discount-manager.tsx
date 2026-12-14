@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BadgePercent, Plus, Trash2, Users, X } from "lucide-react";
@@ -223,12 +224,12 @@ export function DiscountManager({ view, api, fixedListingId }: { view: Discounts
           <>
             <div className="flex flex-wrap items-center gap-2">
               <input className={cn(input, "max-w-xs")} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search number or name" aria-label="Search members" />
-              <select className={cn(input, "w-auto")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Show tag">
+              <Select className={cn(input, "w-auto")} value={filter} onChange={(val) => setFilter(val)} aria-label="Show tag">
                 <option value="">All tags ({view.members.length})</option>
                 {view.tags.filter((t) => view.members.some((m) => m.tags.includes(t))).map((t) => (
                   <option key={t} value={t}>{tagLabel(t)} ({view.members.filter((m) => m.tags.includes(t)).length})</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
               <table className="w-full min-w-[520px] text-sm">
@@ -310,11 +311,11 @@ export function DiscountManager({ view, api, fixedListingId }: { view: Discounts
             {!platform && (
               <label className="flex flex-col gap-1.5">
                 <span className={label}>Event</span>
-                <select className={input} value={draft.listingId} onChange={(e) => setDraft({ ...draft, listingId: e.target.value, boothIds: [] })}>
+                <Select className={input} value={draft.listingId} onChange={(val) => setDraft({ ...draft, listingId: val, boothIds: [] })}>
                   {draft.target === "tickets" && <option value="">All my events</option>}
                   {draft.target === "stall" && !event && <option value="">Pick an event</option>}
                   {(draft.target === "stall" ? stallEvents : view.listings).map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-                </select>
+                </Select>
               </label>
             )}
 

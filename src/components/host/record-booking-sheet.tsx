@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { HostBookingInput, HostAccess, HostSettings } from "@/contracts";
@@ -102,27 +103,27 @@ function RecordForm({ open, onOpenChange, preset, settings, access }: { open: bo
           <>
             {venues.length > 1 && (
               <Field label="Venue">
-                <select className={inputCls} value={sched?.venueId ?? ""} onChange={(e) => (setVenue(e.target.value), setResourceId(undefined), setStartMins(undefined))}>
+                <Select className={inputCls} value={sched?.venueId ?? ""} onChange={(val) => (setVenue(val), setResourceId(undefined), setStartMins(undefined))}>
                   {venues.map((v) => (
                     <option key={v.id} value={v.id}>{v.name}</option>
                   ))}
-                </select>
+                </Select>
               </Field>
             )}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Court">
-                <select className={inputCls} value={res?.resource.id ?? ""} onChange={(e) => (setResourceId(e.target.value), setStartMins(undefined))}>
+                <Select className={inputCls} value={res?.resource.id ?? ""} onChange={(val) => (setResourceId(val), setStartMins(undefined))}>
                   {sched?.resources.map((r) => (
                     <option key={r.resource.id} value={r.resource.id}>{r.resource.name} · {r.resource.sport.replace("-", " ")}</option>
                   ))}
-                </select>
+                </Select>
               </Field>
               <Field label="Date">
-                <select className={inputCls} value={date} onChange={(e) => (setDate(e.target.value), setStartMins(undefined))}>
+                <Select className={inputCls} value={date} onChange={(val) => (setDate(val), setStartMins(undefined))}>
                   {dates.map((d) => (
                     <option key={d} value={d}>{formatDate(d)}</option>
                   ))}
-                </select>
+                </Select>
               </Field>
             </div>
             <Field label="Start">
@@ -152,20 +153,20 @@ function RecordForm({ open, onOpenChange, preset, settings, access }: { open: bo
         ) : (
           <>
             <Field label="Event">
-              <select className={inputCls} value={listingId} onChange={(e) => (setListingId(e.target.value), setSessionId(""), setTickets({}))}>
+              <Select className={inputCls} value={listingId} onChange={(val) => (setListingId(val), setSessionId(""), setTickets({}))}>
                 <option value="">Choose an event</option>
                 {events.map((l) => (
                   <option key={l.id} value={l.id}>{l.title}</option>
                 ))}
-              </select>
+              </Select>
             </Field>
             {inv && inv.sessions.length > 1 && (
               <Field label="Date">
-                <select className={inputCls} value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
+                <Select className={inputCls} value={sessionId} onChange={(val) => setSessionId(val)}>
                   {inv.sessions.map((s) => (
                     <option key={s.id} value={s.id}>{formatWhen(s.startsAt)} · {s.remaining} left</option>
                   ))}
-                </select>
+                </Select>
               </Field>
             )}
             {inv && (

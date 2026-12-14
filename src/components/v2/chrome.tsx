@@ -122,6 +122,7 @@ export function FooterV2({ city, cityName, home, categories }: { city: string; c
       links: [
         { href: "/for-hosts", label: "For hosts" },
         { href: "/blog", label: "Blog" },
+        { href: "/mr-stubb", label: "Meet Mr Stubb" },
         { href: "/contact", label: "Contact" },
         { href: "/legal", label: "Terms and privacy" },
       ],

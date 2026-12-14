@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useState } from "react";
 import { ExternalLink, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
@@ -244,14 +245,14 @@ function ReviewForm({
       {target?.kind === "venue" && (target.courts?.length ?? 0) > 0 && (
         <label className={label}>
           Court (optional)
-          <select value={resourceId} onChange={(e) => setResourceId(e.target.value)} className={field}>
+          <Select value={resourceId} onChange={(val) => setResourceId(val)} className={field}>
             <option value="">The venue as a whole</option>
             {target.courts!.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       <div className={label}>
@@ -279,13 +280,13 @@ function ReviewForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>
           Source
-          <select value={source} onChange={(e) => setSource(e.target.value as ReviewSource)} className={field}>
+          <Select value={source} onChange={(val) => setSource(val as ReviewSource)} className={field}>
             {REVIEW_SOURCES.map((s) => (
               <option key={s} value={s}>
                 {REVIEW_SOURCE_LABEL[s]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className={label}>
           Source id (optional)

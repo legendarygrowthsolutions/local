@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -266,13 +267,13 @@ export function GuideEditor({
           </Label>
           <div className="grid gap-3 md:grid-cols-3">
             <Label title="City" hint={linked ? "Remove linked listings to change city" : undefined}>
-              <select className={input} value={d.cityId} disabled={linked} onChange={(e) => set({ cityId: e.target.value, items: d.items.map((it) => (it.kind === "place" ? { ...it, areaId: "" } : it)) })}>
+              <Select className={input} value={d.cityId} disabled={linked} onChange={(val) => set({ cityId: val, items: d.items.map((it) => (it.kind === "place" ? { ...it, areaId: "" } : it)) })}>
                 {cities.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Label>
             <Label title="URL slug" hint={`/${cities.find((c) => c.id === d.cityId)?.slug ?? "city"}/guide/${d.slug || "…"}`}>
               <input
@@ -285,14 +286,14 @@ export function GuideEditor({
               />
             </Label>
             <Label title="Category" hint="Fills the “Happening soon” rail">
-              <select className={input} value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+              <Select className={input} value={d.categoryId} onChange={(val) => set({ categoryId: val })}>
                 <option value="">None</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Label>
           </div>
           <Label title="Intro" hint="Plain text. Leave a blank line between paragraphs; lines starting with “- ” become a list.">
@@ -327,14 +328,14 @@ export function GuideEditor({
                           <input className={input} value={it.name} onChange={(e) => setItem(it.key, { name: e.target.value })} />
                         </Label>
                         <Label title="Area">
-                          <select className={input} value={it.areaId} onChange={(e) => setItem(it.key, { areaId: e.target.value })}>
+                          <Select className={input} value={it.areaId} onChange={(val) => setItem(it.key, { areaId: val })}>
                             <option value="">—</option>
                             {cityAreas.map((a) => (
                               <option key={a.id} value={a.id}>
                                 {a.name}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </Label>
                       </div>
                       <Label title="Address">

@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { AnimatePresence, m } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -150,13 +151,13 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
               <ClaimSuggestion name={v.brandName} cityId={v.cityId} />
               <div className="grid grid-cols-2 gap-2">
                 <Field label="City" error={errors.cityId}>
-                  <select className={input} value={v.cityId} onChange={(e) => set({ cityId: e.target.value })}>
+                  <Select className={input} value={v.cityId} onChange={(val) => set({ cityId: val })}>
                     {cities.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Instagram / site" error={errors.instagram ?? errors.website}>
                   <input className={input} value={social} onChange={(e) => setSocial(e.target.value)} placeholder="@handle" />
@@ -187,13 +188,13 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
             <>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="How often do you host?">
-                  <select className={input} value={v.expectedPerMonth} onChange={(e) => set({ expectedPerMonth: e.target.value as HostApplicationInput["expectedPerMonth"] })}>
+                  <Select className={input} value={v.expectedPerMonth} onChange={(val) => set({ expectedPerMonth: val as HostApplicationInput["expectedPerMonth"] })}>
                     {["1–2", "3–5", "6–10", "10+"].map((o) => (
                       <option key={o} value={o}>
                         {o} {v.type === "venue" ? "courts" : "per month"}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               </div>
               <div className="grid gap-5 sm:grid-cols-2">

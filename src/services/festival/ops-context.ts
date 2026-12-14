@@ -1,5 +1,5 @@
 import "server-only";
-import { OPS_PERMISSIONS, type Booth, type EventStaff, type FestivalConfig, type Host, type Listing, type OpsEventSummary, type OpsPermission, type User } from "@/contracts";
+import { HOST_PERMISSIONS, OPS_PERMISSIONS, type Booth, type EventStaff, type FestivalConfig, type Host, type Listing, type OpsEventSummary, type OpsPermission, type User } from "@/contracts";
 import { repo } from "@/repositories";
 import { conflict, forbidden, notFound } from "../errors";
 import { festivalOf } from "./config";
@@ -9,7 +9,8 @@ import { memberPermissions } from "../host-permissions";
  * Who is operating an event in the staff portal (`/ops`), and what they may do.
  *
  * - Managers: the host's owner, and host members whose scope covers the listing. Every permission,
- *   every booth. They have no `event_staff` row (`staff` is null).
+ *   every booth. They have no `event_staff` row (`staff` is null). Superadmins count as managers of
+ *   every event (nothing is stored for it; what they do is recorded under their own account).
  * - Event staff: an active `event_staff` row for the listing, matched by account or, the first time,
  *   by phone (the row is then bound to the account). Their permissions and booths are the row's.
  * Anyone else has no access (null).
@@ -25,21 +26,25 @@ export interface OpsContext {
   permissions: OpsPermission[];
   /** Booths this operator may work; null = every booth. */
   boothIds: string[] | null;
+  /** A superadmin who isn't on this event's team, working it as a manager (or as one of its staff: `asStaff`). */
+  adminView?: boolean;
+  /**
+   * A superadmin using the portal as one of the event's staff: that person's booths and permissions,
+   * so they see exactly what the staff member sees. What they do is still recorded under their own
+   * account, and "My shift" shows their own takings, not the staff member's.
+   */
+  asStaff?: boolean;
 }
 
 /** The host-team membership that lets this person run the event in the portal: in scope, and a role with Event tools. */
 async function managerMembership(user: User, listing: Listing, host?: Host | null) {
   const members = await repo.members.listByUser(user.id); // active memberships only
   const m = members.find((x) => x.hostId === listing.hostId && (x.role === "owner" || x.scope === null || x.scope.includes(listing.id)));
-  if (!m) return null;
-  const h = host ?? (await repo.hosts.byId(listing.hostId));
-  if (!h) return null;
-  const perms = await memberPermissions(h, m);
-  return perms.has("event_setup") ? { member: m, perms } : null;
-}
-
-async function managesListing(user: User, listing: Listing, host?: Host | null) {
-  return (await managerMembership(user, listing, host)) !== null;
+  const h = m ? (host ?? (await repo.hosts.byId(listing.hostId))) : null;
+  const perms = m && h ? await memberPermissions(h, m) : null;
+  if (m && perms?.has("event_setup")) return { member: m, perms };
+  // A superadmin who isn't on the team (or whose role there lacks Event tools) still gets in, with everything.
+  return user.role === "admin" ? { member: null, perms: new Set(HOST_PERMISSIONS) } : null;
 }
 
 /** Rupee totals in the portal's stats for a host-team manager: their role needs See money. */
@@ -47,14 +52,23 @@ export async function managerSeesMoney(user: User, listing: Listing) {
   return !!(await managerMembership(user, listing))?.perms.has("money");
 }
 
-/** The operator's context for one event, or null when the listing isn't a festival or they have no role in it. */
-export async function resolveOpsContext(user: User, listingId: string): Promise<OpsContext | null> {
+/**
+ * The operator's context for one event, or null when the listing isn't a festival or they have no role in it.
+ * `asStaffId` (a cookie the superadmin console sets) is honoured only for a superadmin who isn't on the team.
+ */
+export async function resolveOpsContext(user: User, listingId: string, asStaffId?: string | null): Promise<OpsContext | null> {
   const listing = await repo.listings.byId(listingId);
   const festival = listing ? festivalOf(listing) : null;
   if (!listing || !festival) return null;
   const host = await repo.hosts.byId(listing.hostId);
   if (!host) return null;
-  if (await managesListing(user, listing, host)) return { user, listing, host, festival, staff: null, isManager: true, permissions: [...OPS_PERMISSIONS], boothIds: null };
+  const manager = await managerMembership(user, listing, host);
+  if (manager && !manager.member && asStaffId) {
+    const as = await repo.festival.staff.byId(asStaffId);
+    if (as && as.listingId === listingId && as.status === "active")
+      return { user, listing, host, festival, staff: as, isManager: false, permissions: as.permissions, boothIds: as.boothIds, adminView: true, asStaff: true };
+  }
+  if (manager) return { user, listing, host, festival, staff: null, isManager: true, permissions: [...OPS_PERMISSIONS], boothIds: null, ...(manager.member ? {} : { adminView: true }) };
 
   let staff = (await repo.festival.staff.byUser(user.id)).find((s) => s.listingId === listingId && s.status === "active") ?? null;
   if (!staff) {
@@ -100,6 +114,7 @@ export async function opsBooth(ctx: OpsContext, boothId: string, permission?: Op
 /** The events this person can open in the staff portal: festivals they manage, plus those they are active staff at. Soonest first. */
 export async function opsEventsFor(user: User): Promise<OpsEventSummary[]> {
   const listings = new Map<string, Listing>();
+  if (user.role === "admin") for (const l of await repo.listings.listAll()) listings.set(l.id, l);
   for (const m of await repo.members.listByUser(user.id)) {
     const host = await repo.hosts.byId(m.hostId);
     if (!host || !(await memberPermissions(host, m)).has("event_setup")) continue;

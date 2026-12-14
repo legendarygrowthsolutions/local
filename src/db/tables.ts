@@ -49,6 +49,8 @@ export interface ListingsTable {
   lng: number | null; ageLimit: string; languages: Json; tags: Json; thingsToKnow: Json; externalUrl: string | null; status: string;
   featuredRank: number | null; formFields: Json; createdAt: string; reviewNote: string | null;
   visibility: string; shareToken: string | null; inviteOnly: Bool;
+  /** See 0035_listing_password: scrypt hash of the share link's password (null = none). Only repo.listings.setPasswordHash writes it. */
+  passwordHash?: string | null;
   /** See 0013_content_updated_at; null on older rows, set by the repository. */
   updatedAt?: string | null;
   /** See 0014_reviews: blended rating (null = none) and how many ratings it is from. Set by repo.ratings only. */

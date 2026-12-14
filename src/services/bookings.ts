@@ -17,6 +17,7 @@ import { rateLimit } from "./rate-limit";
 import { assertCouponUsable } from "./coupons";
 import { assertDiscountStillValid, bookingHostId, ticketDiscount } from "./discounts";
 import { isBookableByLink, isPublic } from "./visibility";
+import { isUnlocked, passwordRequired } from "./private-access";
 import { cancelWithRefund, confirmCheckout } from "./payments";
 import { buildFestivalLines, ensureEntitlements, isFestival, revokeEntitlements } from "./festival";
 import { daysLabel, groupByDay, type FestivalDayGroup } from "@/features/booking/festival-format";
@@ -57,11 +58,12 @@ async function festivalListingOf(b: Pick<Booking, "listingId">) {
  * Hold seats or a court slot. Availability is re-checked and the hold inserted in one transaction,
  * so two people can't both get the last seat.
  */
-export async function holdBooking(userId: string, req: HoldRequest, now = new Date()): Promise<Booking> {
+/** `unlock` is the guest's proof for a password-protected private event (lib/private-unlock.ts readUnlock). */
+export async function holdBooking(userId: string, req: HoldRequest, now = new Date(), unlock: string | null = null): Promise<Booking> {
   await rateLimit(`hold:${userId}`, 30, 10 * 60_000, "You're doing that a lot. Please wait a few minutes.", now);
   for (let attempt = 0; ; attempt++) {
     try {
-      const b = await repo.transaction(() => holdOnce(userId, req, now));
+      const b = await repo.transaction(() => holdOnce(userId, req, now, unlock));
       // Free places are confirmed on the spot; paid ones are confirmed by the payment.
       if (b.status === "confirmed") await grantEntitlements(b.id);
       if (b.status === "confirmed" || b.status === "requested") queueNotification(b.id, "confirmed", { actor: "guest" });
@@ -74,7 +76,7 @@ export async function holdBooking(userId: string, req: HoldRequest, now = new Da
   }
 }
 
-async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Booking> {
+async function holdOnce(userId: string, req: HoldRequest, now: Date, unlock: string | null): Promise<Booking> {
   // A new hold for the same listing/venue replaces any earlier unpaid one (e.g. Back from review).
   await repo.bookings.releaseHolds(userId, req.targetId);
   if ((await repo.bookings.countLiveHolds(userId)) >= MAX_LIVE_HOLDS)
@@ -118,6 +120,7 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date): Promise<Bo
   if (listing.visibility === "private") {
     const host = await repo.hosts.byId(listing.hostId);
     if (!host || !isBookableByLink(listing, host, req.shareToken)) throw notFound("Listing not found");
+    if (!(await isUnlocked(listing, unlock))) throw passwordRequired();
   } else if (!(await isPublic(listing))) throw notFound("Listing not found");
   const tpl = (await repo.templates.byId(listing.templateId))!;
   // A multi-day event prices per-day entry, add-ons and passes together; there is no single date (`req.sessionId` is ignored).

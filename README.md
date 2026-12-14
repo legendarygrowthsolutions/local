@@ -127,6 +127,7 @@ Set `DEV=1` to run the whole app without any provider accounts: login codes are 
 
 1. Set `AUTH_SECRET`, a production `DATABASE_URL`, `NEXT_PUBLIC_SITE_URL` (canonical URLs, sitemap, OG images; read at build time), and `TRUSTED_IP_HEADER` if you're behind a proxy.
    - `SUPERADMIN_PHONES`: the mobile number(s) that become superadmin on sign-in. That's how the first admin gets in; promote others at `/admin/users`.
+   - `ADMIN_ALERT_EMAIL_TO`: who is emailed when a listing is sent for review or a live one is edited (comma-separated; defaults to the contact inbox). Hosts are emailed each decision, with next steps, at the address on their profile (`src/services/review-emails.ts`). Both need `RESEND_API_KEY`.
    - `NEXT_PUBLIC_SUPPORT_EMAIL`: the support and grievance address shown in the terms and privacy policy (`/legal`). Defaults to `support@` your domain. The legal copy names Legendary Growth Solutions LLP, Nagpur (`COMPANY` in `src/lib/utils.ts`), and is a draft for your lawyer to review.
    - Optional: `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY` (Maps Embed API) shows a map on listing pages; without it they show the address and a directions link.
    - Leave `DEV` unset.

@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -135,17 +136,17 @@ function Shell() {
                 {state.booths.length > 1 ? (
                   <label className="min-w-0 flex-1">
                     <span className="sr-only">Booth</span>
-                    <select
+                    <Select
                       value={booth?.id ?? ""}
                       disabled={locked}
-                      onChange={(e) => {
-                        setBooth(e.target.value);
-                        // Don't keep focus: a card read while a select is focused would type-ahead to another booth.
-                        e.target.blur();
+                      onChange={(val) => {
+                        setBooth(val);
+                        // Don't keep focus on the dropdown: a card read lands as typing, and must not reopen or re-pick it.
+                        requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.blur());
                       }}
                       className="h-12 w-full rounded-xl border border-line-strong bg-field px-3 text-base font-semibold outline-none focus:border-brand">
                       {state.booths.map((b) => <option key={b.id} value={b.id}>{b.name} ({BOOTH_WORD[b.type]})</option>)}
-                    </select>
+                    </Select>
                   </label>
                 ) : (
                   <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-xl bg-field px-3 text-base font-semibold">{booth ? `${booth.name} (${BOOTH_WORD[booth.type]})` : "No booth"}</p>

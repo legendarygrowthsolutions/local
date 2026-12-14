@@ -8,6 +8,7 @@ import { formatDate, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useAdminAction } from "./use-admin-action";
 import { HostGateway, type GatewayInfo } from "./host-gateway";
+import { openHostAction } from "@/app/admin/host-view-actions";
 
 const DOC: Record<string, string> = { pan: "PAN card", bank: "Bank proof", gst: "GST certificate", id_proof: "ID proof" };
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -115,6 +116,14 @@ export function HostDetail({ host }: { host: Row }) {
         <a href={`https://instagram.com/${host.instagram.replace("@", "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-brand">
           Check {host.instagram} <ExternalLink className="size-3.5" />
         </a>
+      )}
+
+      {host.status === "approved" && (
+        <form action={openHostAction.bind(null, host.id, "/host")}>
+          <button type="submit" className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-brand">
+            Open their host console <ExternalLink className="size-3.5" />
+          </button>
+        </form>
       )}
 
       {host.status === "approved" && <HostGateway hostId={host.id} brandName={host.brandName} gateway={host.gateway} />}

@@ -72,6 +72,8 @@ export const ListingSchema = z.object({
   visibility: z.enum(["public", "private"]),
   shareToken: z.string().nullable(),
   inviteOnly: z.boolean(),
+  /** A private event whose share link also asks for a password. Read-only: set by repo.listings.setPasswordHash. */
+  hasPassword: z.boolean().optional(),
   /** Blended rating from this entity's own rating summaries (see contracts/review). Read-only: set by repo.ratings. */
   rating: z.number().nullable().optional(),
   ratingCount: z.number().optional(),

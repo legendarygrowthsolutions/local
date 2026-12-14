@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -601,23 +602,23 @@ export function PostEditor({
 
         <section className={card}>
           <Label title="Author" hint={<Link href="/admin/blog/authors" className="text-brand hover:underline">Manage authors</Link>}>
-            <select className={input} value={d.authorId} onChange={(e) => set({ authorId: e.target.value })}>
+            <Select className={input} value={d.authorId} onChange={(val) => set({ authorId: val })}>
               {authors.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Label>
           <Label title="Category" hint={<Link href="/admin/blog/categories" className="text-brand hover:underline">Manage categories</Link>}>
-            <select className={input} value={d.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+            <Select className={input} value={d.categoryId} onChange={(val) => set({ categoryId: val })}>
               <option value="">None</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Label>
           <div className="flex flex-col gap-1.5">
             <span className="flex items-baseline justify-between text-sm font-semibold">

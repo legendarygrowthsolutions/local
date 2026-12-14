@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 import { Building2, Pencil, Plus, ShieldCheck, Ticket, Trash2, UserPlus, X } from "lucide-react";
@@ -41,14 +42,14 @@ function PermissionPicker({ value, onChange }: { value: HostPermission[]; onChan
 /** "Manager (built-in)" plus the owner's roles. */
 function RoleSelect({ roles, value, onChange, id }: { roles: TeamRole[]; value: string | null; onChange: (v: string | null) => void; id?: string }) {
   return (
-    <select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="h-12 w-full rounded-xl border border-line-strong bg-surface px-3 text-sm font-medium outline-none focus:border-brand">
+    <Select id={id} value={value ?? ""} onChange={(val) => onChange(val || null)} className="h-12 w-full rounded-xl border border-line-strong bg-surface px-3 text-sm font-medium outline-none focus:border-brand">
       <option value="">Manager (built-in)</option>
       {roles.map((r) => (
         <option key={r.id} value={r.id}>
           {r.name}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 

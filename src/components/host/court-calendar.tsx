@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Ban, CalendarRange, Lock, Plus, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -48,13 +49,13 @@ export function CourtCalendar({ access, settings }: { access: HostAccess; settin
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {data.venues.length > 1 && (
-          <select value={data.venueId} onChange={(e) => setVenue(e.target.value)} className="h-10 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Venue">
+          <Select value={data.venueId} onChange={(val) => setVenue(val)} className="h-10 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold outline-none" aria-label="Venue">
             {data.venues.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto" role="radiogroup" aria-label="Date">
           {data.dates.map((d) => {

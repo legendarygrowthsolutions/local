@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -99,12 +100,12 @@ export function Booths({ setup, onSetup }: Props) {
                     {b.type === "activity" && (
                       <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-semibold">Takes one credit of</span>
-                        <select value={b.itemKey ?? ""} disabled={busy} onChange={(e) => e.target.value && run(() => festivalApi.updateBooth(id, b.id, { itemKey: e.target.value }), "Booth updated")} className={selectCls}>
+                        <Select value={b.itemKey ?? ""} disabled={busy} onChange={(val) => val && run(() => festivalApi.updateBooth(id, b.id, { itemKey: val }), "Booth updated")} className={selectCls}>
                           {!addons.some((a) => a.itemKey === b.itemKey) && <option value="">{b.itemKey ? `${b.itemKey} (not in the price list)` : "Choose an add-on"}</option>}
                           {addons.map((a) => (
                             <option key={a.itemKey} value={a.itemKey}>{a.name}</option>
                           ))}
-                        </select>
+                        </Select>
                       </label>
                     )}
                   </li>
@@ -162,12 +163,12 @@ export function Booths({ setup, onSetup }: Props) {
               ) : (
                 <label className="flex flex-col gap-1.5">
                   <span className="text-sm font-semibold">Which add-on does it take?</span>
-                  <select value={editing.itemKey ?? ""} onChange={(e) => setEditing({ ...editing, itemKey: e.target.value || null })} className={cn(selectCls, "h-11")}>
+                  <Select value={editing.itemKey ?? ""} onChange={(val) => setEditing({ ...editing, itemKey: val || null })} className={cn(selectCls, "h-11")}>
                     <option value="">Choose an add-on</option>
                     {addons.map((a) => (
                       <option key={a.itemKey} value={a.itemKey}>{a.name}</option>
                     ))}
-                  </select>
+                  </Select>
                   <span className="text-xs text-muted">Each tap or scan here uses one of the guest&apos;s credits for it.</span>
                 </label>
               ))}
@@ -211,9 +212,9 @@ export function Booths({ setup, onSetup }: Props) {
                 {editing.kotMode !== "off" && (
                   <label className="mt-1 flex items-center gap-2">
                     <span className="text-sm">Copies per order</span>
-                    <select value={editing.kotCopies} onChange={(e) => setEditing({ ...editing, kotCopies: Number(e.target.value) })} className={cn(selectCls, "h-11 w-20")} aria-label="Copies per order">
+                    <Select value={editing.kotCopies} onChange={(val) => setEditing({ ...editing, kotCopies: Number(val) })} className={cn(selectCls, "h-11 w-20")} aria-label="Copies per order">
                       {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
+                    </Select>
                     <span className="text-xs text-muted">e.g. 2 = kitchen + customer</span>
                   </label>
                 )}

@@ -16,5 +16,5 @@ export default async function FestivalSetupPage({ params }: { params: Promise<{ 
     if (e instanceof ServiceError && e.status === 403) redirect("/host?denied=1");
     throw e;
   });
-  return <FestivalSetupScreen initial={setup} />;
+  return <FestivalSetupScreen initial={setup} adminView={!!ctx.adminView} />;
 }

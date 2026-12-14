@@ -506,6 +506,9 @@ export interface Repository {
     bySlug(cityId: string, slug: string): Promise<Listing | null>;
     byId(id: string): Promise<Listing | null>;
     byShareToken(token: string): Promise<Listing | null>;
+    /** The share link's password hash (null = no password). Never part of a Listing. */
+    passwordHash(listingId: string): Promise<string | null>;
+    setPasswordHash(listingId: string, hash: string | null): Promise<void>;
     sessions(listingIds: string[]): Promise<Session[]>;
     ticketTypes(listingIds: string[]): Promise<TicketType[]>;
     listByHost(hostId: string): Promise<Listing[]>;

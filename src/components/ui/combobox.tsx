@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -25,37 +25,58 @@ function useDebounced<T>(value: T, ms: number) {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+const GAP = 6;
+const EDGE = 8;
+
 /**
- * A dropdown drawn by us (never the browser's own select): a button that opens a list under it,
- * with a search box when `searchable`. Search is debounced. Arrow keys move, Enter picks, Escape closes.
+ * A dropdown drawn by us (never the browser's own select): a button that opens a list under it, with a
+ * debounced search box. Arrow keys move, Enter picks, Escape closes.
+ *
+ * The list is a popover: it sits in the browser's top layer, so a scrolling table, a card with clipped
+ * corners or a sheet can't cut it off. It opens upward when there is no room below.
  */
 export function Combobox({
   id,
   value,
   onChange,
   options,
-  searchable = false,
+  searchable = true,
+  disabled = false,
+  bare = false,
   placeholder = "Choose",
   searchPlaceholder = "Search",
   emptyText = "Nothing matches",
   label,
   className,
+  triggerClassName,
+  triggerLabel,
+  title,
 }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
   options: ComboOption[];
   searchable?: boolean;
+  disabled?: boolean;
+  /** No wrapper box of its own: the button is laid out by its parent, sized by `triggerClassName` (see Select). */
+  bare?: boolean;
   placeholder?: string;
   searchPlaceholder?: string;
   emptyText?: string;
   /** Accessible name for the list. */
   label: string;
   className?: string;
+  /** Overrides the button's size and look (height, width, radius, text). */
+  triggerClassName?: string;
+  /** Names the button itself, for a dropdown with no visible label beside it. */
+  triggerLabel?: string;
+  title?: string;
 }) {
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -78,6 +99,7 @@ export function Combobox({
     if (!o) return;
     onChange(o.value);
     close();
+    trigger.current?.focus();
   };
 
   // Close on a tap outside.
@@ -91,6 +113,33 @@ export function Combobox({
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  // Put the list in the top layer and pin it to the button.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const btn = trigger.current;
+    if (!open || !el || !btn) return;
+    if (el.showPopover && !el.matches(":popover-open")) el.showPopover();
+    const place = () => {
+      const r = btn.getBoundingClientRect();
+      const width = Math.min(Math.max(r.width, 208), window.innerWidth - EDGE * 2);
+      const below = window.innerHeight - r.bottom - GAP - EDGE;
+      const above = r.top - GAP - EDGE;
+      const up = below < Math.min(el.scrollHeight, 240) && above > below;
+      el.style.width = `${width}px`;
+      el.style.left = `${Math.max(EDGE, Math.min(r.left, window.innerWidth - width - EDGE))}px`;
+      el.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+      el.style.top = up ? "auto" : `${r.bottom + GAP}px`;
+      el.style.bottom = up ? `${window.innerHeight - r.top + GAP}px` : "auto";
+    };
+    // Re-pin every frame while open: the button moves with page scroll, a sheet sliding in, or a resize.
+    let frame = requestAnimationFrame(function follow() {
+      place();
+      frame = requestAnimationFrame(follow);
+    });
+    place();
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   // Keep the highlighted row in view while moving with the keyboard, and on opening.
@@ -119,35 +168,51 @@ export function Combobox({
       e.preventDefault();
       e.stopPropagation(); // close the list, not the sheet around it
       close();
+      trigger.current?.focus();
     }
   };
 
   return (
-    <div ref={root} className={cn("relative", className)} onKeyDown={onKey}>
+    <div ref={root} className={bare ? "contents" : cn("relative", className)} onKeyDown={onKey}>
       <button
+        ref={trigger}
         id={id}
         type="button"
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
+        aria-label={triggerLabel}
+        title={title}
+        disabled={disabled}
         onClick={() => (open ? close() : show())}
         className={cn(
-          "flex h-12 w-full items-center justify-between gap-2 rounded-xl border bg-surface px-3.5 text-left text-[15px] outline-none transition-[border-color,box-shadow]",
-          open ? "border-brand shadow-[0_0_0_3px_var(--color-tint)]" : "border-line-strong hover:border-ink/30 focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-tint)]",
+          "h-12 items-center justify-between gap-2 rounded-xl border border-line-strong bg-surface px-3.5 text-left text-[15px] outline-none transition-[border-color,box-shadow] disabled:cursor-not-allowed disabled:opacity-60",
+          // Like a native select, a bare one is as wide as its text unless its classes say otherwise.
+          bare ? "inline-flex max-w-full" : "flex w-full",
+          triggerClassName,
+          open ? "border-brand shadow-[0_0_0_3px_var(--color-tint)]" : "hover:border-ink/30 focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-tint)]",
         )}
       >
-        <span className={cn("min-w-0 flex-1 truncate", !selected && "text-muted")}>
+        <span className={cn("min-w-0 flex-1 truncate", !selected && "opacity-60")}>
           {selected ? selected.label : placeholder}
-          {selected?.hint && <span className="text-muted"> · {selected.hint}</span>}
+          {selected?.hint && <span className="opacity-60"> · {selected.hint}</span>}
         </span>
-        <ChevronDown className={cn("size-4 flex-none text-muted transition-transform", open && "rotate-180")} aria-hidden />
+        <ChevronDown className={cn("size-4 flex-none opacity-60 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
 
       {open && (
-        <div className="absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-lift">
+        // A click on a row must not reach a <label> around the field: that would press the button again and reopen the list.
+        <div
+          ref={panel}
+          popover="manual"
+          data-combobox-list
+          data-vaul-no-drag
+          onClick={(e) => e.preventDefault()}
+          className="fixed inset-auto z-50 m-0 flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface p-0 text-left text-[15px] font-normal text-ink shadow-lift"
+        >
           {searchable && (
-            <div className="flex items-center gap-2 border-b border-line px-3.5">
+            <div className="flex flex-none items-center gap-2 border-b border-line px-3.5">
               <Search className="size-4 flex-none text-muted" aria-hidden />
               <input
                 autoFocus
@@ -165,7 +230,7 @@ export function Combobox({
               />
             </div>
           )}
-          <ul ref={list} id={listId} role="listbox" aria-label={label} className="max-h-60 overflow-y-auto overscroll-contain p-1.5">
+          <ul ref={list} id={listId} role="listbox" aria-label={label} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
             {shown.map((o, i) => {
               const on = o.value === value;
               return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useState } from "react";
 import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
@@ -186,13 +187,13 @@ function SourceForm({
       </div>
       <label className={label}>
         Source
-        <select value={source} disabled={!!summary} onChange={(e) => setSource(e.target.value as Key["source"])} className={field}>
+        <Select value={source} disabled={!!summary} onChange={(val) => setSource(val as Key["source"])} className={field}>
           {EXTERNAL.map((s) => (
             <option key={s} value={s}>
               {REVIEW_SOURCE_LABEL[s]}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {google ? (
         <p className="rounded-xl bg-field px-3 py-2 text-xs text-muted">

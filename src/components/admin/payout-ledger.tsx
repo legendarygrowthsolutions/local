@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Download, FileText } from "lucide-react";
 import type { PayoutAccount } from "@/contracts";
@@ -194,12 +195,12 @@ export function DuePayouts({ rows, today }: { rows: DueRow[]; today: string }) {
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1.5">
                 <span className="text-sm font-semibold">Method</span>
-                <select className={input} value={draft.method} onChange={(e) => setDraft({ ...draft, method: e.target.value as Method })}>
+                <Select className={input} value={draft.method} onChange={(val) => setDraft({ ...draft, method: val as Method })}>
                   <option value="bank_transfer">Bank transfer (NEFT/IMPS/RTGS)</option>
                   <option value="upi">UPI</option>
                   <option value="cheque">Cheque</option>
                   <option value="other">Other</option>
-                </select>
+                </Select>
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-sm font-semibold">Paid on</span>

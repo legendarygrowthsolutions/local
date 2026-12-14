@@ -47,6 +47,9 @@ export function SiteFooter({ cities, categories }: { cities: City[]; categories:
               <Link href="/for-hosts/features" className={link}>
                 Features for hosts
               </Link>
+              <Link href="/private-events" className={link}>
+                Private events
+              </Link>
             </nav>
             <nav aria-label="Help and policies">
               <p className={heading}>Help</p>
@@ -58,6 +61,9 @@ export function SiteFooter({ cities, categories }: { cities: City[]; categories:
               </Link>
               <Link href="/contact" className={link}>
                 Contact us
+              </Link>
+              <Link href="/mr-stubb" className={link}>
+                Meet Mr Stubb
               </Link>
               <Link href="/legal#refunds" className={link}>
                 Refunds

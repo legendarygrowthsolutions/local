@@ -33,8 +33,10 @@ export async function requireHostPage(path: string, opts: { owner?: boolean; per
   const user = await getSessionUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(path)}`);
   const ctx = await resolveHostContext(user, (await cookies()).get(HOST_COOKIE)?.value);
-  if (!ctx) redirect("/host/apply");
-  if (!canOperate(ctx.host)) redirect("/host/apply");
+  // A superadmin with no host of their own picks one to open from the admin.
+  if (!ctx) redirect(user.role === "admin" ? "/admin/hosts?tab=approved" : "/host/apply");
+  // A superadmin looking at a host that isn't approved yet: its application is in the admin, not a console.
+  if (!canOperate(ctx.host)) redirect(ctx.adminView ? "/admin/hosts" : "/host/apply");
   if (opts.owner && !ctx.isOwner) redirect("/host?denied=1");
   if (opts.perm && !ctx.perms.has(opts.perm)) redirect("/host?denied=1");
   return ctx;

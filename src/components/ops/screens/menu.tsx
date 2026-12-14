@@ -161,7 +161,7 @@ export function MenuScreen() {
                 </div>
                 <button type="button" role="switch" aria-checked={i.active} aria-label={`${i.name}: on the menu`} disabled={busy} onClick={() => void send(path("booths", booth.id, "items", i.id), { method: "PATCH", body: { active: !i.active } }, i.active ? `${i.name} switched off` : `${i.name} is back on`)} className="grid size-12 shrink-0 place-items-center disabled:opacity-50">
                   <span className={cn("relative h-7 w-12 rounded-full transition-colors", i.active ? "bg-brand" : "bg-line-strong")}>
-                    <span className={cn("absolute top-[3px] size-[24px] rounded-full bg-white transition-[left]", i.active ? "left-[23px]" : "left-[3px]")} />
+                    <span className={cn("absolute top-[2px] size-[24px] rounded-full bg-white transition-[left]", i.active ? "left-[22px]" : "left-[2px]")} />
                   </span>
                 </button>
                 <button type="button" aria-label={`Edit ${i.name}`} disabled={busy} onClick={() => setDraft({ id: i.id, name: i.name, price: String(i.price) })} className="grid size-12 shrink-0 place-items-center rounded-xl border border-line-strong bg-surface active:bg-field"><Pencil className="size-5" /></button>
