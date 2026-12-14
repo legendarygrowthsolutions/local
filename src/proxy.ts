@@ -11,6 +11,7 @@ import {
   pagePath,
   prefersMarkdown,
 } from "@/lib/markdown/routes";
+import { comingSoon, openWhileComingSoon } from "@/lib/site-mode";
 
 /**
  * Markdown twins (content negotiation on the same URL). For public page URLs listed in
@@ -60,6 +61,12 @@ function designFor(req: NextRequest): { redirect: NextResponse } | { pathname: s
 }
 
 export function proxy(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  // Before launch (lib/site-mode.ts): the landing page, policies and contact only, with no markdown twins.
+  if (comingSoon()) {
+    if (!openWhileComingSoon(pathname)) return NextResponse.redirect(new URL("/", req.url), 307);
+    return NextResponse.next();
+  }
   const design = designFor(req);
   if ("redirect" in design) return design.redirect;
   const prefixed = DEFAULT_DESIGN !== "v2" && design.v2;

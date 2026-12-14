@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { PhoneSchema } from "@/contracts";
 import type { PublicUser } from "@/services/users";
 import { otherOtpChannel, useSendOtp, useVerifyOtp, type OtpSent } from "@/lib/api/hooks";
@@ -186,6 +187,21 @@ export function SignInSheet({
           </Button>
         </div>
       )}
+      <p className="pb-1 pt-3 text-center text-xs leading-normal text-muted">
+        By continuing you agree to our{" "}
+        <Link href="/legal/terms" target="_blank" className="text-ink underline">
+          Terms
+        </Link>
+        ,{" "}
+        <Link href="/legal/refunds" target="_blank" className="text-ink underline">
+          Refund policy
+        </Link>{" "}
+        and{" "}
+        <Link href="/legal/privacy" target="_blank" className="text-ink underline">
+          Privacy policy
+        </Link>
+        .
+      </p>
     </Sheet>
   );
 }

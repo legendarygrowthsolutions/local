@@ -148,11 +148,11 @@ export function LoginFlow() {
               </Button>
               <p className="mt-0.5 text-center text-xs leading-normal text-muted">
                 By continuing you agree to our{" "}
-                <Link href="/legal#terms" className="text-ink underline">
+                <Link href="/legal/terms" className="text-ink underline">
                   Terms
                 </Link>{" "}
                 and{" "}
-                <Link href="/legal#privacy" className="text-ink underline">
+                <Link href="/legal/privacy" className="text-ink underline">
                   Privacy Policy
                 </Link>
                 .

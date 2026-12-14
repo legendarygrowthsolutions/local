@@ -17,4 +17,13 @@ export const COMPANY = {
   state: "Maharashtra",
   /** Contact for support and grievances. Set NEXT_PUBLIC_SUPPORT_EMAIL; defaults to support@ the site's domain. */
   email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? `support@${new URL(SITE_URL).hostname.replace(/^www\./, "")}`,
+  phone: "+91 81608 92924",
+  /**
+   * Shown on /legal under "Who we are" when set. The Consumer Protection (E-Commerce) Rules, 2020 ask
+   * for the registered address and a named grievance officer; fill these in before launch.
+   */
+  address: null as string | null,
+  llpin: null as string | null,
+  gstin: null as string | null,
+  grievanceOfficer: null as { name: string; designation: string } | null,
 };

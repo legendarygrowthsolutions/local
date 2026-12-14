@@ -134,11 +134,11 @@ export default async function MePage() {
         )}
 
         <nav aria-label="More" className="overflow-hidden rounded-[20px] border border-line bg-surface">
-          <Link href="/legal#help" className={item}>
+          <Link href="/legal" className={item}>
             Help &amp; support
           </Link>
-          <Link href="/legal#terms" className={item}>
-            Terms &amp; privacy
+          <Link href="/legal#policies-title" className={item}>
+            Terms &amp; policies
           </Link>
           <div className="lg:hidden">
             <LogoutButton />

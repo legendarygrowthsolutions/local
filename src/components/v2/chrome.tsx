@@ -124,7 +124,10 @@ export function FooterV2({ city, cityName, home, categories }: { city: string; c
         { href: "/blog", label: "Blog" },
         { href: "/mr-stubb", label: "Meet Mr Stubb" },
         { href: "/contact", label: "Contact" },
-        { href: "/legal", label: "Terms and privacy" },
+        { href: "/legal", label: "Help and policies" },
+        { href: "/legal/terms", label: "Terms" },
+        { href: "/legal/privacy", label: "Privacy" },
+        { href: "/legal/refunds", label: "Refunds" },
       ],
     },
   ];

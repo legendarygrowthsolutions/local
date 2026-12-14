@@ -6,9 +6,13 @@ import { SiteFooter } from "./site-footer";
 import { BottomTabs } from "./bottom-tabs";
 import { FooterV2, HeaderV2 } from "@/components/v2/chrome";
 import { getDesign } from "@/lib/design-server";
+import { comingSoon } from "@/lib/site-mode";
+import { ComingSoonShell } from "@/components/coming-soon/shell";
 
 /** Header, footer and tabs for pages outside /{city}. City comes from cookie or profile. */
 export async function AppChrome({ children, cityId }: { children: React.ReactNode; cityId?: string | null }) {
+  // Before launch there are no cities to load: a plain header and a footer with the policies.
+  if (comingSoon()) return <ComingSoonShell>{children}</ComingSoonShell>;
   const [slug, active, categories, design] = await Promise.all([getCityCookie(), repo.cities.list(), getCategories(), getDesign()]);
   const city = active.find((c) => c.slug === slug) ?? active.find((c) => c.id === cityId) ?? active[0];
   // While one city is live, the site's front page is that city's home (see src/app/page.tsx).

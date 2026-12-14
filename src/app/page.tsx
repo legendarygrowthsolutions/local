@@ -5,6 +5,8 @@ import { getCities, getCity } from "@/services/catalog";
 import { CityGate } from "@/components/city/city-gate";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/utils";
 import CityLayout from "./[city]/layout";
+import { comingSoon } from "@/lib/site-mode";
+import { ComingSoonLanding } from "@/components/coming-soon/landing";
 import CityHome, { generateMetadata as cityHomeMetadata } from "./[city]/(home)/page";
 
 /** The one live city, or null once there are several (then "/" asks which, or goes to the remembered one). */
@@ -14,6 +16,13 @@ async function onlyCity() {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
+  if (comingSoon()) {
+    return {
+      title: { absolute: `${SITE_NAME} | Coming soon to Nagpur` },
+      description: "Find and book events, workshops, festivals and things to do in Nagpur. Launching soon.",
+      alternates: { canonical: "/" },
+    };
+  }
   const only = await onlyCity();
   // Same page as /<city>, which stays the canonical address so the two don't compete in search.
   if (only) {
@@ -25,6 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Root() {
+  if (comingSoon()) return <ComingSoonLanding />;
   const only = await onlyCity();
   if (only) {
     // One city live: its home is the site's front page, shown here with no redirect.

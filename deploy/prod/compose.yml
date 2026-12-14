@@ -1,0 +1,24 @@
+# Production (tonite.in). Lives at ~/tonite-prod/compose.yml on the hrms server (copied there by deploy/prod/deploy.sh).
+# Separate from staging (~/tonite, port 8150): its own image, database and secrets.
+name: tonite-prod
+services:
+  web:
+    build:
+      context: ./src
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
+        NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY: ${NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY:-}
+        SITE_NOINDEX: ${SITE_NOINDEX:-0}
+    image: tonite-prod-web
+    env_file: .env
+    environment:
+      DATABASE_URL: file:./data/tonite.db
+    ports:
+      - "127.0.0.1:8160:3000"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
