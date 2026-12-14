@@ -207,9 +207,14 @@ function Gate({ s }: { s: Stats }) {
         ))}
         {s.gate.byDay.length === 0 && <li className="text-sm text-muted">Add the event&apos;s days to see who is expected.</li>}
       </ul>
+      {(s.gate.loadedOnCards ?? 0) + (s.gate.byCard ?? 0) > 0 && (
+        <p className="border-t border-line px-4 py-3 text-xs text-muted md:px-5">
+          Entry on tap cards{s.day ? "" : ", all days"}: <b className="text-ink">{s.gate.loadedOnCards ?? 0}</b> put on cards, <b className="text-ink">{s.gate.byCard ?? 0}</b> let in by a tap (part of those admitted above).
+        </p>
+      )}
       <div className="border-t border-line">
         <Sub>Arrivals by hour{s.day ? "" : ", all days"}</Sub>
-        {s.gate.byHour.length ? <VBars rows={s.gate.byHour.map((h) => ({ key: String(h.hour), label: hourLabel(h.hour), value: h.admitted }))} /> : <Empty>No one has been admitted yet{s.day ? " on this day" : ""}. Each scan at the gate adds to the hour it happened in.</Empty>}
+        {s.gate.byHour.length ? <VBars rows={s.gate.byHour.map((h) => ({ key: String(h.hour), label: hourLabel(h.hour), value: h.admitted }))} /> : <Empty>No one has been admitted yet{s.day ? " on this day" : ""}. Each scan or card tap at the gate adds to the hour it happened in.</Empty>}
       </div>
     </Section>
   );

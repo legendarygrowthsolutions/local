@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
-import { CHANNELS, NumInput, Note, Switch, blankCell, newItemKey, selectCls, type Draft, type DraftCell, type DraftItem } from "./shared";
+import { CHANNELS, NumInput, Note, Switch, blankCell, newItemKey, selectCls, takenKeys, type Draft, type DraftCell, type DraftItem } from "./shared";
 
 type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => Draft) => void };
 
@@ -59,7 +59,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
     const clean = name.trim();
     if (!clean) return toast.error("Give the add-on a name first, like “Movie Night”");
     setDraft((d) => {
-      const itemKey = kind === "entry" && !d.items.some((i) => i.itemKey === "entry") ? "entry" : newItemKey(clean, d.items.map((i) => i.itemKey));
+      const itemKey = kind === "entry" && !d.items.some((i) => i.itemKey === "entry") ? "entry" : newItemKey(clean, takenKeys(d));
       const item: DraftItem = { itemKey, name: clean, description: "", kind, channel: "both", cells: Object.fromEntries(days.map((day) => [day.id, blankCell(true)])) };
       // Entry rows stay above add-ons.
       const entries = d.items.filter((i) => i.kind === "entry");

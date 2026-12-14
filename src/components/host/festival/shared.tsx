@@ -1,7 +1,7 @@
 "use client";
 
-import type { BoothType, FestivalSetup, FestivalSetupInput, OpsPermission, SalesChannel, WalletConfig } from "@/contracts";
-import { OPS_PERMISSIONS } from "@/contracts";
+import type { BoothType, EntryMode, FestivalSetup, FestivalSetupInput, OpsPermission, SalesChannel, WalletConfig, WalletPageConfig } from "@/contracts";
+import { DEFAULT_WALLET_PAGE, ItemKeySchema, OPS_PERMISSIONS } from "@/contracts";
 import { api } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +38,8 @@ export interface DraftPass {
   /** Stable React key; `id` is only set once the tier is saved. */
   key: string;
   id?: string;
+  /** The product this pass is a tier of (an item key). Fixed once the pass is saved. */
+  group: string;
   name: string;
   description: string;
   price: number | null;
@@ -48,10 +50,14 @@ export interface DraftPass {
   entryAllDays: boolean;
   /** Add-on item key → how many come with the pass. */
   credits: Record<string, number>;
+  /** Member tags (keys) the buyer gets with the pass. */
+  tags: string[];
 }
 export interface Draft {
   enabled: boolean;
   wallet: WalletConfig;
+  entryMode: EntryMode;
+  walletPage: WalletPageConfig;
   items: DraftItem[];
   passes: DraftPass[];
 }
@@ -62,6 +68,8 @@ export function draftFrom(s: FestivalSetup): Draft {
   return {
     enabled: s.config.enabled,
     wallet: { ...s.config.wallet },
+    entryMode: s.config.entryMode ?? "qr",
+    walletPage: { ...(s.config.walletPage ?? DEFAULT_WALLET_PAGE) },
     items: s.items.map((i) => ({
       itemKey: i.itemKey,
       name: i.name,
@@ -78,6 +86,7 @@ export function draftFrom(s: FestivalSetup): Draft {
     passes: s.passes.map((p) => ({
       key: p.id,
       id: p.id,
+      group: p.group ?? PASS_GROUP,
       name: p.name,
       description: p.description,
       price: p.price,
@@ -87,6 +96,7 @@ export function draftFrom(s: FestivalSetup): Draft {
       channel: p.channel,
       entryAllDays: p.includes.entryAllDays,
       credits: Object.fromEntries(p.includes.credits.map((c) => [c.itemKey, c.qty])),
+      tags: p.includes.tags ?? [],
     })),
   };
 }
@@ -97,6 +107,8 @@ export function inputFrom(d: Draft, s: FestivalSetup): FestivalSetupInput {
   return {
     enabled: d.enabled,
     wallet: d.wallet,
+    entryMode: d.entryMode,
+    walletPage: d.walletPage,
     items: d.items.map((i) => ({
       itemKey: i.itemKey,
       name: i.name.trim(),
@@ -110,8 +122,9 @@ export function inputFrom(d: Draft, s: FestivalSetup): FestivalSetupInput {
           return { sessionId: day.id, price: c.price ?? 0, counterPrice: c.counterPrice, qty: c.qty ?? UNLIMITED, perOrderMax: c.perOrderMax };
         }),
     })),
-    passes: d.passes.map((p) => ({
+    passes: passGroups(d.passes).flatMap((g) => g.passes).map((p) => ({
       ...(p.id ? { id: p.id } : {}),
+      group: p.group,
       name: p.name.trim(),
       description: p.description,
       price: p.price ?? 0,
@@ -122,18 +135,42 @@ export function inputFrom(d: Draft, s: FestivalSetup): FestivalSetupInput {
       includes: {
         entryAllDays: p.entryAllDays,
         credits: addons.filter((a) => (p.credits[a.itemKey] ?? 0) > 0).map((a) => ({ itemKey: a.itemKey, label: a.name.trim(), qty: p.credits[a.itemKey] })),
+        ...(p.tags.length ? { tags: p.tags } : {}),
       },
     })),
   };
 }
 
-/** A readable id for a new add-on, from its name, not clashing with the ones in use. Never changes afterwards. */
-export function newItemKey(name: string, taken: string[]): string {
-  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "item";
+/** The product a pass belongs to when nothing else is said: the event's season pass. */
+export const PASS_GROUP = "season-pass";
+
+/** A readable id for a new add-on or pass product, from its name, not clashing with `taken` (every item key and pass group). Never changes afterwards. */
+export function newItemKey(name: string, taken: string[], fallback = "item"): string {
+  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || fallback;
   let key = base;
-  for (let n = 2; taken.includes(key) || key === "season-pass"; n++) key = `${base}-${n}`;
+  for (let n = 2; taken.includes(key) || !ItemKeySchema.safeParse(key).success; n++) key = `${base}-${n}`;
   return key;
 }
+
+/** Every item key and pass group in the draft: a new one must not reuse any of them. */
+export const takenKeys = (d: Draft) => [...new Set([...d.items.map((i) => i.itemKey), ...d.passes.map((p) => p.group), PASS_GROUP, "entry"])];
+
+/** Passes by product, in the order each product first appears, tiers in order inside it. */
+export function passGroups(passes: DraftPass[]): { group: string; passes: DraftPass[] }[] {
+  const out: { group: string; passes: DraftPass[] }[] = [];
+  for (const p of passes) {
+    const g = out.find((x) => x.group === p.group);
+    if (g) g.passes.push(p);
+    else out.push({ group: p.group, passes: [p] });
+  }
+  return out;
+}
+
+/** How a pass product is called on screen: "season-pass" → "Season pass". */
+export const groupLabel = (group: string) => {
+  const words = group.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 // --- API ---------------------------------------------------------------------
 
@@ -161,19 +198,19 @@ export const CHANNELS: [SalesChannel, string][] = [
 
 /** Booth types in the order they are listed, in plain language (from the contract's notes). */
 export const BOOTH_TYPES: { type: BoothType; label: string; plural: string; about: string }[] = [
-  { type: "gate", label: "Gate", plural: "Gates", about: "Scans ticket QR codes and lets people in, and can give them a card or top one up." },
-  { type: "desk", label: "Help desk", plural: "Help desks", about: "Hands out tap cards, puts bought add-ons on them, and sells tickets and add-ons at the counter." },
-  { type: "topup", label: "Top-up counter", plural: "Top-up counters", about: "Adds money to tap cards." },
+  { type: "gate", label: "Entry gate", plural: "Entry gates", about: "Lets people in: scans the ticket QR, or takes the day's entry credit from the tap card." },
+  { type: "desk", label: "Box office", plural: "Box offices", about: "Finds a guest by booking code or mobile number, sells entry, add-ons and passes, and puts everything on a tap card." },
+  { type: "topup", label: "Recharge counter", plural: "Recharge counters", about: "Adds money to tap cards." },
   { type: "fnb", label: "Food & drinks", plural: "Food & drinks", about: "Takes payment from tap cards for items on its menu." },
-  { type: "activity", label: "Activity", plural: "Activities", about: "Takes one credit of an add-on (a movie seat, a ride) from a card or ticket." },
+  { type: "activity", label: "Event stall", plural: "Event stalls", about: "Takes credits of an add-on (a movie seat, a ride) from a card or ticket." },
 ];
 
 export const STAFF_PRESETS: { label: string; permissions: OpsPermission[] }[] = [
-  { label: "Gate", permissions: ["scan", "issue_card", "topup", "lookup"] },
-  { label: "Gate (scan only)", permissions: ["scan", "lookup"] },
-  { label: "Help desk", permissions: ["scan", "issue_card", "sell", "lookup"] },
-  { label: "Top-up counter", permissions: ["topup", "lookup"] },
-  { label: "Food / activity booth", permissions: ["charge", "lookup"] },
+  { label: "Entry gate", permissions: ["scan", "issue_card", "topup", "lookup"] },
+  { label: "Entry gate (scan only)", permissions: ["scan", "lookup"] },
+  { label: "Box office", permissions: ["scan", "issue_card", "sell", "lookup"] },
+  { label: "Recharge counter", permissions: ["topup", "lookup"] },
+  { label: "Food stall / event stall", permissions: ["charge", "lookup"] },
   { label: "Food vendor (own menu)", permissions: ["charge", "menu", "lookup"] },
   { label: "Supervisor", permissions: [...OPS_PERMISSIONS] },
 ];

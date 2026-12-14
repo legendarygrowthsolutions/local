@@ -347,6 +347,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
               {current.id === "review" && me && festReady && (
                 <Review
                   festivalDays={festivalDetail ? festivalSessions : undefined}
+                  entryMode={festivalDetail?.listing.festival?.entryMode}
                   request={request()}
                   card={target.detail.card}
                   onHeld={(b) => patch({ bookingId: b.id })}

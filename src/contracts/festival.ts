@@ -36,6 +36,12 @@ export const PassIncludesSchema = z.object({
   entryAllDays: z.boolean(),
   /** Undated credits that come with the pass, e.g. 1 × Movie Night, 1 × Go-Karting ride. */
   credits: z.array(z.object({ itemKey: ItemKeySchema, label: z.string().max(60), qty: z.number().int().min(1).max(20) })).max(10),
+  /**
+   * Member tags (keys, see `tagKey`) the buyer gets with the pass, e.g. ["vip"]. The tag sits on their phone
+   * number, so every discount rule for that tag (50% at the food stalls, say) applies to them from then on.
+   * Given once when the booking is confirmed; taken back when it is cancelled. Left out = none.
+   */
+  tags: z.array(z.string().trim().min(2).max(30)).max(5).optional(),
 });
 export type PassIncludes = z.infer<typeof PassIncludesSchema>;
 
@@ -67,13 +73,41 @@ export type WalletConfig = z.infer<typeof WalletConfigSchema>;
 
 export const DEFAULT_WALLET: WalletConfig = { enabled: false, cardFee: 0, minTopup: 0, maxTopup: 10_000, maxBalance: 50_000, leftover: "forfeit" };
 
+/**
+ * How people get in.
+ * - `qr`: the gate scans the booking QR and admits (the original flow; the default).
+ * - `card`: entry is a credit on the tap card, one per person per day (`item:<entry itemKey>@<sessionId>`).
+ *   The box office puts what was booked onto the card; the gate taps the card and takes today's credit, or refuses.
+ * - `both`: either works. A unit is only ever used once: loading it onto a card uses it up on the QR.
+ */
+export const ENTRY_MODES = ["qr", "card", "both"] as const;
+export const EntryModeSchema = z.enum(ENTRY_MODES);
+export type EntryMode = z.infer<typeof EntryModeSchema>;
+export const ENTRY_MODE_LABELS: Record<EntryMode, string> = { qr: "Scan the ticket QR at the gate", card: "Entry credits on the tap card", both: "Either: QR or tap card" };
+export const entryOnCard = (mode: EntryMode) => mode !== "qr";
+export const entryByQr = (mode: EntryMode) => mode !== "card";
+
+/** The public "check my balance" page of the event (`/<city>/e/<slug>/wallet`). */
+export const WalletPageConfigSchema = z.object({
+  enabled: z.boolean(),
+  /** true = the guest proves the number with a login code and also sees their transactions; false = the number alone shows balances and credits only. */
+  otp: z.boolean(),
+});
+export type WalletPageConfig = z.infer<typeof WalletPageConfigSchema>;
+export const DEFAULT_WALLET_PAGE: WalletPageConfig = { enabled: false, otp: true };
+
 /** Stored on the listing (`listings.festival`, JSON). null / `enabled: false` = an ordinary listing. */
 export const FestivalConfigSchema = z.object({
   enabled: z.boolean(),
   wallet: WalletConfigSchema,
+  /** Left out on rows saved before these existed: `qr`, and no wallet page. Read through `festivalOf()`, which fills them in. */
+  entryMode: EntryModeSchema.optional(),
+  walletPage: WalletPageConfigSchema.optional(),
 });
 export type FestivalConfig = z.infer<typeof FestivalConfigSchema>;
-export const DEFAULT_FESTIVAL: FestivalConfig = { enabled: false, wallet: DEFAULT_WALLET };
+/** A festival setup with every setting present: what `festivalOf()` and `fillFestival()` return. */
+export type FestivalSettings = Required<FestivalConfig>;
+export const DEFAULT_FESTIVAL: FestivalSettings = { enabled: false, wallet: DEFAULT_WALLET, entryMode: "qr", walletPage: DEFAULT_WALLET_PAGE };
 
 // ---------------------------------------------------------------------------
 // Entitlements: what a confirmed booking lets its holder do, and each use of it
@@ -122,11 +156,13 @@ export type Redemption = z.infer<typeof RedemptionSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * - `gate`: scans booking QRs and admits people; can then issue the guest a card or top one up.
- * - `desk`: issues cards, loads purchased add-ons onto them, sells tickets and add-ons at the counter.
- * - `topup`: adds money to cards.
+ * - `gate`: the entry gate. Scans booking QRs and admits people; when entry is on the card (`entryMode`),
+ *   a tap takes today's entry credit from the card, or refuses.
+ * - `desk`: the box office. Finds a guest by booking code or mobile number, shows what they hold, sells more
+ *   (entry, add-ons, passes), then links a card and puts everything on it.
+ * - `topup`: the recharge counter. Adds money to cards; can print a receipt for each addition (`receiptMode`).
  * - `fnb`: charges money from cards for menu items (or a typed amount when `allowCustomAmount`).
- * - `activity`: takes one credit of `itemKey` (Movie Night, Go-Karting) from a card or QR.
+ * - `activity`: an event stall. A tap takes `creditsPerTap` credits of `itemKey` (Movie Night, Go-Karting) from the card, or refuses.
  * Types describe the default screen; what an operator may actually do is set by their permissions.
  */
 export const BoothTypeSchema = z.enum(["gate", "desk", "topup", "fnb", "activity"]);
@@ -171,8 +207,19 @@ export const BoothSchema = z.object({
   kotMode: KotModeSchema,
   /** `fnb` booths: tickets per print (1–3), e.g. one for the kitchen and one for the customer. */
   kotCopies: z.number().int().min(1).max(3),
+  /** `topup` and `desk` booths: a receipt for each top-up / sale. Off, a Print button after each one, or print straight away. */
+  receiptMode: KotModeSchema,
+  /** `gate` and `activity` booths: how many credits one tap takes by default (the operator can change it before the tap). */
+  creditsPerTap: z.number().int().min(1).max(20),
+  /**
+   * `gate` and `activity` booths: when the card is short of credits, buy the missing ones with the card's
+   * money at the counter price on the same tap. Off = the tap is refused and the guest goes to the box office.
+   */
+  buyWhenShort: z.boolean(),
 });
 export type Booth = z.infer<typeof BoothSchema>;
+/** The item key entry credits use when the event's entry tickets don't name one. */
+export const ENTRY_ITEM_KEY = "entry";
 
 export const BoothItemSchema = z.object({
   id: z.string(),
@@ -402,9 +449,31 @@ export interface OpsState {
   ticketDiscounts: DiscountRule[];
   /** Member tags the organiser uses (keys), which desk staff can give to a card holder. */
   memberTags: string[];
+  /** How people get in (see `EntryModeSchema`): decides whether gates tap cards and whether entry can go onto a card. */
+  entryMode: EntryMode;
+  /** Item keys that are admission (the event's entry tickets): their dated purses are what a gate takes. */
+  entryItemKeys: string[];
 }
 
 export const OpsScanSchema = z.object({ code: z.string().trim().min(3).max(80), boothId: z.string().max(60).nullable().optional() });
+
+/**
+ * Box office: find a guest by what they say at the counter. A booking code (`LCLXXXXXX`, typed or scanned) or a
+ * 10-digit mobile number (their account's, or the one typed on a booking). Read-only.
+ */
+export const OpsFindGuestSchema = z.object({ query: z.string().trim().min(3).max(80) });
+export interface OpsFindGuestResult {
+  /** What the query was read as. */
+  by: "code" | "phone";
+  /** The guests found (one for a code; for a number, the account plus any phone-less walk-in bookings carrying it). Empty = nobody yet: a walk-in. */
+  guests: OpsBookingView[];
+  /** For a mobile number with no booking: the cards already issued to that number at this event (a returning walk-in). */
+  cards: OpsCardSummary[];
+  /** The number searched, when it was one: pre-fills the walk-in form. */
+  phone: string | null;
+}
+/** Give (`on`) or remove a member tag for a guest by their booking (no card needed). */
+export const OpsGuestTagSchema = z.object({ tag: z.string().trim().min(2).max(30), on: z.boolean() });
 
 export interface OpsEntitlementView extends Entitlement { remaining: number; dayLabel: string | null; validToday: boolean }
 export interface OpsCardSummary { id: string; uid: string; status: WalletCard["status"]; holderName: string | null; cash: number }
@@ -485,11 +554,17 @@ export const OpsChargeSchema = z.object({
   idempotencyKey: Idem,
 });
 
-/** Activity booths: take credits for the booth's item from the card (today's dated credit first, then undated); any it is short of are bought with its money. */
-export const OpsUseCreditSchema = z.object({ boothId: z.string().max(60), qty: z.number().int().min(1).max(20).default(1), idempotencyKey: Idem });
+/**
+ * A tap at an event stall (`activity`) or an entry gate (`gate`, when entry is on the card).
+ * - Stall: takes credits for the booth's item, today's dated credit first, then undated (pass) ones.
+ * - Gate: takes today's entry credits only. One card can hold several for the same day (a family on one card): `qty` people walk in.
+ * `qty` left out = the booth's `creditsPerTap`. A card that is short is refused (`no_credit`) unless the booth has
+ * `buyWhenShort`, in which case the missing ones are bought with the card's money on the same tap.
+ */
+export const OpsUseCreditSchema = z.object({ boothId: z.string().max(60), qty: z.number().int().min(1).max(20).optional(), idempotencyKey: Idem });
 
-/** A credit use; `bought` = credits the card was short of, bought on the same tap with its money (else null). */
-export type OpsUseCreditResult = OpsCardView & { bought: { qty: number; unitPrice: number; amount: number } | null };
+/** A credit use; `bought` = credits the card was short of, bought on the same tap with its money (else null). `taken` = what this tap took in all, and how many of that item are left for today. */
+export type OpsUseCreditResult = OpsCardView & { bought: { qty: number; unitPrice: number; amount: number } | null; taken?: { qty: number; label: string; leftToday: number } };
 
 export const OpsRefundSchema = z.object({ note: z.string().trim().min(2).max(200), idempotencyKey: Idem });
 export const OpsBlockCardSchema = z.object({ blocked: z.boolean(), note: Note });
@@ -515,7 +590,7 @@ export interface OpsCardView {
   card: WalletCard;
   cash: number;
   /** Item credits on the card, with a readable label and whether each can be used today. */
-  credits: { purse: string; itemKey: string; label: string; sessionId: string | null; dayLabel: string | null; balance: number; validToday: boolean }[];
+  credits: { purse: string; itemKey: string; label: string; sessionId: string | null; dayLabel: string | null; balance: number; validToday: boolean; /** Admission (an entry credit) rather than an add-on. */ entry?: boolean }[];
   recent: (LedgerEntry & { boothName: string | null; operatorName: string | null })[];
   booking: OpsBookingView | null;
   /** Member tags of the card holder with this organiser, as shown ("Prime Member"). */
@@ -552,6 +627,12 @@ export type FestivalItemInput = z.infer<typeof FestivalItemInputSchema>;
 
 export const FestivalPassInputSchema = z.object({
   id: z.string().max(60).optional(),
+  /**
+   * Which product this pass is a tier of. Passes sharing a group are tiers sold one after another (Season
+   * Pass first 100, then Season Pass); passes in different groups are sold side by side (Season Pass and
+   * Event Membership). Left out = the event's season pass. Fixed once the pass exists.
+   */
+  group: ItemKeySchema.optional(),
   name: z.string().trim().min(1).max(60),
   description: z.string().trim().max(200).default(""),
   price: z.number().min(0).max(1_000_000),
@@ -567,6 +648,9 @@ export type FestivalPassInput = z.infer<typeof FestivalPassInputSchema>;
 export const FestivalSetupInputSchema = z.object({
   enabled: z.boolean(),
   wallet: WalletConfigSchema,
+  /** Left out = keep what is stored. */
+  entryMode: EntryModeSchema.optional(),
+  walletPage: WalletPageConfigSchema.optional(),
   items: z.array(FestivalItemInputSchema).max(30),
   /** In sale order: tier 1 first. */
   passes: z.array(FestivalPassInputSchema).max(6),
@@ -582,6 +666,9 @@ export const BoothInputSchema = BoothSchema.pick({ name: true, type: true, itemK
   vendor: VendorInputSchema.nullable().optional(),
   kotMode: KotModeSchema.optional(),
   kotCopies: z.number().int().min(1).max(3).optional(),
+  receiptMode: KotModeSchema.optional(),
+  creditsPerTap: z.number().int().min(1).max(20).optional(),
+  buyWhenShort: z.boolean().optional(),
 });
 export const BoothItemInputSchema = z.object({ name: z.string().trim().min(1).max(60), price: z.number().min(0).max(100_000), active: z.boolean().default(true) });
 /** Many menu items in one go (the staff portal's "Add many"). */
@@ -621,8 +708,14 @@ export interface FestivalStats {
     passTiers: { id: string; name: string; sold: number; qty: number }[];
   };
   gate: {
+    /** QR admits plus gate taps of entry credits on cards (net of refunded taps). */
     admitted: number; expected: number;
-    byDay: { day: string; label: string; admitted: number; expected: number }[];
+    /** Of `admitted`, people let in by tapping a card (entry on the card). */
+    byCard?: number;
+    /** Entry put onto tap cards for the days shown (from bookings, or bought on a tap); each is admitted when tapped at the gate. */
+    loadedOnCards?: number;
+    /** `byCard` / `loadedOnCards` are set on every day once any entry has been put on a card. */
+    byDay: { day: string; label: string; admitted: number; expected: number; byCard?: number; loadedOnCards?: number }[];
     byHour: { hour: number; admitted: number }[];
   };
   addons: { itemKey: string; label: string; sold: number; loadedToCards: number; used: number; unused: number }[];
@@ -673,4 +766,35 @@ export interface OpsTransactionsPage {
   rows: OpsTransaction[]; total: number; page: number; pageSize: number;
   stats: { count: number; collected: number; loaded: number; spent: number; refunded: number };
 }
-export interface FestivalAuditRow { id: string; at: string; kind: string; summary: string; /** Food charges and their refunds. */ orderNo?: number | null; amount: number | null; method: string | null; boothName: string | null; operatorName: string | null; cardUid: string | null; bookingCode: string | null; note: string | null }
+export interface FestivalAuditRow { id: string; at: string; kind: string; summary: string; /** Food charges and their refunds. */ orderNo?: number | null; amount: number | null; method: string | null; boothName: string | null; operatorName: string | null; cardUid: string | null; bookingCode: string | null; note: string | null; /** The guest's member tags with the organiser, as shown ("VIP"); left out when none. */ memberTags?: string[] }
+
+// ---------------------------------------------------------------------------
+// Public wallet page  (/<city>/e/<slug>/wallet and /api/public/wallet/[listingId])
+// ---------------------------------------------------------------------------
+
+export const PublicWalletLookupSchema = z.object({ phone: z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number") });
+
+/** What the event's wallet page is, for whoever opens it (no personal data). */
+export interface PublicWalletInfo { listingId: string; title: string; venueName: string; enabled: boolean; otp: boolean; walletEnabled: boolean }
+
+/**
+ * A guest's own view of what they hold at the event. Without a login code (`verified` false) it carries
+ * balances and credits only: no name, no full card numbers, no transactions.
+ */
+export interface PublicWalletView {
+  verified: boolean;
+  /** Shown only when verified. */
+  name: string | null;
+  memberTags: string[];
+  cards: {
+    /** The last 4 characters of the card number. */
+    last4: string;
+    status: WalletCard["status"];
+    cash: number;
+    credits: { label: string; dayLabel: string | null; balance: number; validToday: boolean; entry: boolean }[];
+  }[];
+  /** Bought but not on a card yet: collect at the box office. */
+  toCollect: { label: string; dayLabel: string | null; qty: number; entry: boolean }[];
+  /** Newest first; empty unless verified. */
+  recent: { at: string; type: LedgerType; label: string; amount: number; money: boolean; boothName: string | null }[];
+}

@@ -1,17 +1,18 @@
 import "server-only";
 import { z } from "zod";
 import {
-  BoothInputSchema, DEFAULT_FESTIVAL, DEFAULT_WALLET, EventStaffInputSchema, ItemKeySchema, OPS_PERMISSIONS, OpsPermissionSchema,
+  BoothInputSchema, DEFAULT_FESTIVAL, EventStaffInputSchema, entryOnCard, ItemKeySchema, OPS_PERMISSIONS, OpsPermissionSchema,
   type Booth, type BoothItem, type EventStaff, type FestivalConfig, type FestivalPassInput, type FestivalSetup, type FestivalSetupInput,
   type Listing, type OpsPermission, type Session, type TicketType,
 } from "@/contracts";
 import { newId } from "@/lib/crypto";
+import { tagKey } from "@/lib/discounts/engine";
 import { tidyVendor } from "@/lib/festival/vendor";
 import { repo } from "@/repositories";
 import { ServiceError, badRequest, conflict, forbidden, notFound } from "../errors";
 import { assertOperate, inScope, type HostContext } from "../host";
 import { assertCan } from "../host-permissions";
-import { bumpOpsVersion, sessionDay } from "./config";
+import { bumpOpsVersion, fillFestival, sessionDay } from "./config";
 
 /**
  * Host setup for a multi-day event ("Event tools"): per-day entry and add-on prices, season-pass
@@ -73,6 +74,12 @@ export async function assertSetupAccess(ctx: HostContext, listingId: string): Pr
 }
 
 const byStart = (sessions: Session[]) => [...sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+/** Passes grouped by product, groups in the order each first appears, tiers keeping their order inside a group. */
+function byGroup<T>(rows: T[], groupOf: (row: T) => string): T[] {
+  const first = new Map<string, number>();
+  rows.forEach((r, i) => { if (!first.has(groupOf(r))) first.set(groupOf(r), i); });
+  return rows.map((r, i) => ({ r, i })).sort((a, b) => first.get(groupOf(a.r))! - first.get(groupOf(b.r))! || a.i - b.i).map((x) => x.r);
+}
 const isFestivalTicket = (t: TicketType) => t.kind === "entry" || t.kind === "addon" || t.kind === "pass";
 
 /** Units sold per ticket type: the externally-sold count on the row plus confirmed / checked-in bookings. */
@@ -123,16 +130,16 @@ async function buildSetup(listing: Listing): Promise<FestivalSetup> {
   // Entry first, then add-ons; otherwise the order they were created in.
   items.sort((a, b) => Number(a.kind !== "entry") - Number(b.kind !== "entry"));
 
-  const passes: FestivalSetup["passes"] = tickets
-    .filter((t) => t.kind === "pass")
+  // By product (group, in the order each first appears), then tier order inside it: what the screen shows and sends back.
+  const passes: FestivalSetup["passes"] = byGroup(tickets.filter((t) => t.kind === "pass"), (t) => t.itemKey ?? PASS_ITEM_KEY)
     .map((t) => ({
-      id: t.id, name: t.name, description: t.description, price: t.price, counterPrice: t.counterPrice, qty: t.qty, perOrderMax: t.perOrderMax, channel: t.channel,
+      id: t.id, group: t.itemKey ?? PASS_ITEM_KEY, name: t.name, description: t.description, price: t.price, counterPrice: t.counterPrice, qty: t.qty, perOrderMax: t.perOrderMax, channel: t.channel,
       includes: t.includes ?? { entryAllDays: true, credits: [] },
       sold: sold.get(t.id) ?? 0,
     }));
 
   const f = listing.festival;
-  const config: FestivalConfig = f ? { enabled: !!f.enabled, wallet: { ...DEFAULT_WALLET, ...(f.wallet ?? {}) } } : DEFAULT_FESTIVAL;
+  const config: FestivalConfig = f ? fillFestival(f) : DEFAULT_FESTIVAL;
   return {
     listing: { id, title: listing.title, opsVersion },
     config,
@@ -162,7 +169,7 @@ const pricedOf = (t: TicketType): Priced => ({
   kind: t.kind, itemKey: t.itemKey, sessionId: t.sessionId, includes: t.includes, isPass: t.isPass,
 });
 /** The fields worth showing in the audit trail. */
-const brief = (p: Priced) => ({ name: p.name, price: p.price, counterPrice: p.counterPrice, qty: p.qty, channel: p.channel, ...(p.includes ? { includes: p.includes } : {}) });
+const brief = (p: Priced) => ({ name: p.name, price: p.price, counterPrice: p.counterPrice, qty: p.qty, channel: p.channel, ...(p.kind === "pass" ? { group: p.itemKey } : {}), ...(p.includes ? { includes: p.includes } : {}) });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -206,12 +213,25 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
           // The label is the add-on's own name, whatever the screen sent.
           return { itemKey: c.itemKey, label: addon.name, qty: c.qty };
         }),
+        // Member tags that come with the pass, as keys ("VIP " and "vip" are one tag).
+        ...(p.includes.tags?.length ? { tags: [...new Set(p.includes.tags.map(tagKey).filter((t) => t.length >= 2))] } : {}),
       },
     }));
     for (const p of passes) if (new Set(p.includes.credits.map((c) => c.itemKey)).size !== p.includes.credits.length) throw badRequest(`“${p.name}” lists the same add-on twice`);
+    // Which product each pass is a tier of. An existing pass keeps its group for life; a new one names it
+    // (the screen always does) or joins the event's season pass.
+    const oldPasses = tickets.filter((t) => t.kind === "pass");
+    const defaultGroup = oldPasses.find((t) => t.itemKey === PASS_ITEM_KEY)?.itemKey ?? oldPasses[0]?.itemKey ?? PASS_ITEM_KEY;
+    const groupOf = (p: FestivalPassInput) => (p.id ? oldPasses.find((t) => t.id === p.id)?.itemKey : undefined) ?? p.group ?? defaultGroup;
+    for (const p of passes) if (keys.has(groupOf(p))) throw badRequest(`“${p.name}” can't use the id “${groupOf(p)}”: an entry or add-on already has it. Give the pass another name.`);
     const w = input.wallet;
     if (w.minTopup > w.maxTopup) throw badRequest("The smallest top-up can't be more than the largest top-up");
     if (w.maxTopup > w.maxBalance) throw badRequest("The largest top-up can't be more than the most a card can hold");
+    const before = listing.festival ? fillFestival(listing.festival) : DEFAULT_FESTIVAL;
+    // Settings the form didn't send (an older screen) keep what is stored.
+    const after = { enabled: input.enabled, wallet: input.wallet, entryMode: input.entryMode ?? before.entryMode, walletPage: input.walletPage ?? before.walletPage };
+    if (entryOnCard(after.entryMode) && !after.wallet.enabled)
+      throw badRequest("Entry on the tap card needs tap cards. Switch tap cards on, or let people in by scanning the ticket QR.", "wallet_off");
     const paid = [...input.items.flatMap((i) => i.days), ...passes].some((x) => x.price > 0 || (x.counterPrice ?? 0) > 0);
     if (paid && ctx.host.kycStatus !== "verified") throw new ServiceError(403, "kyc_required", "You can sell paid tickets once your PAN and bank details are verified.");
     if (input.enabled) {
@@ -226,8 +246,6 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
     const sold = await soldByTicket(listingId, tickets);
     const existing = tickets.filter(isFestivalTicket);
     const cellOf = (itemKey: string, sessionId: string) => existing.find((t) => t.kind !== "pass" && t.itemKey === itemKey && t.sessionId === sessionId);
-    const passKey = existing.find((t) => t.kind === "pass")?.itemKey ?? PASS_ITEM_KEY;
-    if (keys.has(passKey)) throw badRequest("An item can't share its id with the season pass");
 
     const wanted: { prev: TicketType | undefined; next: Priced }[] = [];
     const ordered = [...input.items.filter((i) => i.kind === "entry"), ...addons];
@@ -239,12 +257,13 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
           next: { name: item.name, description: item.description, price: d.price, counterPrice: d.counterPrice, qty: d.qty, perOrderMax: d.perOrderMax, channel: item.channel, kind: item.kind, itemKey: item.itemKey, sessionId: d.sessionId, includes: null, isPass: false },
         });
     }
-    for (const p of passes) {
+    // Tiers of one product sit together (so `sort` runs through each group in turn), in the order sent.
+    for (const p of byGroup(passes, groupOf)) {
       const prev = p.id ? existing.find((t) => t.id === p.id && t.kind === "pass") : undefined;
       if (p.id && !prev) throw badRequest(`“${p.name}” isn't one of this event's passes. Reload and try again.`);
       wanted.push({
         prev,
-        next: { name: p.name, description: p.description, price: p.price, counterPrice: p.counterPrice, qty: p.qty, perOrderMax: p.perOrderMax, channel: p.channel, kind: "pass", itemKey: prev?.itemKey ?? passKey, sessionId: null, includes: p.includes, isPass: true },
+        next: { name: p.name, description: p.description, price: p.price, counterPrice: p.counterPrice, qty: p.qty, perOrderMax: p.perOrderMax, channel: p.channel, kind: "pass", itemKey: groupOf(p), sessionId: null, includes: p.includes, isPass: true },
       });
     }
     if (new Set(wanted.filter((x) => x.prev).map((x) => x.prev!.id)).size !== wanted.filter((x) => x.prev).length) throw badRequest("The same pass is listed twice");
@@ -288,12 +307,12 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
       if (next.kind === "pass") passLog.order.push(prev.id);
     }
 
-    const before: FestivalConfig = listing.festival ? { enabled: !!listing.festival.enabled, wallet: { ...DEFAULT_WALLET, ...(listing.festival.wallet ?? {}) } } : DEFAULT_FESTIVAL;
-    const after: FestivalConfig = { enabled: input.enabled, wallet: input.wallet };
     await repo.listings.setFestival(listingId, after);
 
     if (before.enabled !== after.enabled) await audit(ctx, listingId, after.enabled ? "setup.enabled" : "setup.disabled", { before: { enabled: before.enabled }, after: { enabled: after.enabled } });
     if (!same(before.wallet, after.wallet)) await audit(ctx, listingId, "setup.wallet", { before: before.wallet, after: after.wallet });
+    if (before.entryMode !== after.entryMode) await audit(ctx, listingId, "setup.entry", { before: { entryMode: before.entryMode }, after: { entryMode: after.entryMode } });
+    if (!same(before.walletPage, after.walletPage)) await audit(ctx, listingId, "setup.wallet_page", { before: before.walletPage, after: after.walletPage });
     if (priceLog.changed.length || priceLog.added.length || priceLog.removed.length) await audit(ctx, listingId, "setup.prices", priceLog);
     const reordered = !same(oldPassOrder.filter((id) => passLog.order.includes(id)), passLog.order.filter((id) => oldPassOrder.includes(id)));
     if (passLog.changed.length || passLog.added.length || passLog.removed.length || reordered) await audit(ctx, listingId, "setup.passes", { ...passLog, ...(reordered ? { orderBefore: oldPassOrder } : {}) });
@@ -313,10 +332,16 @@ async function boothOf(listingId: string, boothId: string): Promise<Booth> {
 }
 
 /** Make a booth's fields agree with its type, and check an activity booth names one of the event's add-ons. */
-async function checkedBooth(listingId: string, b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active"> & Partial<Pick<Booth, "gstRate" | "gstInclusive" | "kotMode" | "kotCopies">> & { vendor?: Parameters<typeof tidyVendor>[0] }, checkItem = true) {
+async function checkedBooth(listingId: string, b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active"> & Partial<Pick<Booth, "gstRate" | "gstInclusive" | "kotMode" | "kotCopies" | "receiptMode" | "creditsPerTap" | "buyWhenShort">> & { vendor?: Parameters<typeof tidyVendor>[0] }, checkItem = true) {
   // GST only applies where money is taken: food and drinks booths.
   const fnb = b.type === "fnb";
-  const out = { ...b, itemKey: b.type === "activity" ? b.itemKey : null, allowCustomAmount: fnb ? b.allowCustomAmount : false, gstRate: fnb ? b.gstRate ?? 0 : 0, gstInclusive: fnb ? b.gstInclusive ?? true : true, vendor: fnb ? tidyVendor(b.vendor) : null, kotMode: fnb ? b.kotMode ?? "off" : "off", kotCopies: fnb ? b.kotCopies ?? 1 : 1 };
+  const out = { ...b, itemKey: b.type === "activity" ? b.itemKey : null, allowCustomAmount: fnb ? b.allowCustomAmount : false, gstRate: fnb ? b.gstRate ?? 0 : 0, gstInclusive: fnb ? b.gstInclusive ?? true : true, vendor: fnb ? tidyVendor(b.vendor) : null, kotMode: fnb ? b.kotMode ?? "off" : "off", kotCopies: fnb ? b.kotCopies ?? 1 : 1,
+    // Receipts where money or tickets change hands; tap settings where a tap takes credits (gates and event stalls).
+    receiptMode: b.type === "topup" || b.type === "desk" ? b.receiptMode ?? "off" : "off",
+    creditsPerTap: b.type === "gate" || b.type === "activity" ? b.creditsPerTap ?? 1 : 1,
+    // A stall sells its own add-on on the tap unless told not to; a gate refuses unless told to sell.
+    buyWhenShort: b.type === "activity" ? b.buyWhenShort ?? true : b.type === "gate" ? b.buyWhenShort ?? false : false,
+  };
   if (out.type === "activity" && checkItem) {
     if (!out.itemKey || !ItemKeySchema.safeParse(out.itemKey).success) throw badRequest("Choose which add-on this booth takes");
     const tickets = await repo.listings.ticketTypes([listingId]);
@@ -325,7 +350,7 @@ async function checkedBooth(listingId: string, b: Pick<Booth, "name" | "type" | 
   }
   return out;
 }
-const boothBrief = (b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active" | "gstRate" | "gstInclusive" | "vendor" | "kotMode" | "kotCopies">) => ({ name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gstRate: b.gstRate, gstInclusive: b.gstInclusive, vendor: b.vendor, kotMode: b.kotMode, kotCopies: b.kotCopies });
+const boothBrief = (b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active" | "gstRate" | "gstInclusive" | "vendor" | "kotMode" | "kotCopies" | "receiptMode" | "creditsPerTap" | "buyWhenShort">) => ({ name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gstRate: b.gstRate, gstInclusive: b.gstInclusive, vendor: b.vendor, kotMode: b.kotMode, kotCopies: b.kotCopies, receiptMode: b.receiptMode, creditsPerTap: b.creditsPerTap, buyWhenShort: b.buyWhenShort });
 
 export async function addBooth(ctx: HostContext, listingId: string, input: BoothInput): Promise<FestivalSetup> {
   await assertSetupAccess(ctx, listingId);

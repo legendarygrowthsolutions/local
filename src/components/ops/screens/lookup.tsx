@@ -12,11 +12,11 @@ import { useOps } from "@/lib/ops/context";
 import { ACTION_PERMISSION, mayRefund } from "@/lib/ops/tabs";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
+import { creditLine, heldCredits, heldLine, loadableFor } from "@/lib/ops/tap";
 import { cn } from "@/lib/utils";
 import { useKotPrinter } from "../kot";
 import { useOpsNav } from "../nav";
 import { BigStepper, Card, clock, ErrorNote, Field, GuestStrip, KeyButton, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
-import { entitlementLine } from "./scan";
 
 const WORDS: Record<LedgerType, string> = {
   card_fee: "Card fee",
@@ -140,7 +140,8 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
   const canTag = can("issue_card") || can("topup") || can("charge");
   const addable = state.memberTags.filter((t) => !card.memberTags.includes(tagLabel(t)));
 
-  const loadable = (card.booking?.addons ?? []).filter((a) => a.remaining > 0);
+  const loadable = loadableFor(card.booking, state.entryMode ?? "qr");
+  const held = heldCredits(card.credits);
   const refunded = new Set(card.recent.filter((r) => r.type === "refund" && r.refId).map((r) => r.refId));
 
   if (mode.kind === "replace")
@@ -201,7 +202,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
           <ul className="flex flex-col divide-y divide-line">
             {loadable.map((a) => (
               <li key={a.id} className="flex items-center justify-between gap-2 py-2">
-                <span className="min-w-0 text-base"><b className="block">{entitlementLine(a)}</b><span className="text-sm text-muted">{a.remaining} not yet on a card</span></span>
+                <span className="min-w-0 text-base"><b className="block">{heldLine(a)}</b><span className="text-sm text-muted">{a.kind === "entry" ? `${a.label} · ` : ""}{a.remaining} not yet on a card</span></span>
                 <BigStepper value={Math.min(picks[a.id] ?? 0, a.remaining)} max={a.remaining} onChange={(v) => setPicks((p) => ({ ...p, [a.id]: v }))} label={a.label} />
               </li>
             ))}
@@ -311,12 +312,15 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
       )}
 
       <Card>
-        <SectionTitle>Activity credits</SectionTitle>
-        {card.credits.filter((x) => x.balance > 0).length === 0 ? <p className="text-base text-muted">None on this card</p> : (
+        <SectionTitle>Credits</SectionTitle>
+        {held.length === 0 ? <p className="text-base text-muted">None on this card</p> : (
           <ul className="flex flex-col divide-y divide-line text-base">
-            {card.credits.filter((x) => x.balance > 0).map((x) => (
+            {held.map((x) => (
               <li key={x.purse} className="flex items-center justify-between gap-3 py-2">
-                <span><b>{x.balance} × {x.label}</b><span className="block text-sm text-muted">{x.dayLabel ? `Valid ${x.dayLabel} only` : "Valid any day"}</span></span>
+                <span>
+                  <b className={cn(x.entry && "text-brand-ink")}>{x.entry ? creditLine(x) : `${x.balance} × ${x.label}`}</b>
+                  <span className="block text-sm text-muted">{x.entry ? `${x.label} · tapped at the entry gate` : x.dayLabel ? `Valid ${x.dayLabel} only` : "Valid any day"}</span>
+                </span>
                 <span className={cn("shrink-0 rounded-lg px-2 py-1 text-sm font-semibold", x.validToday ? "bg-free-tint text-free" : "bg-field text-muted")}>{x.validToday ? "Usable today" : "Not today"}</span>
               </li>
             ))}

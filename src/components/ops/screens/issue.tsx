@@ -3,21 +3,22 @@
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { OpsBookingView, OpsCardView, OpsScanResult, WalletMethod } from "@/contracts/festival";
+import { entryOnCard, type EntryMode, type OpsBookingView, type OpsCardView, type OpsScanResult, type OpsState, type WalletMethod } from "@/contracts/festival";
 import { opsFetch } from "@/lib/ops/api";
 import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
+import { heldLine, loadableFor } from "@/lib/ops/tap";
 import { useOpsNav } from "../nav";
 import { BigStepper, Card, CardFacts, ErrorNote, Field, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
-import { entitlementLine } from "./scan";
 
 const PHONE = /^[6-9]\d{9}$/;
-const loadable = (g: OpsBookingView | null) => (g ? g.addons.filter((a) => a.remaining > 0) : []);
+/** What of this guest's can go on the card: add-ons, and entry when the event keeps entry on the card. */
+const loadable = (g: OpsBookingView | null, s: OpsState) => loadableFor(g, s.entryMode ?? "qr");
 const tenDigits = (p: string | undefined) => (p && PHONE.test(p) ? p : "");
-const allPicked = (g: OpsBookingView | null) => Object.fromEntries(loadable(g).map((a) => [a.id, a.remaining]));
+const allPicked = (g: OpsBookingView | null, s: OpsState) => Object.fromEntries(loadable(g, s).map((a) => [a.id, a.remaining]));
 
 /** Give a guest (or a walk-in) a card: tap the new card, choose what goes on it, collect, confirm. */
 export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: OpsBookingView | null; uid?: string }) {
@@ -27,7 +28,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
 
   const [guest, setGuest] = useState<OpsBookingView | null>(initialGuest ?? null);
   const [uid, setUid] = useState<string | null>(initialUid ?? null);
-  const [picks, setPicks] = useState<Record<string, number>>(() => allPicked(initialGuest ?? null));
+  const [picks, setPicks] = useState<Record<string, number>>(() => allPicked(initialGuest ?? null, state));
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<WalletMethod>("cash");
   const [name, setName] = useState(initialGuest?.name ?? "");
@@ -39,7 +40,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
 
   const adopt = (g: OpsBookingView | null) => {
     setGuest(g);
-    setPicks(allPicked(g));
+    setPicks(allPicked(g, state));
     setName(g?.name ?? "");
     setPhone(tenDigits(g?.phone));
   };
@@ -73,7 +74,8 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
   useShortcut({ keys: ["m"], label: "Type the holder's mobile", enabled: details, run: () => phoneBox.current?.focus() });
   useShortcut({ keys: ["t"], label: "Type starting money", enabled: details, run: () => moneyBox.current?.focus() });
 
-  const addons = loadable(guest);
+  const addons = loadable(guest, state);
+  const mode: EntryMode = state.entryMode ?? "qr";
   const topup = Number(amount || 0);
   const comp = method === "complimentary";
   const collect = comp ? 0 : fee + topup;
@@ -193,15 +195,16 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
           <ul className="flex flex-col divide-y divide-line">
             {addons.map((a) => (
               <li key={a.id} className="flex items-center justify-between gap-2 py-2">
-                <span className="min-w-0 text-base"><b className="block">{entitlementLine(a)}</b><span className="text-sm text-muted">{a.remaining} not yet on a card</span></span>
+                <span className="min-w-0 text-base"><b className="block">{heldLine(a)}</b><span className="text-sm text-muted">{a.kind === "entry" ? `${a.label} · ` : ""}{a.remaining} not yet on a card</span></span>
                 <BigStepper value={Math.min(picks[a.id] ?? 0, a.remaining)} max={a.remaining} onChange={(v) => setPicks((p) => ({ ...p, [a.id]: v }))} label={a.label} />
               </li>
             ))}
           </ul>
           {addons.some((a) => a.remaining > 1) && <p className="mt-2 text-sm text-muted">For a group, lower the numbers and issue another card for the rest.</p>}
+          {mode === "both" && addons.some((a) => a.kind === "entry") && <p className="mt-2 text-sm text-muted">Entry put on the card can no longer be used with the ticket QR.</p>}
         </Card>
       )}
-      {guest && addons.length === 0 && <p className="text-base text-muted">This guest has no add-ons waiting to go on a card.</p>}
+      {guest && addons.length === 0 && <p className="text-base text-muted">{entryOnCard(mode) ? "This guest has no entry or add-ons waiting to go on a card." : "This guest has no add-ons waiting to go on a card."}</p>}
 
       <Card className="flex flex-col gap-3">
         <SectionTitle>Starting money (optional)</SectionTitle>

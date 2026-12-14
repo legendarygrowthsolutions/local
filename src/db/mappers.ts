@@ -784,12 +784,15 @@ export const redemptionFromRow = (r: T.RedemptionsTable): Redemption => ({
 export const boothToRow = (x: Booth): T.BoothsTable => ({
   id: x.id, listingId: x.listingId, name: x.name, type: x.type, itemKey: x.itemKey, allowCustomAmount: b(x.allowCustomAmount), active: b(x.active), sort: x.sort,
   gstRate: Math.round(x.gstRate * 100), gstInclusive: b(x.gstInclusive), vendor: x.vendor ? j(x.vendor) : null, kotMode: x.kotMode, kotCopies: x.kotCopies, lastOrderNo: 0,
+  receiptMode: x.receiptMode, creditsPerTap: x.creditsPerTap, buyWhenShort: b(x.buyWhenShort),
 });
 export const boothFromRow = (r: T.BoothsTable): Booth => ({
   id: r.id, listingId: r.listingId, name: r.name, type: r.type as Booth["type"], itemKey: r.itemKey ?? null, allowCustomAmount: isTrue(r.allowCustomAmount),
   active: isTrue(r.active), sort: num(r.sort), gstRate: num(r.gstRate ?? 0) / 100, gstInclusive: r.gstInclusive == null ? true : isTrue(r.gstInclusive),
   vendor: pj<Booth["vendor"]>(r.vendor, null),
   kotMode: (KOT_MODES as readonly string[]).includes(r.kotMode) ? (r.kotMode as Booth["kotMode"]) : "off", kotCopies: Math.min(3, Math.max(1, num(r.kotCopies ?? 1))),
+  receiptMode: (KOT_MODES as readonly string[]).includes(r.receiptMode ?? "") ? (r.receiptMode as Booth["receiptMode"]) : "off",
+  creditsPerTap: Math.min(20, Math.max(1, num(r.creditsPerTap ?? 1))), buyWhenShort: r.buyWhenShort == null ? true : isTrue(r.buyWhenShort),
 });
 export const boothPatch = (p: Partial<Booth>) => {
   const row = pick(boothToRow({ ...EMPTY_BOOTH, ...p }), p);
@@ -797,7 +800,7 @@ export const boothPatch = (p: Partial<Booth>) => {
   delete row.listingId;
   return row;
 };
-const EMPTY_BOOTH: Booth = { id: "", listingId: "", name: "", type: "fnb", itemKey: null, allowCustomAmount: false, active: true, sort: 0, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1 };
+const EMPTY_BOOTH: Booth = { id: "", listingId: "", name: "", type: "fnb", itemKey: null, allowCustomAmount: false, active: true, sort: 0, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1, receiptMode: "off", creditsPerTap: 1, buyWhenShort: true };
 
 export const boothItemToRow = (x: BoothItem): T.BoothItemsTable => ({
   id: x.id, boothId: x.boothId, listingId: x.listingId, name: x.name, price: toPaise(x.price), active: b(x.active), sort: x.sort,

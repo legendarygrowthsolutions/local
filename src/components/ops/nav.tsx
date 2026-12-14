@@ -7,6 +7,10 @@ import type { OpsTab } from "@/lib/ops/tabs";
 /** Where the portal is, plus what the screen was opened with (a scanned guest, a tapped card). */
 export type OpsView =
   | { tab: "scan"; code?: string }
+  /** The box office, opened on a guest (from a scan) or with something to look up (a typed or scanned code, a number). */
+  | { tab: "boxoffice"; guest?: OpsBookingView | null; query?: string }
+  /** An entry gate that taps cards; `uid` = a card read before the screen was open. */
+  | { tab: "tap"; uid?: string }
   | { tab: "issue"; guest?: OpsBookingView | null; uid?: string }
   | { tab: "sell"; guest?: OpsBookingView | null }
   | { tab: "topup"; uid?: string }

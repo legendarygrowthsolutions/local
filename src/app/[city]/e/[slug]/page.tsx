@@ -3,7 +3,7 @@ import { EVENTS_SLUG, shownUnderEvents } from "@/lib/event-groups";
 import { cache } from "react";
 import { trackView } from "@/services/views";
 import Link from "next/link";
-import { CalendarDays, MapPin, Repeat } from "lucide-react";
+import { CalendarDays, MapPin, Repeat, WalletCards } from "lucide-react";
 import { getListingDetail } from "@/services/discover";
 import { or404 } from "@/lib/or404";
 import { SaveButton } from "@/components/listing/save-button";
@@ -22,6 +22,7 @@ import { OtherPlatforms, PriceComparison } from "@/components/listing/platform-o
 import { cn, SITE_NAME } from "@/lib/utils";
 import { RichText } from "@/components/ui/rich-text";
 import { richTextIsEmpty } from "@/contracts";
+import { festivalOf } from "@/services/festival/config";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -125,6 +126,13 @@ export default async function EventPage({ params }: { params: Params }) {
                 }
               />
             </ul>
+
+            {festivalOf(listing)?.walletPage.enabled && (
+              <Link href={`/${d.city.slug}/e/${listing.slug}/wallet`} className="-mt-1 flex min-h-9 items-center gap-2 self-start text-[13px] font-semibold text-brand hover:underline">
+                <WalletCards className="size-4" aria-hidden />
+                Check your card balance
+              </Link>
+            )}
 
             <HostCard host={d.host} />
 

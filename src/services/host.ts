@@ -7,6 +7,7 @@ import {
   type Session, type SlotRule, type TeamRole, type TeamRoleInput, type TicketType, type User, type Venue, type VenueInput,
   type HostAccess, type HostPermission,
 } from "@/contracts";
+import { accountPhones, accountsToLook, bookingPhone, tagsByPhone, tagsOf } from "./member-tags";
 import { repo } from "@/repositories";
 import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { newShareToken } from "@/lib/share-token";
@@ -221,6 +222,8 @@ export interface HostBookingRow {
   payAtVenue: boolean;
   /** A pay-at-venue booking the desk hasn't collected yet. Visible to managers too, so they can collect. */
   dueAtVenue: boolean;
+  /** The guest's member tags with this organiser, as shown ("VIP"). Filled by the bookings list (and its CSV) only. */
+  memberTags?: string[];
 }
 
 const targets = hostTargets;
@@ -863,9 +866,12 @@ export async function hostBookings(
     })
     .filter((b) => !q || b.code.toLowerCase().includes(q) || (b.attendee?.name ?? "").toLowerCase().includes(q) || (b.attendee?.phone ?? "").includes(q))
     .sort((a, b) => (when === "past" ? b.startsAt.localeCompare(a.startsAt) : a.startsAt.localeCompare(b.startsAt)));
+  const page = rows.slice(0, opts.limit ?? 80);
+  // Member tags for the CSV and the list: the organiser's tags read once, matched by the guest's number.
+  const [tags, accounts] = page.length ? await Promise.all([tagsByPhone(ctx.host.id), accountPhones(accountsToLook(page))]) : [new Map<string, string[]>(), new Map<string, string>()];
   return {
     total: rows.length,
-    items: rows.slice(0, opts.limit ?? 80).map((b) => bookingRow(ctx, b, now)),
+    items: page.map((b) => ({ ...bookingRow(ctx, b, now), memberTags: tagsOf(tags, bookingPhone(b, accounts)) })),
     targets: [
       ...listings.filter((l) => l.status !== "draft").map((l) => ({ id: l.id, title: l.title })),
       ...venues.map((v) => ({ id: v.id, title: v.name })),

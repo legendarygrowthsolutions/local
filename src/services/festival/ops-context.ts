@@ -1,5 +1,5 @@
 import "server-only";
-import { HOST_PERMISSIONS, OPS_PERMISSIONS, type Booth, type EventStaff, type FestivalConfig, type Host, type Listing, type OpsEventSummary, type OpsPermission, type User } from "@/contracts";
+import { HOST_PERMISSIONS, OPS_PERMISSIONS, type Booth, type EventStaff, type FestivalSettings, type Host, type Listing, type OpsEventSummary, type OpsPermission, type User } from "@/contracts";
 import { repo } from "@/repositories";
 import { conflict, forbidden, notFound } from "../errors";
 import { festivalOf } from "./config";
@@ -20,7 +20,7 @@ export interface OpsContext {
   listing: Listing;
   host: Host;
   /** The listing's festival setup, defaults filled in (never disabled: a disabled listing has no context). */
-  festival: FestivalConfig;
+  festival: FestivalSettings;
   staff: EventStaff | null;
   isManager: boolean;
   permissions: OpsPermission[];

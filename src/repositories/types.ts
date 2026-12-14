@@ -894,6 +894,8 @@ export interface DiscountsRepository {
     /** False when the person already had the tag. */
     add(tag: MemberTag, by: string | null): Promise<boolean>;
     remove(hostId: string | null, phone: string, tag: string): Promise<void>;
+    /** Remove the tag only if it was given by `by` (e.g. `pass:<bookingId>`): a tag someone gave by hand stays. True when removed. */
+    removeGranted(hostId: string | null, phone: string, tag: string, by: string): Promise<boolean>;
     countByTag(hostId: string | null): Promise<Map<string, number>>;
   };
 }

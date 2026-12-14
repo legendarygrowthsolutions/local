@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { BoothInputSchema, CASH_PURSE, FestivalSetupInputSchema, type EventListingInput, type FestivalSetup, type FestivalSetupInput, type User } from "@/contracts";
+import { BoothInputSchema, CASH_PURSE, DEFAULT_WALLET, FestivalSetupInputSchema, type EventListingInput, type FestivalSetup, type FestivalSetupInput, type User } from "@/contracts";
 import { rootDb } from "@/db/client";
 import { FESTIVAL_DEMO as D, seedFestivalDemo } from "@/db/seed/festival-demo";
 import { newId } from "@/lib/crypto";
+import { festivalSaleItems, passTierOnSale } from "@/lib/festival/cart";
 import { repo } from "@/repositories";
 import { makeUser, setupTestDb } from "@/test/db";
 import { bookingRow, makeListing } from "@/test/fixtures";
@@ -426,5 +427,131 @@ describe("the rest of the host console", () => {
     expect((await repo.listings.ticketTypes([listing.id])).map((t) => t.id)).toEqual([tickets[1].id, tickets[0].id]);
     expect((await repo.listings.byId(listing.id))!.festival ?? null).toBeNull();
     expect(await repo.listings.opsVersion(listing.id)).toBe(0);
+  });
+});
+
+describe("entry, the balance page, pass products and tap settings", () => {
+  /** A fresh two-day event of the demo organiser with entry both days and one add-on, so the demo listing stays as it is. */
+  async function freshEvent() {
+    const { listing, sessions } = await makeListing({ listing: { templateId: "tpl_ticket_multi", status: "draft", media: [] }, sessionDays: [20, 21], tickets: [] });
+    const cell = (sessionId: string, price: number) => ({ sessionId, price, counterPrice: null, qty: 500, perOrderMax: 10 });
+    const base = FestivalSetupInputSchema.parse({
+      enabled: true,
+      wallet: { ...DEFAULT_WALLET, enabled: true },
+      items: [
+        { itemKey: "entry", name: "Entry", kind: "entry", channel: "both", days: sessions.map((s) => cell(s.id, 200)) },
+        { itemKey: "dj", name: "DJ", kind: "addon", channel: "both", days: [cell(sessions[0].id, 100)] },
+      ],
+      passes: [],
+    });
+    return { id: listing.id, sessions, base };
+  }
+  const pass = (name: string, extra: Record<string, unknown> = {}) => ({ name, description: "", price: 500, counterPrice: null, qty: 9999, perOrderMax: 4, channel: "both" as const, includes: { entryAllDays: true, credits: [] }, ...extra });
+
+  it("how people get in and the balance page are saved, kept when left out, and audited", async () => {
+    const { id, base } = await freshEvent();
+    let s = await saveFestivalSetup(owner, id, base);
+    // Rows saved before these settings existed read as QR entry and no balance page.
+    expect(s.config).toMatchObject({ entryMode: "qr", walletPage: { enabled: false, otp: true } });
+
+    s = await saveFestivalSetup(owner, id, { ...base, entryMode: "card", walletPage: { enabled: true, otp: false } });
+    expect(s.config).toMatchObject({ entryMode: "card", walletPage: { enabled: true, otp: false } });
+    expect((await repo.listings.byId(id))!.festival).toMatchObject({ entryMode: "card", walletPage: { enabled: true, otp: false } });
+    expect((await events("setup.entry", id))[0]).toMatchObject({ operatorId: D.ownerUserId, data: { before: { entryMode: "qr" }, after: { entryMode: "card" } } });
+    expect((await events("setup.wallet_page", id))[0].data).toEqual({ before: { enabled: false, otp: true }, after: { enabled: true, otp: false } });
+
+    // An older screen that doesn't send them keeps what is stored, and logs nothing for them.
+    s = await saveFestivalSetup(owner, id, base);
+    expect(s.config).toMatchObject({ entryMode: "card", walletPage: { enabled: true, otp: false } });
+    expect(await events("setup.entry", id)).toHaveLength(1);
+    expect(await events("setup.wallet_page", id)).toHaveLength(1);
+  });
+
+  it("entry on the card is refused while tap cards are off, whether it is sent or already stored", async () => {
+    const { id, base } = await freshEvent();
+    const off = { ...base.wallet, enabled: false };
+    for (const entryMode of ["card", "both"] as const) {
+      const e = await err(saveFestivalSetup(owner, id, { ...base, wallet: off, entryMode }));
+      expect(e).toMatchObject({ status: 400, code: "wallet_off" });
+      expect(e!.message).toContain("tap cards");
+    }
+    expect((await repo.listings.byId(id))!.festival ?? null).toBeNull(); // nothing saved
+    expect((await saveFestivalSetup(owner, id, { ...base, wallet: off, entryMode: "qr" })).config).toMatchObject({ entryMode: "qr", wallet: { enabled: false } });
+
+    // Stored as card entry, then a save that switches cards off without naming the entry mode.
+    await saveFestivalSetup(owner, id, { ...base, entryMode: "both" });
+    expect(await err(saveFestivalSetup(owner, id, { ...base, wallet: off }))).toMatchObject({ status: 400, code: "wallet_off" });
+    expect((await repo.listings.byId(id))!.festival).toMatchObject({ entryMode: "both", wallet: { enabled: true } });
+  });
+
+  it("booth settings are kept only where they apply: receipts at counters, tap settings at gates and event stalls", async () => {
+    const add = async (input: Parameters<typeof addBooth>[2]) => (await addBooth(owner, L, input)).booths.find((b) => b.name === input.name)!;
+    const all = { receiptMode: "auto", creditsPerTap: 5, buyWhenShort: true } as const;
+    const topup = await add({ name: "T Recharge", type: "topup", itemKey: null, allowCustomAmount: false, active: true, ...all });
+    expect(topup).toMatchObject({ receiptMode: "auto", creditsPerTap: 1, buyWhenShort: false });
+    const desk = await add({ name: "T Box office", type: "desk", itemKey: null, allowCustomAmount: false, active: true, receiptMode: "manual" });
+    expect(desk).toMatchObject({ receiptMode: "manual", creditsPerTap: 1, buyWhenShort: false });
+    const gate = await add({ name: "T Gate", type: "gate", itemKey: "movie-night", allowCustomAmount: false, active: true, receiptMode: "auto", creditsPerTap: 3 });
+    // A gate takes the day's entry: it names no item, and refuses a short card unless told to sell.
+    expect(gate).toMatchObject({ itemKey: null, receiptMode: "off", creditsPerTap: 3, buyWhenShort: false });
+    const stall = await add({ name: "T Stall", type: "activity", itemKey: "movie-night", allowCustomAmount: false, active: true, receiptMode: "auto", creditsPerTap: 2 });
+    expect(stall).toMatchObject({ itemKey: "movie-night", receiptMode: "off", creditsPerTap: 2, buyWhenShort: true });
+    const food = await add({ name: "T Food", type: "fnb", itemKey: null, allowCustomAmount: false, active: true, ...all });
+    expect(food).toMatchObject({ receiptMode: "off", creditsPerTap: 1, buyWhenShort: false });
+
+    // Kept through other edits; logged when changed; dropped when the type no longer has them.
+    let s = await updateBooth(owner, L, gate.id, { name: "T Gate 2" });
+    expect(s.booths.find((b) => b.id === gate.id)).toMatchObject({ creditsPerTap: 3, buyWhenShort: false });
+    s = await updateBooth(owner, L, gate.id, { buyWhenShort: true });
+    expect((await events("setup.booth")).find((e) => e.boothId === gate.id && e.data?.action === "changed" && (e.data.after as { buyWhenShort: boolean }).buyWhenShort)).toMatchObject({ data: { before: { buyWhenShort: false, creditsPerTap: 3 }, after: { buyWhenShort: true } } });
+    s = await updateBooth(owner, L, gate.id, { type: "desk", receiptMode: "auto" });
+    expect(s.booths.find((b) => b.id === gate.id)).toMatchObject({ type: "desk", receiptMode: "auto", creditsPerTap: 1, buyWhenShort: false });
+    expect(BoothInputSchema.safeParse({ name: "X", type: "gate", itemKey: null, allowCustomAmount: false, active: true, creditsPerTap: 21 }).success).toBe(false);
+    for (const b of [topup, desk, gate, stall, food]) await removeBooth(owner, L, b.id);
+  });
+
+  it("a pass in its own group is a separate product, sold side by side; tiers of one group still sell in order", async () => {
+    const { id, sessions, base } = await freshEvent();
+    // Sent interleaved: the setup comes back by product, tiers in the order sent.
+    const input = FestivalSetupInputSchema.parse({
+      ...base,
+      passes: [
+        pass("Season Pass (early)", { group: "season-pass", qty: 10 }),
+        pass("Event Membership", { group: "event-membership", price: 10_000, includes: { entryAllDays: true, credits: [{ itemKey: "dj", label: "", qty: 1 }], tags: [" VIP ", "Prime  Member", "vip"] } }),
+        pass("Season Pass", { group: "season-pass" }),
+      ],
+    });
+    const s = await saveFestivalSetup(owner, id, input);
+    expect(s.passes.map((p) => [p.name, p.group])).toEqual([["Season Pass (early)", "season-pass"], ["Season Pass", "season-pass"], ["Event Membership", "event-membership"]]);
+    const membership = s.passes[2];
+    // Tags are stored as keys, once each.
+    expect(membership.includes.tags).toEqual(["vip", "prime member"]);
+    expect(await repo.listings.ticketTypeById(membership.id)).toMatchObject({ kind: "pass", itemKey: "event-membership", includes: { tags: ["vip", "prime member"], credits: [{ itemKey: "dj", label: "DJ", qty: 1 }] } });
+    expect((await events("setup.passes", id))[0].data).toMatchObject({ added: expect.arrayContaining([expect.objectContaining({ label: "Event Membership", after: expect.objectContaining({ group: "event-membership" }) })]) });
+
+    // On sale at once: the first season tier and the membership. The second season tier waits.
+    const tickets = await repo.listings.ticketTypes([id]);
+    const [early, regular] = s.passes;
+    expect(passTierOnSale(tickets, "online")).toEqual(new Map([["season-pass", early.id], ["event-membership", membership.id]]));
+    const sale = festivalSaleItems(tickets, sessions, { channel: "online", now: NOW }).filter((x) => x.ticket.kind === "pass");
+    expect(sale.map((x) => [x.ticket.id, x.available, x.reason])).toEqual([[early.id, true, null], [regular.id, false, "pass_tier_unavailable"], [membership.id, true, null]]);
+
+    // Saving what came back changes nothing and logs no pass change.
+    const logged = (await events("setup.passes", id)).length;
+    await saveFestivalSetup(owner, id, toInput(s));
+    expect(await events("setup.passes", id)).toHaveLength(logged);
+
+    // Reordering tiers inside a group is logged; a saved pass's group can't change.
+    const swapped = toInput(s);
+    swapped.passes = [{ ...swapped.passes[1], group: "event-membership" }, swapped.passes[0], swapped.passes[2]];
+    const after = await saveFestivalSetup(owner, id, swapped);
+    expect(after.passes.map((p) => [p.id, p.group])).toEqual([[regular.id, "season-pass"], [early.id, "season-pass"], [membership.id, "event-membership"]]);
+    expect((await events("setup.passes", id)).map((e) => e.data)).toContainEqual(expect.objectContaining({ orderBefore: [early.id, regular.id, membership.id], order: [regular.id, early.id, membership.id] }));
+    expect(passTierOnSale(await repo.listings.ticketTypes([id]), "online").get("season-pass")).toBe(regular.id);
+
+    // A new group can't reuse an entry or add-on's id.
+    const clash = toInput(after);
+    clash.passes.push(pass("DJ pass", { group: "dj" }) as (typeof clash.passes)[number]);
+    expect(await err(saveFestivalSetup(owner, id, clash))).toMatchObject({ status: 400 });
   });
 });

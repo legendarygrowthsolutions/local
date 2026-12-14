@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
 import { ShieldCheck, Tag, X } from "lucide-react";
-import type { Booking, FormField, HoldRequest, ListingCard } from "@/contracts";
+import { entryOnCard, type Booking, type EntryMode, type FormField, type HoldRequest, type ListingCard } from "@/contracts";
 import type { Draft } from "@/stores/booking-draft";
 import { useApplyCoupon, useHold } from "@/lib/api/hooks";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ export function Review({
   onState,
   details,
   festivalDays,
+  entryMode,
 }: {
   request: HoldRequest;
   card: ListingCard;
@@ -53,6 +54,8 @@ export function Review({
   details?: DetailsProps;
   /** Set for a multi-day event (its days): the order is shown grouped by day with a date range. */
   festivalDays?: DaySession[];
+  /** Multi-day events: how people get in (QR at the gate, or a tap card collected at the Box Office). */
+  entryMode?: EntryMode;
 }) {
   const hold = useHold();
   const router = useRouter();
@@ -108,7 +111,7 @@ export function Review({
   const hasPass = !!groups?.some((g) => g.sessionId === null);
   const festivalWhen = groups ? daysLabel(hasPass ? festivalDays!.map((x) => fromISO(x.startsAt).ymd) : dayGroups.map((g) => g.ymd!)) : null;
   const qtyLine = groups
-    ? [hasPass ? "Season pass" : null, dayGroups.length ? `${dayGroups.length} ${dayGroups.length === 1 ? "day" : "days"}` : null].filter(Boolean).join(" + ")
+    ? [hasPass ? groups.find((g) => g.sessionId === null)!.lines.map((l) => l.name).join(", ") : null, dayGroups.length ? `${dayGroups.length} ${dayGroups.length === 1 ? "day" : "days"}` : null].filter(Boolean).join(" + ")
     : booking.items.map((it) => `${it.qty > 1 ? `${it.qty} × ` : ""}${it.label}`).join(", ");
   const itemsLabel = groups
     ? "Tickets and add-ons"
@@ -165,7 +168,11 @@ export function Review({
               </ul>
             </div>
           ))}
-          <p className="text-[13px] text-muted">One QR code covers everything here. Show it at the gate on each day.</p>
+          <p className="text-[13px] text-muted">
+            {entryOnCard(entryMode ?? "qr")
+              ? "One QR code covers everything here. Show it at the Box Office to collect your tap card with your entry and credits on it."
+              : "One QR code covers everything here. Show it at the gate on each day."}
+          </p>
         </section>
       )}
 

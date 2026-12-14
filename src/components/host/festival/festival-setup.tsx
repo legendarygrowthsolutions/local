@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ScanLine } from "lucide-react";
 import { toast } from "sonner";
-import type { FestivalSetup } from "@/contracts";
+import { entryOnCard, type FestivalSetup } from "@/contracts";
 import { setUnsaved } from "@/lib/unsaved-changes";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,12 @@ import { DaysPrices } from "./days-prices";
 import { Passes } from "./passes";
 import { Staff } from "./staff";
 import { WalletSettings } from "./wallet";
-import { Note, Switch, draftFrom, festivalApi, inputFrom, type Draft } from "./shared";
+import { Note, Switch, draftFrom, festivalApi, groupLabel, inputFrom, passGroups, type Draft } from "./shared";
 
 const TABS = [
   { id: "prices", label: "Days & prices" },
-  { id: "passes", label: "Season pass" },
-  { id: "wallet", label: "Tap cards & wallet" },
+  { id: "passes", label: "Passes" },
+  { id: "wallet", label: "Entry & tap cards" },
   { id: "booths", label: "Booths & menus" },
   { id: "staff", label: "Staff" },
 ] as const;
@@ -33,15 +33,21 @@ function problem(d: Draft, s: FestivalSetup): { tab: Tab; message: string } | nu
       if (c?.on && c.price === null) return { tab: "prices", message: `Set the online price for ${item.name} on ${day.label} (type 0 if it is free)` };
     }
   }
-  for (const [i, p] of d.passes.entries()) {
-    if (!p.name.trim()) return { tab: "passes", message: `Tier ${i + 1} needs a name` };
-    if (p.price === null) return { tab: "passes", message: `Set a price for ${p.name} (type 0 if it is free)` };
-  }
+  for (const g of passGroups(d.passes))
+    for (const [i, p] of g.passes.entries()) {
+      if (!p.name.trim()) return { tab: "passes", message: `${groupLabel(g.group)}: tier ${i + 1} needs a name` };
+      if (p.price === null) return { tab: "passes", message: `Set a price for ${p.name} (type 0 if it is free)` };
+    }
+  if (entryOnCard(d.entryMode) && !d.wallet.enabled) return { tab: "wallet", message: "Entry on the tap card needs tap cards. Switch tap cards on, or let people in by scanning the ticket QR." };
   if (d.wallet.maxTopup < 1 || d.wallet.maxBalance < 1) return { tab: "wallet", message: "The largest top-up and the most a card can hold must be at least ₹1" };
   return null;
 }
 
-export function FestivalSetupScreen({ initial, adminView }: { initial: FestivalSetup; adminView?: boolean }) {
+/**
+ * `walletUrl`: the event's public "check my balance" page (null when the listing has no public address); `walletPublic`: it can open (the event is live and public).
+ * `memberTags`: the organiser's member tags (keys), offered when a pass gives tags.
+ */
+export function FestivalSetupScreen({ initial, adminView, walletUrl, walletPublic, memberTags }: { initial: FestivalSetup; adminView?: boolean; walletUrl: string | null; walletPublic: boolean; memberTags: string[] }) {
   const [setup, setSetup] = useState(initial);
   const [draft, setDraftState] = useState(() => draftFrom(initial));
   const [tab, setTab] = useState<Tab>("prices");
@@ -56,7 +62,7 @@ export function FestivalSetupScreen({ initial, adminView }: { initial: FestivalS
 
   // The workspace's tabs and event switcher ask before leaving unsaved prices, passes or wallet settings.
   useEffect(() => {
-    setUnsaved("festival-setup", dirty ? "You have unsaved changes to prices, passes or wallet settings. Leave without saving?" : null);
+    setUnsaved("festival-setup", dirty ? "You have unsaved changes to prices, passes, entry or wallet settings. Leave without saving?" : null);
     return () => setUnsaved("festival-setup", null);
   }, [dirty]);
 
@@ -95,7 +101,7 @@ export function FestivalSetupScreen({ initial, adminView }: { initial: FestivalS
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-medium leading-tight">Event tools</h2>
-            <p className="text-sm text-muted">Days and prices, season pass, tap cards, booths and staff.</p>
+            <p className="text-sm text-muted">Days and prices, passes, entry and tap cards, booths and staff.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {live ? (
@@ -117,7 +123,7 @@ export function FestivalSetupScreen({ initial, adminView }: { initial: FestivalS
             <p className="font-semibold">Event tools are {draft.enabled ? "on" : "off"}{draft.enabled !== live && <span className="font-normal text-muted"> · not saved yet</span>}</p>
             <p className="text-sm text-muted">
               {draft.enabled
-                ? "Guests book entry per day with add-ons or a season pass, and your staff run gates, counters and stalls from the staff portal."
+                ? "Guests book entry per day with add-ons or a pass, and your staff run entry gates, the box office, counters and stalls from the staff portal."
                 : "Off: guests can't book per-day entry, add-ons or passes, and staff can't open the staff portal. Set up days and prices below, then switch this on. The listing's ordinary tickets are kept as they are."}
             </p>
           </div>
@@ -134,10 +140,10 @@ export function FestivalSetupScreen({ initial, adminView }: { initial: FestivalS
       </div>
 
       <div role="tabpanel" className="flex flex-col gap-4">
-        {dirty && (tab === "booths" || tab === "staff") && <Note tone="warn">You have unsaved changes on another tab. Booths, menus and staff save as you go; prices, passes and wallet settings need Save.</Note>}
+        {dirty && (tab === "booths" || tab === "staff") && <Note tone="warn">You have unsaved changes on another tab. Booths, menus and staff save as you go; prices, passes, entry and wallet settings need Save.</Note>}
         {tab === "prices" && <DaysPrices setup={setup} draft={draft} setDraft={setDraft} />}
-        {tab === "passes" && <Passes setup={setup} draft={draft} setDraft={setDraft} />}
-        {tab === "wallet" && <WalletSettings draft={draft} setDraft={setDraft} />}
+        {tab === "passes" && <Passes setup={setup} draft={draft} setDraft={setDraft} memberTags={memberTags} />}
+        {tab === "wallet" && <WalletSettings draft={draft} setDraft={setDraft} walletUrl={walletUrl} walletPublic={walletPublic} savedPage={setup.config.walletPage?.enabled ?? false} />}
         {tab === "booths" && <Booths setup={setup} onSetup={mergeLive} />}
         {tab === "staff" && <Staff setup={setup} onSetup={mergeLive} adminView={adminView} />}
       </div>

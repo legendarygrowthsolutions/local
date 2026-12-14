@@ -3,8 +3,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { Camera, CameraOff, CreditCard, ScanLine, ShoppingBag, Wallet } from "lucide-react";
-import type { OpsCardView, OpsEntitlementView, OpsScanResult } from "@/contracts/festival";
+import { Camera, CameraOff, CreditCard, ScanLine, ShoppingBag, Store, Wallet } from "lucide-react";
+import { entryByQr, entryOnCard, type EntryMode, type OpsCardView, type OpsEntitlementView, type OpsScanResult } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { describeOpsError, isOpsError, opsFetch } from "@/lib/ops/api";
@@ -13,9 +13,10 @@ import { classifyRead } from "@/lib/ops/reader";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
+import { loadableFor, scanPanel } from "@/lib/ops/tap";
 import { cn } from "@/lib/utils";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, ErrorNote, KeyButton, ManualEntry, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, type Tone } from "../ui";
+import { BigStepper, Card, ErrorNote, KeyButton, ManualEntry, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
 const CAMERA_HINT: Record<CameraState, string> = {
   idle: "Use the handheld scanner, or start the camera",
@@ -24,13 +25,6 @@ const CAMERA_HINT: Record<CameraState, string> = {
   unsupported: "This browser can't scan with the camera. Use the scanner or type the code.",
   denied: "Camera access is blocked. Allow it in the browser settings, or type the code.",
   error: "Couldn't start the camera. Use the scanner or type the code.",
-};
-
-const VERDICT: Record<OpsScanResult["verdict"], { tone: Tone; title: string }> = {
-  ok: { tone: "ok", title: "OK to enter" },
-  used: { tone: "warn", title: "Already in" },
-  no_entry_today: { tone: "bad", title: "No entry for today" },
-  invalid: { tone: "bad", title: "Not valid" },
 };
 
 const CAMERA_KEY = "ops:camera";
@@ -59,6 +53,10 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   const { reset: resetAdmit } = admit;
   /** This operator can give out cards here: after admitting, the guest stays up for the card step instead of clearing. */
   const cardStep = can("issue_card") && state.wallet.enabled;
+  const mode: EntryMode = state.entryMode ?? "qr";
+  const byQr = entryByQr(mode);
+  /** The box office can put this guest's entry on a card: offered when entry is on the card and this operator has it. */
+  const toBoxOffice = entryOnCard(mode) && nav.tabs.includes("boxoffice");
 
   const scan = useMutation({
     mutationFn: (code: string) => opsFetch<OpsScanResult>(path("scan"), { body: { code, boothId: booth?.id ?? null } }),
@@ -67,7 +65,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
       admit.reset();
       setResult(r);
       setQty(Math.max(1, r.booking?.entryToday?.remaining ?? 1));
-      signal(VERDICT[r.verdict].tone);
+      signal(scanPanel(r.verdict, state.entryMode ?? "qr", !!r.booking?.entryToday).tone);
     },
     onError: () => {
       setResult(null);
@@ -76,7 +74,8 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   });
   const byCard = useMutation({
     mutationFn: (uid: string) => opsFetch<OpsCardView>(path("cards", uid)),
-    onSuccess: (c) => (c.booking ? scan.mutate(c.booking.code) : nav.go({ tab: "lookup", uid: c.card.uid })),
+    // At a gate that takes entry off the card, a card tapped here is a guest coming in: the Entry screen takes it.
+    onSuccess: (c) => (nav.tabs.includes("tap") ? nav.go({ tab: "tap", uid: c.card.uid }) : c.booking ? scan.mutate(c.booking.code) : nav.go({ tab: "lookup", uid: c.card.uid })),
     onError: (e, uid) => {
       const fresh = isOpsError(e, "card_not_found");
       // A blank card tapped while a guest is up: issue it to them.
@@ -135,7 +134,11 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   const guest = result?.booking ?? null;
   const entry = guest?.entryToday ?? null;
   const today = state.sessions.find((s) => s.id === state.todaySessionId)?.label ?? "today";
-  const canAdmit = result?.verdict === "ok" && !!entry && entry.remaining > 0;
+  const canAdmit = byQr && result?.verdict === "ok" && !!entry && entry.remaining > 0;
+  const shown = scanPanel(result?.verdict ?? "invalid", mode, !!result?.booking?.entryToday);
+  /** In "card" mode, or "both", a guest with something left today can be sent to have it put on a card. */
+  const toLoad = loadableFor(guest, mode).length > 0;
+  const offerCard = toBoxOffice && toLoad && result?.verdict !== "invalid";
   const activeCards = guest?.cards.filter((c) => c.status === "active") ?? [];
   const next = () => {
     setAdmitted(null);
@@ -168,7 +171,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   const canTopup = can("topup") && state.wallet.enabled;
   const guestExtras = guest && (
     <>
-      {(guest.addons.length > 0 || guest.entries.length > 1) && (
+      {(guest.addons.length > 0 || guest.entries.length > (entryOnCard(mode) ? 0 : 1)) && (
         <Card>
           <SectionTitle>Bought</SectionTitle>
           <ul className="flex flex-col divide-y divide-line text-base">
@@ -177,7 +180,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
                 <span className={cn("min-w-0", !e.validToday && "text-muted")}>{e.qty} × {entitlementLine(e)}</span>
                 <span className="shrink-0 text-right text-sm font-semibold">
                   {e.remaining > 0 ? <span className="text-free">{e.remaining} unused</span> : <span className="text-muted">none left</span>}
-                  {e.used > 0 && <span className="block font-normal text-muted">{e.used} {e.kind === "entry" ? "entered" : "used / on card"}</span>}
+                  {e.used > 0 && <span className="block font-normal text-muted">{e.used} {e.kind === "entry" ? (byQr ? (entryOnCard(mode) ? "entered / on card" : "entered") : "on card") : "used / on card"}</span>}
                 </span>
               </li>
             ))}
@@ -265,7 +268,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
           <UnsureRetry action={admit} what="the admission" />
         ) : result ? (
           <>
-            <ResultPanel tone={VERDICT[result.verdict].tone} title={VERDICT[result.verdict].title} sub={result.message}>
+            <ResultPanel tone={shown.tone} title={shown.title} sub={shown.sub ?? result.message}>
               {guest && (
                 <div>
                   <p className="font-display text-3xl font-medium leading-tight">{guest.name}</p>
@@ -275,12 +278,17 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
               )}
               {entry && (
                 <p className="text-lg font-semibold">
-                  Entry · {entry.dayLabel ?? today}: {entry.remaining} of {entry.qty} still to enter
+                  Entry · {entry.dayLabel ?? today}: {entry.remaining} of {entry.qty} {byQr ? "still to enter" : "not yet on a card"}
                 </p>
               )}
               {guest && guest.amountDue > 0 && (
                 <p className="rounded-xl bg-surface px-3 py-2 text-lg font-semibold text-danger">
                   {result.verdict === "ok" ? `${rupees(guest.amountDue)} unpaid on another booking of this guest. This entry is fine.` : `${rupees(guest.amountDue)} still to pay across this guest's bookings. Collect it at the desk.`}
+                </p>
+              )}
+              {mode === "card" && toLoad && result.verdict !== "invalid" && (
+                <p className="rounded-xl bg-surface px-3 py-2 text-lg font-semibold text-ink">
+                  {toBoxOffice ? "Send them to the box office to put it on a card." : "Send them to the box office to get it on a card, then tap the card at the gate."}
                 </p>
               )}
               {admit.error && <p role="alert" className="rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">{describeOpsError(admit.error, "scan")}</p>}
@@ -297,6 +305,11 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
                   </PanelButton>
                 </>
               )}
+              {offerCard && (
+                <PanelButton autoFocus={!canAdmit} shortcut={canAdmit ? "o" : ["Enter", "o"]} disabled={admit.pending} onClick={() => nav.go({ tab: "boxoffice", guest })}>
+                  <Store className="size-5" /> {mode === "card" ? "Open box office for this guest" : "Put on a card instead"}
+                </PanelButton>
+              )}
               <KeyButton size="lg" block variant="ghost" className="h-12 text-current hover:bg-white/15" shortcut="Escape" disabled={admit.pending} onClick={next}>
                 Next guest
               </KeyButton>
@@ -308,7 +321,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
           <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">
             <ScanLine className="size-10 text-brand" aria-hidden />
             <p className="font-display text-2xl font-medium">Ready to scan</p>
-            <p className="text-base text-muted">Scan a ticket QR or tap the guest&apos;s card</p>
+            <p className="text-base text-muted">{byQr ? "Scan a ticket QR or tap the guest's card" : "Scan a ticket QR to see what the guest holds. Entry is by tap card at this event."}</p>
           </Card>
         )}
       </div>

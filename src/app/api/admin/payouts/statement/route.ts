@@ -8,5 +8,5 @@ export const GET = route(async (req) => {
   const hostId = req.nextUrl.searchParams.get("hostId");
   const cycle = req.nextUrl.searchParams.get("cycle");
   if (!hostId || !cycle || !/^\d{4}-\d{2}-\d{2}$/.test(cycle)) throw badRequest("hostId and cycle are required");
-  return csvResponse(await cycleBookingsCsv(hostId, cycle), `statement-${cycle}.csv`);
+  return csvResponse(await cycleBookingsCsv(hostId, cycle, undefined, { platformTags: true }), `statement-${cycle}.csv`);
 });

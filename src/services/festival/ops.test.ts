@@ -121,7 +121,7 @@ describe("the product owner's scenario", () => {
     const CARD = uid();
     const issued = await issueCard(desk, OpsIssueCardSchema.parse({ uid: CARD.toLowerCase(), boothId: B.desk, bookingId: pre.id, loadCredits: [{ entitlementId: movie.id, qty: 1 }], expectedTotal: 0, version: await version(), idempotencyKey: key() }), DAY1);
     expect(issued).toMatchObject({ card: { uid: CARD, userId: guest.id, bookingId: pre.id, holderName: "Riya", status: "active", issuedBy: desk.user.id, issuedBoothId: B.desk }, cash: 0, booking: { id: pre.id } });
-    expect(issued.credits).toEqual([{ purse: itemPurse("movie-night", S1), itemKey: "movie-night", label: "Movie Night", sessionId: S1, dayLabel: "Day 1", balance: 1, validToday: true }]);
+    expect(issued.credits).toEqual([{ purse: itemPurse("movie-night", S1), itemKey: "movie-night", label: "Movie Night", sessionId: S1, dayLabel: "Day 1", balance: 1, validToday: true, entry: false }]);
     expect(issued.booking!.addons.find((a) => a.id === movie.id)!.remaining).toBe(0);
     const card = issued.card;
 
@@ -177,7 +177,7 @@ describe("the product owner's scenario", () => {
 
     // What each operator hands over for the day.
     const sheet = await handover(owner, "2026-12-23", DAY1);
-    expect(sheet.find((r) => r.operatorId === desk.user.id && r.boothId === B.desk)).toMatchObject({ cash: 150, upi: 0, counterSales: 150, count: 1, boothName: "Help Desk" });
+    expect(sheet.find((r) => r.operatorId === desk.user.id && r.boothId === B.desk)).toMatchObject({ cash: 150, upi: 0, counterSales: 150, count: 1, boothName: "Box Office" });
     expect(sheet.find((r) => r.operatorId === desk.user.id && r.boothId === B.topup)).toMatchObject({ cash: 50, upi: 500, counterSales: 0, count: 2 });
     // A stall takes no money, so it has nothing to hand over.
     expect(sheet.find((r) => r.operatorId === stall.user.id)).toBeUndefined();
@@ -371,7 +371,7 @@ describe("cards", () => {
     expect(a.cash).toBe(250.5);
     expect(await topupCard(desk, card.uid, input, DAY1)).toEqual(a);
     expect(await cash(card.id)).toBe(250.5);
-    expect(a.recent[0]).toMatchObject({ type: "topup", amount: 250.5, collected: 250.5, method: "card", note: "swiped", boothId: B.topup, balanceAfter: 250.5, day: "2026-12-23", boothName: "Top-up Counter" });
+    expect(a.recent[0]).toMatchObject({ type: "topup", amount: 250.5, collected: 250.5, method: "card", note: "swiped", boothId: B.topup, balanceAfter: 250.5, day: "2026-12-23", boothName: "Recharge Counter" });
     // The same key can't be reused for a different kind of action.
     expect(await refusal(useCredit(owner, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: input.idempotencyKey }, DAY1))).toMatchObject({ status: 409, code: "idempotency_mismatch" });
 

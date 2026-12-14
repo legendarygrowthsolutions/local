@@ -63,7 +63,7 @@ async function main() {
         const r = await seedDemo(db);
         console.log(`seeded demo data: ${r.listings} listings, ${r.venues} venues, ${r.bookings} bookings, ${r.views} view-days`);
         // The demo festival (Winter Carnival): separate from seedDemo so the test suites' dataset is unchanged.
-        const f = await seedFestivalDemo(db);
+        const f = await seedFestivalDemo(db, { setup: "winter" });
         console.log(`seeded demo festival: ${f.ticketTypes} ticket types, ${f.booths} booths, ${f.eventStaff} staff`);
       } else console.log("database already has users; use `npm run db:reset -- --demo` to start over");
     } else if (await isEmpty(db)) {

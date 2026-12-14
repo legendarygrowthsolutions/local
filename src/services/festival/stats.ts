@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  CASH_PURSE, normaliseCardUid, parsePurse,
+  CASH_PURSE, ENTRY_ITEM_KEY, normaliseCardUid, parsePurse,
   type Booking, type Booth, type BoothType, type Entitlement, type EventStaff, type FestivalAuditRow, type FestivalStats, type LedgerEntry, type LedgerType, type Listing,
   type OpsEvent, type OpsHandoverRow, type Redemption, type Session, type TicketType, type User, type WalletCard,
 } from "@/contracts";
@@ -10,7 +10,8 @@ import { formatINR } from "@/lib/pricing";
 import { formatDate, fromISO } from "@/lib/time";
 import { forbidden, notFound } from "../errors";
 import { assertOperate, inScope, type HostContext } from "../host";
-import { festivalOf, sessionDay } from "./config";
+import { accountPhones, accountsToLook, bookingPhone, cardPhone, tagsByPhone, tagsOf, tagsText } from "../member-tags";
+import { entryItemKeys, festivalOf, sessionDay } from "./config";
 import { ENTITLED } from "./lines";
 import { assertOps, managerSeesMoney, resolveOpsContext } from "./ops-context";
 import { assertCanAny, can } from "../host-permissions";
@@ -72,6 +73,13 @@ interface Base {
   /** sessionId → IST date. */
   dayOf: Map<string, string>;
   ticketById: Map<string, TicketType>;
+  /**
+   * The entry purse a ledger row is on, or null. Entry on the card is a dated credit of an admission
+   * item key (`entryItemKeys`): loaded at the box office (or bought on a tap) and taken at the gate.
+   * Decided from the row alone, never from the event's current `entryMode`, so history reads the same
+   * after the setting changes.
+   */
+  entryPurse: (purse: string) => { itemKey: string; sessionId: string } | null;
 }
 
 async function loadBase(listingId: string): Promise<Base> {
@@ -84,7 +92,12 @@ async function loadBase(listingId: string): Promise<Base> {
     repo.festival.staff.byListing(listingId),
   ]);
   sessions.sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+  const entryKeys = new Set(entryItemKeys(tickets));
   return {
+    entryPurse: (purse) => {
+      const p = parsePurse(purse);
+      return !p.cash && p.sessionId && entryKeys.has(p.itemKey) ? { itemKey: p.itemKey, sessionId: p.sessionId } : null;
+    },
     listing,
     sessions,
     tickets,
@@ -210,7 +223,7 @@ function entitlementUnits(base: Base, counted: Booking[], rows: Entitlement[]): 
       const id = `ent_${b.id}_${line}`;
       if (t.kind === "entry" || t.kind === "addon") {
         const sessionId = it.sessionId ?? t.sessionId;
-        if (sessionId) add({ id, bookingId: b.id, kind: t.kind, itemKey: t.itemKey ?? t.id, label: t.name, sessionId, qty: it.qty, used: 0 });
+        if (sessionId) add({ id, bookingId: b.id, kind: t.kind, itemKey: t.itemKey ?? (t.kind === "entry" ? ENTRY_ITEM_KEY : t.id), label: t.name, sessionId, qty: it.qty, used: 0 });
       } else if (t.kind === "pass") {
         if (passAdmits(t))
           for (const s of base.sessions) {
@@ -346,10 +359,23 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     // A credit used straight from the QR at an activity booth is that booth's "admit".
     if (r.kind === "use" && inDay(d)) boothOf(r.boothId).admits += r.qty;
   }
-  const gateByDay = days.map((d) => ({ day: d.day, label: d.label, admitted: admittedByDay.get(d.day) ?? 0, expected: expectedByDay.get(d.day) ?? 0 }));
-  const hourKeys = [...hours.keys()].sort((a, b) => HOUR_ORDER(a) - HOUR_ORDER(b));
-  const byHour: FestivalStats["gate"]["byHour"] = [];
-  if (hourKeys.length) for (let i = HOUR_ORDER(hourKeys[0]); i <= HOUR_ORDER(hourKeys[hourKeys.length - 1]); i++) byHour.push({ hour: (i + 6) % 24, admitted: hours.get((i + 6) % 24) ?? 0 });
+
+  // Entry on the card: a gate tap (`credit_use` on an entry purse) lets people in exactly like a QR admit.
+  // A unit is either admitted from the QR or moved onto a card (`load_card` uses it up on the QR), so the
+  // two never count the same person. Day = the purse's day (as a QR admit takes its ticket's day); a
+  // refunded tap comes off the day and hour of the tap it reverses.
+  const tappedByDay = new Map<string, number>();
+  const loadedByDay = new Map<string, number>();
+  const bump = <K,>(m: Map<K, number>, k: K, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  const entryDayOf = (l: LedgerEntry) => {
+    const e = base.entryPurse(l.purse);
+    return (e ? base.dayOf.get(e.sessionId) : null) ?? l.day;
+  };
+  const tap = (d: string, at: string, n: number) => {
+    bump(admittedByDay, d, n);
+    bump(tappedByDay, d, n);
+    if (inDay(d)) bump(hours, Math.floor(fromISO(at).mins / 60), n);
+  };
 
   // ---- Wallet, booths, handover: one pass over the ledger -------------------
   const ledgerById = new Map(ledger.map((l) => [l.id, l]));
@@ -387,6 +413,24 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
       const pp = parsePurse(l.purse);
       if (pp.cash) continue;
       const purseDay = pp.sessionId ? base.dayOf.get(pp.sessionId) ?? null : null;
+      if (base.entryPurse(l.purse)) {
+        // Admission, not an add-on: counted in the gate block, never in `cardCredits`.
+        const d = purseDay ?? l.day;
+        const ref = l.refId ? ledgerById.get(l.refId) : undefined;
+        if (l.type === "credit_use") {
+          tap(d, l.createdAt, -l.amount);
+          if (inDay(d)) boothOf(l.boothId).admits += -l.amount;
+        } else if (l.type === "refund" && ref?.type === "credit_use") {
+          const td = entryDayOf(ref);
+          tap(td, ref.createdAt, -l.amount);
+          if (inDay(td)) boothOf(ref.boothId ?? l.boothId).admits -= l.amount;
+        } else if (l.type === "credit_load") {
+          bump(loadedByDay, d, l.amount);
+          // Bought with the card's money on a tap (the gate sells entry when short): no booking expected these people.
+          if (ref?.type === "charge") bump(expectedByDay, d, l.amount);
+        }
+        continue;
+      }
       if (!day || purseDay === day) {
         const c = credits.get(pp.itemKey) ?? { used: 0, left: 0 };
         c.left += l.amount;
@@ -498,6 +542,19 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     collect(h, method, paise);
   }
 
+  // ---- Gate series (QR admits and card taps are both in by now) -------------
+  const cardEntry = tappedByDay.size > 0 || loadedByDay.size > 0;
+  const gateByDay: FestivalStats["gate"]["byDay"] = days.map((d) => ({
+    day: d.day,
+    label: d.label,
+    admitted: admittedByDay.get(d.day) ?? 0,
+    expected: expectedByDay.get(d.day) ?? 0,
+    ...(cardEntry ? { byCard: tappedByDay.get(d.day) ?? 0, loadedOnCards: loadedByDay.get(d.day) ?? 0 } : {}),
+  }));
+  const hourKeys = [...hours.keys()].sort((a, b) => HOUR_ORDER(a) - HOUR_ORDER(b));
+  const byHour: FestivalStats["gate"]["byHour"] = [];
+  if (hourKeys.length) for (let i = HOUR_ORDER(hourKeys[0]); i <= HOUR_ORDER(hourKeys[hourKeys.length - 1]); i++) byHour.push({ hour: (i + 6) % 24, admitted: hours.get((i + 6) % 24) ?? 0 });
+
   const names = await operatorNames(base, [...hands.values()].map((h) => h.operatorId));
   const boothById = new Map(base.booths.map((b) => [b.id, b]));
   const operators: OpsHandoverRow[] = [...hands.values()]
@@ -554,6 +611,8 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     gate: {
       admitted: gateShown.reduce((s, d) => s + d.admitted, 0),
       expected: gateShown.reduce((s, d) => s + d.expected, 0),
+      byCard: [...tappedByDay].reduce((s, [d, n]) => s + (inDay(d) ? n : 0), 0),
+      loadedOnCards: [...loadedByDay].reduce((s, [d, n]) => s + (inDay(d) ? n : 0), 0),
       byDay: gateByDay,
       byHour,
     },
@@ -634,13 +693,21 @@ export interface FestivalAuditFilter {
 
 const LEDGER_TYPES: LedgerType[] = ["card_fee", "topup", "comp_topup", "charge", "credit_load", "credit_use", "refund", "transfer_in", "transfer_out", "adjust"];
 const REDEMPTION_KINDS: Redemption["kind"][] = ["admit", "load_card", "use"];
+/**
+ * Row kinds the log gives ledger rows on an entry purse (entry on the card), instead of their ledger type:
+ * `entry_tap` = a gate tap that let people in (`credit_use`), `entry_load` = entry put on a card (`credit_load`).
+ * A refund of a tap stays `refund`.
+ */
+const ENTRY_KINDS: Partial<Record<LedgerType, string>> = { credit_use: "entry_tap", credit_load: "entry_load" };
 /** The "Type" choices on the activity log, each a set of row kinds. */
 export const AUDIT_GROUPS: Record<string, { label: string; match: (kind: string) => boolean }> = {
   topups: { label: "Top-ups", match: (k) => k === "topup" || k === "comp_topup" },
   charges: { label: "Charges", match: (k) => k === "charge" },
   refunds: { label: "Refunds", match: (k) => k === "refund" },
-  admissions: { label: "Admissions", match: (k) => k === "admit" },
-  credits: { label: "Add-on credits", match: (k) => ["load_card", "use", "credit_load", "credit_use"].includes(k) },
+  // Let in: by the ticket QR, or by tapping a card that holds today's entry.
+  admissions: { label: "Admissions", match: (k) => k === "admit" || k === "entry_tap" },
+  // Credits moved onto cards (entry included: "Entry put on card") and used from cards or the QR. Not gate taps: those are admissions.
+  credits: { label: "Credits", match: (k) => ["load_card", "use", "credit_load", "credit_use", "entry_load"].includes(k) },
   sales: { label: "Counter sales", match: (k) => k === "sale" },
   cards: { label: "Cards", match: (k) => k.startsWith("card") || k === "transfer_in" || k === "transfer_out" || k === "adjust" },
   setup: { label: "Setup changes", match: (k) => k.startsWith("setup.") },
@@ -781,10 +848,20 @@ export async function festivalAudit(listingId: string, filter: FestivalAuditFilt
     return [...new Map(parts.flat().map((r) => [r.id, r])).values()];
   }
 
-  const ledgerTypes = LEDGER_TYPES.filter(wants);
+  // A ledger type is fetched when the filter wants it as itself or as its entry kind. When it wants only
+  // one of the two, rows are picked after reading, so the query can't stop at `need` rows (it could fill up
+  // with the unwanted ones): those types are read without a limit.
+  const auditKind = (l: LedgerEntry) => (base.entryPurse(l.purse) && ENTRY_KINDS[l.type]) || l.type;
+  const ledgerTypes = LEDGER_TYPES.filter((t) => wants(t) || (!!ENTRY_KINDS[t] && wants(ENTRY_KINDS[t]!)));
+  const split = ledgerTypes.some((t) => !!ENTRY_KINDS[t] && wants(t) !== wants(ENTRY_KINDS[t]!));
   const redemptionKinds = REDEMPTION_KINDS.filter(wants);
   const [ledger, redemptions, events] = await Promise.all([
-    ledgerTypes.length ? fetchRows((f) => repo.festival.ledger.listByListing(listingId, { day: day ?? undefined, boothId, operatorId, types: ledgerTypes.length === LEDGER_TYPES.length ? undefined : ledgerTypes, ...f })) : [],
+    ledgerTypes.length
+      ? fetchRows(async (f) => {
+          const rows = await repo.festival.ledger.listByListing(listingId, { day: day ?? undefined, boothId, operatorId, types: ledgerTypes.length === LEDGER_TYPES.length ? undefined : ledgerTypes, ...f, ...(split ? { limit: undefined } : {}) });
+          return split ? rows.filter((l) => wants(auditKind(l))) : rows;
+        })
+      : [],
     redemptionKinds.length
       ? fetchRows(async (f) => (await repo.festival.redemptions.listByListing(listingId, { day: day ?? undefined, boothId, operatorId, kind: redemptionKinds.length === 1 ? redemptionKinds[0] : undefined, ...f })).filter((r) => redemptionKinds.includes(r.kind)))
       : [],
@@ -804,12 +881,15 @@ export async function festivalAudit(listingId: string, filter: FestivalAuditFilt
 
   // Moving a credit onto a card writes a ledger row and a ticket redemption for the same request: list it once.
   const loadedOnLedger = new Set(ledger.filter((l) => l.type === "credit_load" && l.requestId).map((l) => l.requestId as string));
-  type Entry = { at: string; id: string; build: (entitlementLabels: Map<string, string>) => FestivalAuditRow; operatorId: string | null };
+  type Entry = { at: string; id: string; build: (ents: Map<string, Entitlement>) => FestivalAuditRow; operatorId: string | null; cardId: string | null; bookingId: string | null };
+  const label = itemLabels(base);
   const entries: Entry[] = [
-    ...ledger.map((l) => ({ at: l.createdAt, id: `l:${l.id}`, operatorId: l.operatorId, build: () => ledgerAuditRow(data, l, money, itemLabels(base)) })),
-    ...redemptions.filter((r) => !(r.kind === "load_card" && r.requestId && loadedOnLedger.has(r.requestId))).map((r) => ({ at: r.createdAt, id: `r:${r.id}`, operatorId: r.operatorId, build: (labels: Map<string, string>) => redemptionAuditRow(data, r, labels) })),
-    ...shownEvents.map((e) => ({ at: e.createdAt, id: `e:${e.id}`, operatorId: e.operatorId, build: () => eventAuditRow(data, e, money) })),
-    ...sales.map((b) => ({ at: b.createdAt, id: `b:${b.id}`, operatorId: b.createdBy ?? null, build: () => saleAuditRow(data, b, saleBooth.get(b.id) ?? null, money) })),
+    ...ledger.map((l) => ({ at: l.createdAt, id: `l:${l.id}`, operatorId: l.operatorId, cardId: l.cardId, bookingId: l.bookingId, build: () => ledgerAuditRow(data, l, money, label) })),
+    ...redemptions
+      .filter((r) => !(r.kind === "load_card" && r.requestId && loadedOnLedger.has(r.requestId)))
+      .map((r) => ({ at: r.createdAt, id: `r:${r.id}`, operatorId: r.operatorId, cardId: r.cardId, bookingId: r.bookingId, build: (ents: Map<string, Entitlement>) => redemptionAuditRow(data, r, ents) })),
+    ...shownEvents.map((e) => ({ at: e.createdAt, id: `e:${e.id}`, operatorId: e.operatorId, cardId: e.cardId, bookingId: e.bookingId, build: () => eventAuditRow(data, e, money) })),
+    ...sales.map((b) => ({ at: b.createdAt, id: `b:${b.id}`, operatorId: b.createdBy ?? null, cardId: null, bookingId: b.id, build: () => saleAuditRow(data, b, saleBooth.get(b.id) ?? null, money) })),
   ];
   entries.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime() || a.id.localeCompare(b.id));
   const page = entries.slice(offset, offset + limit);
@@ -817,11 +897,20 @@ export async function festivalAudit(listingId: string, filter: FestivalAuditFilt
   // Redemptions name the thing admitted / loaded: read the entitlements of this page's bookings, in one query.
   const pageRedemptions = redemptions.filter((r) => page.some((p) => p.id === `r:${r.id}`));
   const ents = pageRedemptions.length ? await repo.festival.entitlements.byBookings([...new Set(pageRedemptions.map((r) => r.bookingId))]) : [];
-  const entitlementLabels = new Map(ents.map((e) => [e.id, join(`${e.label}`, e.sessionId ? base.sessionById.get(e.sessionId)?.label : "")]));
-  const names = await operatorNames(base, page.map((p) => p.operatorId).filter((x): x is string => !!x));
+  // The guest's member tags: the organiser's tags read once, matched by the card holder's or the booking's number.
+  const pageCards = page.map((p) => (p.cardId ? data.cardById.get(p.cardId) : undefined)).filter((c): c is WalletCard => !!c);
+  const bookingOfEntry = (p: Entry) => data.bookingById.get(p.bookingId ?? (p.cardId ? data.cardById.get(p.cardId)?.bookingId ?? "" : "")) ?? null;
+  const pageBookings = page.map(bookingOfEntry).filter((b): b is Booking => !!b);
+  const [names, tags, accounts] = await Promise.all([
+    operatorNames(base, page.map((p) => p.operatorId).filter((x): x is string => !!x)),
+    page.some((p) => p.cardId || p.bookingId) ? tagsByPhone(base.listing.hostId) : Promise.resolve(new Map<string, string[]>()),
+    accountPhones(accountsToLook(pageBookings, pageCards)),
+  ]);
+  const entById = new Map(ents.map((e) => [e.id, e]));
   return page.map((p) => {
-    const row = p.build(entitlementLabels);
-    return { ...row, id: p.id, operatorName: p.operatorId ? names.get(p.operatorId) ?? null : null };
+    const row = p.build(entById);
+    const memberTags = tagsOf(tags, cardPhone(p.cardId ? data.cardById.get(p.cardId) : null, accounts, bookingOfEntry(p)));
+    return { ...row, id: p.id, operatorName: p.operatorId ? names.get(p.operatorId) ?? null : null, ...(memberTags.length ? { memberTags } : {}) };
   });
 }
 
@@ -837,12 +926,30 @@ function purseText(d: AuditData, purse: string, label: (k: string) => string) {
   return join(label(p.itemKey), p.sessionId ? d.base.sessionById.get(p.sessionId)?.label : "");
 }
 
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+/** What a credit load cost the guest, when they paid for it ("₹150 each"); nothing for pass credits or without money. */
+const loadPrice = (l: LedgerEntry, money: boolean) => {
+  const unit = l.items?.[0]?.unitPrice ?? 0;
+  return money && unit > 0 ? `${formatINR(unit, { free: "₹0" })}${Math.abs(l.amount) > 1 ? " each" : ""}` : "";
+};
+
 function ledgerAuditRow(d: AuditData, l: LedgerEntry, money: boolean, label: (k: string) => string): FestivalAuditRow {
   const cash = l.purse === CASH_PURSE;
   const inr = (n: number) => (money ? ` ${formatINR(Math.abs(n), { free: "₹0" })}` : "");
   const units = `${Math.abs(l.amount)} × ${purseText(d, l.purse, label)}`;
   const method = l.method ? METHOD[l.method] ?? l.method : "";
+  const entry = d.base.entryPurse(l.purse);
+  const entryDay = entry ? d.base.sessionById.get(entry.sessionId)?.label : "";
   let summary: string;
+  if (entry && (l.type === "credit_use" || l.type === "credit_load" || l.type === "refund")) {
+    const kind = ENTRY_KINDS[l.type] ?? l.type;
+    const n = Math.abs(l.amount);
+    summary =
+      l.type === "credit_use" ? join("Entry by card", people(n), entryDay)
+      : l.type === "credit_load" ? join("Entry put on card", people(n), entryDay, loadPrice(l, money))
+      : join("Entry by card reversed", people(n), entryDay);
+    return { id: l.id, at: l.createdAt, kind, summary, orderNo: l.orderNo, amount: null, method: l.method, boothName: boothName(d, l.boothId), operatorName: null, cardUid: d.cardById.get(l.cardId)?.uid ?? null, bookingCode: codeOf(d, l.bookingId, l.cardId), note: l.note };
+  }
   switch (l.type) {
     case "topup":
       summary = join(`Topped up${inr(l.amount)}`, method);
@@ -860,7 +967,7 @@ function ledgerAuditRow(d: AuditData, l: LedgerEntry, money: boolean, label: (k:
       summary = cash ? join(`Refunded${inr(l.amount)}`, itemsText(l.items)) : `Gave back ${units}`;
       break;
     case "credit_load":
-      summary = `Loaded ${units} onto card`;
+      summary = join(`Loaded ${units} onto card`, loadPrice(l, money));
       break;
     case "credit_use":
       summary = `Used ${units} from card`;
@@ -880,9 +987,14 @@ function ledgerAuditRow(d: AuditData, l: LedgerEntry, money: boolean, label: (k:
   return { id: l.id, at: l.createdAt, kind: l.type, summary, orderNo: l.orderNo, amount, method: l.method, boothName: boothName(d, l.boothId), operatorName: null, cardUid: d.cardById.get(l.cardId)?.uid ?? null, bookingCode: codeOf(d, l.bookingId, l.cardId), note: l.note };
 }
 
-function redemptionAuditRow(d: AuditData, r: Redemption, entitlementLabels: Map<string, string>): FestivalAuditRow {
-  const what = entitlementLabels.get(r.entitlementId) ?? "";
-  const summary = r.kind === "admit" ? join(`Admitted ${r.qty}`, what) : r.kind === "load_card" ? `Loaded ${r.qty} × ${what || "credit"} onto card` : `Used ${r.qty} × ${what || "credit"} from the ticket QR`;
+function redemptionAuditRow(d: AuditData, r: Redemption, ents: Map<string, Entitlement>): FestivalAuditRow {
+  const e = ents.get(r.entitlementId);
+  const dayLabel = e?.sessionId ? d.base.sessionById.get(e.sessionId)?.label : "";
+  const what = e ? join(e.label, dayLabel) : "";
+  const summary =
+    r.kind === "admit" ? join(`Admitted ${r.qty}`, what)
+    : r.kind === "load_card" ? (e?.kind === "entry" ? join("Entry put on card", people(r.qty), dayLabel) : `Loaded ${r.qty} × ${what || "credit"} onto card`)
+    : `Used ${r.qty} × ${what || "credit"} from the ticket QR`;
   return { id: r.id, at: r.createdAt, kind: r.kind, summary, amount: null, method: null, boothName: boothName(d, r.boothId), operatorName: null, cardUid: r.cardId ? d.cardById.get(r.cardId)?.uid ?? null : null, bookingCode: codeOf(d, r.bookingId, null), note: null };
 }
 
@@ -940,13 +1052,14 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
   }
 
   const base = await loadBase(listingId);
-  const bookings = await repo.bookings.listForTargets([listingId], []);
+  // Every row about a guest ends with their member tags with the organiser (read once, matched by phone).
+  const [bookings, tags] = await Promise.all([repo.bookings.listForTargets([listingId], []), tagsByPhone(base.listing.hostId)]);
   const bookingById = new Map(bookings.map((b) => [b.id, b]));
 
   if (what === "sales") {
     const lines = saleLines(base, bookings.filter((b) => ENTITLED.includes(b.status))).filter((l) => !day || l.day === day);
-    const names = await operatorNames(base, lines.map((l) => l.booking.createdBy).filter((x): x is string => !!x));
-    const head = ["Booking", "Booked at (IST)", "Sold", "Payment", "Status", "Guest", "Phone", "Item", "Type", "Day", "Qty", ...(money ? ["Unit price", "Value after discount"] : []), "Sold by"];
+    const [names, accounts] = await Promise.all([operatorNames(base, lines.map((l) => l.booking.createdBy).filter((x): x is string => !!x)), accountPhones(accountsToLook(lines.map((l) => l.booking)))]);
+    const head = ["Booking", "Booked at (IST)", "Sold", "Payment", "Status", "Guest", "Phone", "Item", "Type", "Day", "Qty", ...(money ? ["Unit price", "Value after discount"] : []), "Sold by", "Tags"];
     lines.sort((a, b) => a.booking.createdAt.localeCompare(b.booking.createdAt) || a.booking.id.localeCompare(b.booking.id));
     return csv([
       head,
@@ -964,6 +1077,7 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
         l.qty,
         ...(money ? [l.unitPrice, R(l.paise)] : []),
         text(l.booking.createdBy ? names.get(l.booking.createdBy) ?? "" : ""),
+        text(tagsText(tags, bookingPhone(l.booking, accounts))),
       ]),
     ]);
   }
@@ -972,30 +1086,65 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
   const boothNameOf = (id: string | null) => (id ? base.booths.find((b) => b.id === id)?.name ?? "Removed booth" : "");
 
   if (what === "admissions") {
-    const [rows, ents] = await Promise.all([repo.festival.redemptions.listByListing(listingId, { kind: "admit" }), repo.festival.entitlements.byListing(listingId, { kind: "entry" })]);
+    // Two ways in: the gate admits a ticket QR (`admit` redemption), or taps a card holding today's entry
+    // (`credit_use` on an entry purse, less any refund of that tap). Either is one row; a tap refunded in full is left out.
+    const [rows, ents, taps, cards] = await Promise.all([
+      repo.festival.redemptions.listByListing(listingId, { kind: "admit" }),
+      repo.festival.entitlements.byListing(listingId, { kind: "entry" }),
+      repo.festival.ledger.listByListing(listingId, { types: ["credit_use", "refund"] }),
+      repo.festival.cards.listByListing(listingId),
+    ]);
     const entById = new Map(ents.map((e) => [e.id, e]));
+    const cardById = new Map(cards.map((c) => [c.id, c]));
     const dayOfRow = (r: Redemption) => {
       const sid = entById.get(r.entitlementId)?.sessionId;
       return (sid ? base.dayOf.get(sid) : null) ?? r.day;
     };
+    const tapDay = (l: LedgerEntry) => {
+      const e = base.entryPurse(l.purse);
+      return (e ? base.dayOf.get(e.sessionId) : null) ?? l.day;
+    };
+    const undone = new Map<string, number>();
+    for (const l of taps) if (l.type === "refund" && l.refId && base.entryPurse(l.purse)) undone.set(l.refId, (undone.get(l.refId) ?? 0) + l.amount);
+    const shownTaps = taps
+      .filter((l) => l.type === "credit_use" && base.entryPurse(l.purse) && (!day || tapDay(l) === day))
+      .map((l) => ({ l, qty: -l.amount - (undone.get(l.id) ?? 0) }))
+      .filter((t) => t.qty > 0);
     const shown = rows.filter((r) => !day || dayOfRow(r) === day).reverse();
-    const names = await operatorNames(base, shown.map((r) => r.operatorId));
-    return csv([
-      ["Time (IST)", "Event day", "People", "Ticket", "Gate", "Admitted by", "Booking", "Guest", "Phone"],
+    const tapBooking = (l: LedgerEntry) => bookingById.get(l.bookingId ?? cardById.get(l.cardId)?.bookingId ?? "") ?? null;
+    const [names, accounts] = await Promise.all([
+      operatorNames(base, [...shown.map((r) => r.operatorId), ...shownTaps.map((t) => t.l.operatorId)]),
+      accountPhones(accountsToLook([...shown.map((r) => bookingById.get(r.bookingId)), ...shownTaps.map((t) => tapBooking(t.l))].filter((b): b is Booking => !!b), shownTaps.map((t) => cardById.get(t.l.cardId)).filter((c): c is WalletCard => !!c))),
+    ]);
+    const label = itemLabels(base);
+    const out: { at: string; row: (string | number)[] }[] = [
       ...shown.map((r) => {
         const e = entById.get(r.entitlementId);
         const b = bookingById.get(r.bookingId);
-        return [istStamp(r.createdAt), dayOfRow(r), r.qty, text(join(e?.label ?? "Entry", e?.sessionId ? base.sessionById.get(e.sessionId)?.label : "")), text(boothNameOf(r.boothId)), text(names.get(r.operatorId) ?? r.operatorId), b?.code ?? "", text(b?.attendee?.name ?? ""), b?.attendee?.phone ?? ""];
+        return { at: r.createdAt, row: [istStamp(r.createdAt), dayOfRow(r), r.qty, text(join(e?.label ?? "Entry", e?.sessionId ? base.sessionById.get(e.sessionId)?.label : "")), text(boothNameOf(r.boothId)), text(names.get(r.operatorId) ?? r.operatorId), b?.code ?? "", text(b?.attendee?.name ?? ""), b?.attendee?.phone ?? "", "Ticket QR", "", text(tagsText(tags, bookingPhone(b, accounts)))] };
       }),
-    ]);
+      ...shownTaps.map(({ l, qty }) => {
+        const card = cardById.get(l.cardId);
+        const b = tapBooking(l);
+        const e = base.entryPurse(l.purse)!;
+        const phone = cardPhone(card, accounts, b);
+        return { at: l.createdAt, row: [istStamp(l.createdAt), tapDay(l), qty, text(join(label(e.itemKey), base.sessionById.get(e.sessionId)?.label)), text(boothNameOf(l.boothId)), text(names.get(l.operatorId) ?? l.operatorId), b?.code ?? "", text(card?.holderName ?? b?.attendee?.name ?? ""), phone ?? "", "Tap card", card?.uid ?? "", text(tagsText(tags, phone))] };
+      }),
+    ];
+    out.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+    return csv([["Time (IST)", "Event day", "People", "Ticket", "Gate", "Admitted by", "Booking", "Guest", "Phone", "Admitted with", "Card", "Tags"], ...out.map((o) => o.row)]);
   }
 
   const [ledger, cards] = await Promise.all([repo.festival.ledger.listByListing(listingId, day ? { day } : {}), repo.festival.cards.listByListing(listingId)]);
   const cardById = new Map(cards.map((c) => [c.id, c]));
-  const names = await operatorNames(base, ledger.map((l) => l.operatorId));
+  const ledgerBooking = (l: LedgerEntry) => bookingById.get(l.bookingId ?? cardById.get(l.cardId)?.bookingId ?? "") ?? null;
+  const [names, accounts] = await Promise.all([
+    operatorNames(base, ledger.map((l) => l.operatorId)),
+    accountPhones(accountsToLook(ledger.map(ledgerBooking).filter((b): b is Booking => !!b), [...new Set(ledger.map((l) => l.cardId))].map((id) => cardById.get(id)).filter((c): c is WalletCard => !!c))),
+  ]);
   const label = itemLabels(base);
   return csv([
-    ["Time (IST)", "Day", "Type", "Card", "Money (₹)", "Credits (units)", "Credit", "Balance after", "Collected (₹)", "Method", "Booth", "Operator", "Booking", "Items", "Note", "Entry id", "Reverses entry", "GST rate (%)", "GST mode", "Taxable (₹)", "GST (₹)", "Vendor", "Vendor GSTIN", "Discount (₹)", "Discount rule"],
+    ["Time (IST)", "Day", "Type", "Card", "Money (₹)", "Credits (units)", "Credit", "Balance after", "Collected (₹)", "Method", "Booth", "Operator", "Booking", "Items", "Note", "Entry id", "Reverses entry", "GST rate (%)", "GST mode", "Taxable (₹)", "GST (₹)", "Vendor", "Vendor GSTIN", "Discount (₹)", "Discount rule", "Tags"],
     ...ledger.reverse().map((l) => {
       const cash = l.purse === CASH_PURSE;
       const p = parsePurse(l.purse);
@@ -1028,6 +1177,8 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
         // Taken off before GST. Positive on a charge, negative on its refund.
         l.discount ? (l.type === "refund" ? -l.discount.amount : l.discount.amount) : "",
         text(l.discount ? l.discount.name : ""),
+        // The card holder's member tags (their number, else their account's, else their booking's).
+        text(tagsText(tags, cardPhone(cardById.get(l.cardId), accounts, ledgerBooking(l)))),
       ];
     }),
   ]);

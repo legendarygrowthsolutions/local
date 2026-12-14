@@ -1,8 +1,8 @@
 import "server-only";
-import type { FestivalAuditRow, LedgerEntry, OpsEvent, OpsHandoverRow, Redemption } from "@/contracts";
+import { parsePurse, type FestivalAuditRow, type LedgerEntry, type OpsEvent, type OpsHandoverRow, type Redemption } from "@/contracts";
 import { repo } from "@/repositories";
 import { badRequest } from "../errors";
-import { opsDay } from "./config";
+import { entryItemKeys, opsDay } from "./config";
 import { opsBooth, type OpsContext } from "./ops-context";
 import { r2 } from "./state";
 import { opsNames } from "./wallet";
@@ -116,7 +116,16 @@ export async function recentActivity(ctx: OpsContext, opts: { boothId?: string |
     if (r.bookingId) bookingIds.add(r.bookingId);
     if ("redemption" in x) entitlementIds.add(x.redemption.entitlementId);
   }
-  const [names, cards] = await Promise.all([opsNames(ctx, operatorIds), repo.festival.cards.byIds([...cardIds])]);
+  const [names, cards, tickets] = await Promise.all([opsNames(ctx, operatorIds), repo.festival.cards.byIds([...cardIds]), repo.listings.ticketTypes([listingId])]);
+  // Entry on the card: a gate tap reads as people let in, a load as entry put on the card. Row kinds stay the ledger's (the Refund button goes by them).
+  const entryKeys = new Set(entryItemKeys(tickets));
+  const entryWords = (l: LedgerEntry): string | null => {
+    const p = parsePurse(l.purse);
+    if (p.cash || !p.sessionId || !entryKeys.has(p.itemKey)) return null;
+    const n = Math.abs(l.amount);
+    const who = `${n} ${n === 1 ? "person" : "people"}`;
+    return l.type === "credit_use" ? `Entry by card · ${who}` : l.type === "credit_load" ? `Entry put on card · ${who}` : l.type === "refund" ? `Entry by card reversed · ${who}` : null;
+  };
   const codes = new Map<string, string>();
   for (const id of bookingIds) {
     const b = await repo.bookings.byId(id);
@@ -135,8 +144,11 @@ export async function recentActivity(ctx: OpsContext, opts: { boothId?: string |
       const money = l.purse === "cash";
       const what = itemList(l.items);
       const units = money ? "" : ` ${Math.abs(l.amount)}`;
+      const entry = entryWords(l);
+      // The ledger line names the day ("Entry · Day 3"): keep just the day after the entry words.
+      const day = entry ? l.items?.[0]?.name.split(" · ").slice(1).join(" · ") : "";
       return {
-        id: l.id, at: l.createdAt, kind: l.type, summary: `${l.orderNo != null ? `#${l.orderNo} · ` : ""}${LEDGER_WORDS[l.type]}${units}${what ? ` · ${what}` : ""}`, orderNo: l.orderNo,
+        id: l.id, at: l.createdAt, kind: l.type, summary: entry ? `${entry}${day ? ` · ${day}` : ""}` : `${l.orderNo != null ? `#${l.orderNo} · ` : ""}${LEDGER_WORDS[l.type]}${units}${what ? ` · ${what}` : ""}`, orderNo: l.orderNo,
         amount: l.type === "card_fee" ? l.collected : money ? l.amount : null, method: l.method,
         boothName: names.booth(l.boothId), operatorName: names.operator(l.operatorId), cardUid: uid(l.cardId), bookingCode: l.bookingId ? codes.get(l.bookingId) ?? null : null, note: l.note,
       };

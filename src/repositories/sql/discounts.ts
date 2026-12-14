@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "@/db/client";
+import { db, dialectName } from "@/db/client";
 import type { DiscountRulesTable, MemberTagsTable } from "@/db/tables";
 import type { DiscountRule } from "@/lib/discounts/engine";
 import type { DiscountsRepository, MemberTag } from "../types";
@@ -67,11 +67,18 @@ export const discountsRepository: DiscountsRepository = {
         if (t.name) await db().updateTable("memberTags").set({ name: t.name }).where("hostId", "=", scope(t.hostId)).where("phone", "=", t.phone).execute();
         return false;
       }
-      await db().insertInto("memberTags").values({ hostId: scope(t.hostId), phone: t.phone, tag: t.tag, name: t.name, createdBy: by, createdAt: t.createdAt }).execute();
-      return true;
+      // Insert-unless-there: two callers giving the same tag at once (a pass confirmed while the desk tags the guest)
+      // must not fail, because this can run inside a staff request's transaction, where a failed statement aborts it on Postgres.
+      const q = db().insertInto("memberTags").values({ hostId: scope(t.hostId), phone: t.phone, tag: t.tag, name: t.name, createdBy: by, createdAt: t.createdAt });
+      const res = await (dialectName() === "mysql" ? q.ignore() : q.onConflict((oc) => oc.doNothing())).executeTakeFirst();
+      return Number(res?.numInsertedOrUpdatedRows ?? 0) > 0;
     },
     remove: async (hostId, phone, tag) => {
       await db().deleteFrom("memberTags").where("hostId", "=", scope(hostId)).where("phone", "=", phone).where("tag", "=", tag).execute();
+    },
+    removeGranted: async (hostId, phone, tag, by) => {
+      const res = await db().deleteFrom("memberTags").where("hostId", "=", scope(hostId)).where("phone", "=", phone).where("tag", "=", tag).where("createdBy", "=", by).executeTakeFirst();
+      return Number(res.numDeletedRows) > 0;
     },
     countByTag: async (hostId) => {
       const rows = await db().selectFrom("memberTags").select((eb) => ["tag", eb.fn.countAll().as("n")]).where("hostId", "=", scope(hostId)).groupBy("tag").execute();

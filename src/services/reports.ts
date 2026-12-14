@@ -4,6 +4,7 @@ import { repo } from "@/repositories";
 import { addDays, daysBetween, fromISO, istParts, weekdayOf } from "@/lib/time";
 import { assertOperate, hostTargets, type HostContext } from "./host";
 import { assertCan, can } from "./host-permissions";
+import { accountPhones, accountsToLook, bookingPhone, tagsByPhone, tagsText } from "./member-tags";
 
 /**
  * Host reports: income, occupancy and timing patterns over a date range (by booking start date,
@@ -201,7 +202,9 @@ export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom
     const d = fromISO(b.startsAt).ymd;
     return SETTLED.includes(b.status) && d >= from && d <= to && (!custom.target || b.listingId === custom.target || b.venueId === custom.target);
   });
-  const head = ["Code", "Starts", "Ends", "Listing", "Items", "Guest", "Phone", "Status", "Source", "Payment", ...(can(ctx, "money") ? ["Ticket value", "Amount due"] : [])];
+  // The guest's member tags with this organiser (read once, matched by phone). Like name and number, "See bookings" only.
+  const [tags, accounts] = guests ? await Promise.all([tagsByPhone(ctx.host.id), accountPhones(accountsToLook(all))]) : [new Map<string, string[]>(), new Map<string, string>()];
+  const head = ["Code", "Starts", "Ends", "Listing", "Items", "Guest", "Phone", "Status", "Source", "Payment", ...(can(ctx, "money") ? ["Ticket value", "Amount due"] : []), "Tags"];
   const rows = all
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .map((b) => [
@@ -216,6 +219,7 @@ export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom
       b.source ?? "online",
       b.paymentMethod ?? (b.paymentRef ? "online" : ""),
       ...(can(ctx, "money") ? [String(r2(b.price.subtotal - b.price.discount)), String(b.amountDue ?? 0)] : []),
+      guests ? tagsText(tags, bookingPhone(b, accounts)) : "",
     ]);
   return [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
 }

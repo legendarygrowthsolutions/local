@@ -226,6 +226,6 @@ export function pickSummary(pick: FestivalPick): string {
   const days = pick.days.filter((d) => d.selected).length;
   if (pick.selection.length === 0) return days ? "Nothing to pay for yet" : "Pick your days";
   const who = `${pick.people} ${pick.people === 1 ? "person" : "people"}`;
-  if (!days) return `${who} · season pass`;
+  if (!days) return `${who} · ${pick.passes.length > 1 ? "pass" : "season pass"}`;
   return `${who} · ${days} ${days === 1 ? "day" : "days"}${pick.passQty ? " · pass" : ""}`;
 }

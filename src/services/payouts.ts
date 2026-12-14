@@ -8,6 +8,7 @@ import { addDays, formatDate, istParts } from "@/lib/time";
 import { badRequest, conflict, notFound } from "./errors";
 import type { HostContext } from "./host";
 import { assertCan } from "./host-permissions";
+import { accountPhones, accountsToLook, bookingPhone, tagsByPhone, tagsText } from "./member-tags";
 
 /**
  * Host payouts are paid by hand (bank transfer, UPI or cheque) once a week, and every payment is
@@ -378,16 +379,20 @@ export async function payoutsCsv(hostId?: string) {
   return toCsv(rows);
 }
 
-/** Every booking behind one host's week, for reconciling a payout line by line. */
-export async function cycleBookingsCsv(hostId: string, cycleFrom: string, now = new Date()) {
+/**
+ * Every booking behind one host's week, for reconciling a payout line by line. Each row ends with the
+ * guest's member tags with that host; `platformTags` (the admin's copy) adds the platform's own, marked "(platform)".
+ */
+export async function cycleBookingsCsv(hostId: string, cycleFrom: string, now = new Date(), opts: { platformTags?: boolean } = {}) {
   if (cycleStart(cycleFrom) !== cycleFrom) throw badRequest("A payout cycle starts on a Monday");
   const s = (await statements([hostId], cycleFrom, now)).get(`${hostId}:${cycleFrom}`);
-  const rows: unknown[][] = [["Booking code", "Booked at", "Title", "Status", "Ticket value", "Coupon or discount rule", "Discount (platform)", "Refunded to guest", "Discount (your rule)"]];
+  const rows: unknown[][] = [["Booking code", "Booked at", "Title", "Status", "Ticket value", "Coupon or discount rule", "Discount (platform)", "Refunded to guest", "Discount (your rule)", "Tags"]];
   if (s) {
-    const refunds = await repo.payments.refundTotals(s.bookingIds);
-    for (const id of s.bookingIds) {
-      const b = (await repo.bookings.byId(id))!;
-      rows.push([b.code, b.createdAt, b.title, b.status, b.price.subtotal.toFixed(2), b.couponCode ?? b.price.discountRule?.name ?? "", (b.price.discount - hostFundedDiscount(b.price)).toFixed(2), (refunds.get(id) ?? 0).toFixed(2), hostFundedDiscount(b.price).toFixed(2)]);
+    const [refunds, tags] = await Promise.all([repo.payments.refundTotals(s.bookingIds), tagsByPhone(hostId, { platform: opts.platformTags })]);
+    const bookings = (await Promise.all(s.bookingIds.map((id) => repo.bookings.byId(id)))).filter((b): b is Booking => !!b);
+    const accounts = await accountPhones(accountsToLook(bookings));
+    for (const b of bookings) {
+      rows.push([b.code, b.createdAt, b.title, b.status, b.price.subtotal.toFixed(2), b.couponCode ?? b.price.discountRule?.name ?? "", (b.price.discount - hostFundedDiscount(b.price)).toFixed(2), (refunds.get(b.id) ?? 0).toFixed(2), hostFundedDiscount(b.price).toFixed(2), tagsText(tags, bookingPhone(b, accounts))]);
     }
   }
   return toCsv(rows);

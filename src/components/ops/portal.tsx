@@ -4,7 +4,7 @@ import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, BarChart3, ClipboardList, CreditCard, Keyboard, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, ReceiptText, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeftRight, BarChart3, ClipboardList, CreditCard, DoorOpen, Keyboard, Store, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, ReceiptText, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
 import { OPS_PERMISSION_LABELS, type BoothType } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -16,6 +16,7 @@ import { Kbd, KEYBOARD_ONLY, roveArrows, ShortcutProvider, useOpenShortcutHelp, 
 import { cn } from "@/lib/utils";
 import { OpsNavProvider, type OpsNav, type OpsView } from "./nav";
 import { BillsScreen } from "./screens/bills";
+import { BoxOfficeScreen } from "./screens/box-office";
 import { ChargeScreen } from "./screens/charge";
 import { IssueScreen } from "./screens/issue";
 import { LookupScreen } from "./screens/lookup";
@@ -29,8 +30,8 @@ import { UseCreditScreen } from "./screens/use-credit";
 import { OpsLogout } from "./logout";
 import { clock } from "./ui";
 
-const TAB_ICON: Record<OpsTab, LucideIcon> = { scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, bills: ReceiptText, transactions: ArrowLeftRight, lookup: Search, shift: ClipboardList };
-const BOOTH_WORD: Record<BoothType, string> = { gate: "Gate", desk: "Help desk", topup: "Top-up", fnb: "Food & drinks", activity: "Activity" };
+const TAB_ICON: Record<OpsTab, LucideIcon> = { boxoffice: Store, tap: DoorOpen, scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, bills: ReceiptText, transactions: ArrowLeftRight, lookup: Search, shift: ClipboardList };
+const BOOTH_WORD: Record<BoothType, string> = { gate: "Entry gate", desk: "Box office", topup: "Recharge", fnb: "Food & drinks", activity: "Event stall" };
 
 export function OpsPortal({ listingId }: { listingId: string }) {
   return (
@@ -64,7 +65,7 @@ function LoadScreen({ load }: { load: OpsLoad }) {
 
 function Shell() {
   const { state, booth, setBooth, can, online, canPay, updatedAt, listingId, locked } = useOps();
-  const tabs = useMemo(() => tabsFor(booth?.type ?? null, state.me.permissions, state.wallet.enabled), [booth?.type, state.me.permissions, state.wallet.enabled]);
+  const tabs = useMemo(() => tabsFor(booth?.type ?? null, state.me.permissions, state.wallet.enabled, state.entryMode), [booth?.type, state.me.permissions, state.wallet.enabled, state.entryMode]);
   // `n` remounts the screen on every navigation, so it always starts clean with what it was opened with.
   const [at, setAt] = useState<{ view: OpsView | null; n: number; boothId: string | null }>({ view: null, n: 0, boothId: null });
   // A view chosen at another booth doesn't carry over when the booth is switched.
@@ -111,7 +112,8 @@ function Shell() {
   return (
     <CardReaderProvider
       fallback={{
-        card: (uid) => (locked ? toast.warning(WAIT) : can("lookup") ? go({ tab: "lookup", uid }) : toast.error(need("lookup"))),
+        // A card read on a screen that doesn't take it: the gate's Entry screen where there is one, else Card lookup.
+        card: (uid) => (locked ? toast.warning(WAIT) : booth?.type === "gate" && tabs.includes("tap") ? go({ tab: "tap", uid }) : can("lookup") ? go({ tab: "lookup", uid }) : toast.error(need("lookup"))),
         ticket: (code) => (locked ? toast.warning(WAIT) : can("scan") ? go({ tab: "scan", code }) : toast.error(need("scan"))),
       }}
       onUnreadable={() => toast.error("Couldn't read that. Try again.")}
@@ -203,6 +205,10 @@ function Shell() {
 
 function Screen({ view }: { view: OpsView }) {
   switch (view.tab) {
+    case "boxoffice":
+      return <BoxOfficeScreen guest={view.guest} query={view.query} />;
+    case "tap":
+      return <UseCreditScreen uid={view.uid} />;
     case "scan":
       return <ScanScreen code={view.code} />;
     case "issue":

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { describeOpsError } from "@/lib/ops/api";
 import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
+import { creditLine, heldCredits } from "@/lib/ops/tap";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { Kbd, roveArrows, ShortcutLayer, useShortcut, useShortcutElement } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
@@ -388,14 +389,11 @@ export function CardFacts({ card, foodNote }: { card: OpsCardView; foodNote?: bo
       </p>
       <MemberTags tags={card.memberTags} onDark />
       {card.linked === false && <p className="rounded-lg bg-white/15 px-2 py-1 text-sm font-semibold">No holder on this card yet. Link it to their mobile number in Card lookup.</p>}
-      {card.credits.filter((c) => c.balance > 0).length > 0 && (
+      {heldCredits(card.credits).length > 0 && (
         <ul className="flex flex-col gap-1 text-base">
-          {card.credits.filter((c) => c.balance > 0).map((c) => (
+          {heldCredits(card.credits).map((c) => (
             <li key={c.purse} className="flex justify-between gap-3">
-              <span>
-                {c.balance} × {c.label}
-                {c.dayLabel ? ` · ${c.dayLabel}` : " · any day"}
-              </span>
+              <span className={cn(c.entry && "font-semibold")}>{creditLine(c)}</span>
               <span className="shrink-0 opacity-90">{foodNote ? "not usable for food" : c.validToday ? "usable today" : "not today"}</span>
             </li>
           ))}

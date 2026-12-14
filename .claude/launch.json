@@ -19,6 +19,15 @@
         "DATABASE_URL=file:./data/e2e.db DEV=1 AUTH_SECRET=e2e-only-secret-not-for-production-0123456789 COOKIE_SECURE=0 RATE_LIMIT_SCALE=100 npx tsx scripts/db.ts reset --demo && DATABASE_URL=file:./data/e2e.db DEV=1 AUTH_SECRET=e2e-only-secret-not-for-production-0123456789 COOKIE_SECURE=0 RATE_LIMIT_SCALE=100 npx next start -p 3200"
       ],
       "port": 3200
+    },
+    {
+      "name": "winter-rehearsal",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "DATABASE_URL=file:./data/rehearsal.db DEV=1 AUTH_SECRET=rehearsal-only-secret-not-for-production-0123456789 COOKIE_SECURE=0 RATE_LIMIT_SCALE=100 npx tsx scripts/db.ts reset && DATABASE_URL=file:./data/rehearsal.db DEV=1 AUTH_SECRET=rehearsal-only-secret-not-for-production-0123456789 COOKIE_SECURE=0 RATE_LIMIT_SCALE=100 npx tsx scripts/festival-demo.ts --first-day=today && DATABASE_URL=file:./data/rehearsal.db DEV=1 AUTH_SECRET=rehearsal-only-secret-not-for-production-0123456789 COOKIE_SECURE=0 RATE_LIMIT_SCALE=100 npx next build && DATABASE_URL=file:./data/rehearsal.db DEV=1 AUTH_SECRET=rehearsal-only-secret-not-for-production-0123456789 COOKIE_SECURE=0 RATE_LIMIT_SCALE=100 npx next start -p 3210"
+      ],
+      "port": 3210
     }
   ]
 }

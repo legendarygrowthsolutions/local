@@ -9,6 +9,7 @@ import { Stepper } from "@/components/ui/stepper";
 import { formatINR } from "@/lib/pricing";
 import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { tagKey, tagLabel } from "@/lib/discounts/engine";
 import { dayTitle, saleReason, type FestivalDayPick, type FestivalPick } from "./festival-format";
 
 type Patch = (p: Partial<Draft>) => void;
@@ -88,9 +89,14 @@ export function FestivalSelect({
         </p>
       )}
 
-      {pick.passes.map((p) => (
-        <PassCard key={p.ticket.id} item={p} days={pick.days.length} qty={qtyOf(p.ticket.id)} max={Math.max(0, Math.min(p.ticket.perOrderMax, cap, p.remaining))} onChange={(q) => setPass(p.ticket.id, q)} issue={issueFor(p.ticket.id)} dayEntryTotal={pick.days.reduce((s, x) => s + (x.entry?.available ? x.entry.price : 0), 0)} />
-      ))}
+      {/* One card per pass product on sale (the open tier of each): a Season Pass and an Event Membership sit side by side. */}
+      {pick.passes.length > 0 && (
+        <div className={cn("grid gap-3", pick.passes.length > 1 && "xl:grid-cols-2")}>
+          {pick.passes.map((p) => (
+            <PassCard key={p.ticket.id} item={p} days={pick.days.length} qty={qtyOf(p.ticket.id)} max={Math.max(0, Math.min(p.ticket.perOrderMax, cap, p.remaining))} onChange={(q) => setPass(p.ticket.id, q)} issue={issueFor(p.ticket.id)} dayEntryTotal={pick.days.reduce((s, x) => s + (x.entry?.available ? x.entry.price : 0), 0)} />
+          ))}
+        </div>
+      )}
 
       {!held.pass && (
         <section className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-4" aria-labelledby="fs-people">
@@ -182,19 +188,26 @@ export function FestivalSelect({
   );
 }
 
-/** The season pass on sale now: what it costs, what it includes, how many are left at this tier. */
+/**
+ * A pass on sale now (the open tier of one pass product): what it costs, what it includes in plain words
+ * (entry on every day, the bundled credits, the member status it gives) and how many are left at this tier.
+ */
 function PassCard({ item, days, qty, max, onChange, issue, dayEntryTotal }: { item: FestivalSaleItem; days: number; qty: number; max: number; onChange: (q: number) => void; issue: string | null; dayEntryTotal: number }) {
   const t = item.ticket;
   const limited = t.qty < CART_UNLIMITED;
   const admits = t.includes?.entryAllDays ?? true;
-  const includes = [...(admits ? [`Entry on ${days === 1 ? "the day" : `all ${days} days`}`] : []), ...(t.includes?.credits ?? []).map((c) => `${c.qty} × ${c.label}`)];
+  const includes = [
+    ...(admits ? [`Entry on ${days === 1 ? "the day" : `all ${days} days`}`] : []),
+    ...(t.includes?.credits ?? []).map((c) => `${c.qty} × ${c.label}`),
+    ...[...new Set((t.includes?.tags ?? []).map((tag) => tagLabel(tagKey(tag))))].map((tag) => (/\bmember$/i.test(tag) ? tag : `${tag} member`)),
+  ];
   const saving = admits ? dayEntryTotal - item.price : 0;
   return (
     <section className={cn("overflow-hidden rounded-3xl bg-feature text-white transition-shadow", qty > 0 && "shadow-[0_0_0_3px_var(--color-brand-soft)]")} aria-labelledby={`fs-pass-${t.id}`}>
       <div className="flex flex-col gap-3 p-[20px]">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-brand-soft">Season pass{days > 1 ? ` · all ${days} days` : ""}</p>
+            <p className="text-[11px] font-semibold text-brand-soft">{admits && days > 1 ? `Pass · all ${days} days` : "Pass"}</p>
             <h2 id={`fs-pass-${t.id}`} className="mt-0.5 font-display text-[21px] font-medium leading-[1.15]">
               {t.name}
             </h2>

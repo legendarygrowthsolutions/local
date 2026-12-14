@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CASH_PURSE, itemPurse, type Entitlement, type LedgerEntry, type WalletCard } from "@/contracts";
 import { rootDb } from "@/db/client";
 import * as M from "@/db/mappers";
-import { FESTIVAL_DEMO, seedFestivalDemo } from "@/db/seed/festival-demo";
+import { applyWinterCarnivalSetup, FESTIVAL_DEMO, seedFestivalDemo } from "@/db/seed/festival-demo";
 import { newId } from "@/lib/crypto";
 import { repo } from "@/repositories";
 import { setupTestDb } from "@/test/db";
@@ -193,13 +193,13 @@ describe("festival rows", () => {
   it("booths, menus and staff round-trip with money and JSON mapped", async () => {
     await seedFestivalDemo(rootDb());
     const booths = await f.booths.listByListing(L);
-    expect(booths.map((b) => b.name)).toEqual(["Main Gate", "Help Desk", "Top-up Counter", "Food Court 1", "Chai Stall", "Movie Hall", "Go-Kart Track"]);
+    expect(booths.map((b) => b.name)).toEqual(["Main Gate", "Box Office", "Recharge Counter", "Food Court 1", "Chai Stall", "Movie Hall", "Go-Kart Track"]);
     expect(await f.boothItems.listByBooth(FESTIVAL_DEMO.booths.chai)).toMatchObject([{ name: "Masala Chai", price: 20 }, { name: "Bun Maska", price: 40 }, { name: "Samosa", price: 25 }]);
     const item = await f.boothItems.insert({ id: newId("bi"), boothId: FESTIVAL_DEMO.booths.chai, listingId: L, name: "Filter Coffee", price: 30.5, active: true, sort: 9 });
     expect(await f.boothItems.update(item.id, { price: 35, active: false })).toMatchObject({ price: 35, active: false, name: "Filter Coffee" });
     expect((await f.boothItems.listByBooth(FESTIVAL_DEMO.booths.chai, { activeOnly: true })).map((i) => i.id)).not.toContain(item.id);
     await f.boothItems.remove(item.id);
-    const booth = await f.booths.insert({ id: newId("bt"), listingId: L, name: "Temp", type: "fnb", itemKey: null, allowCustomAmount: true, active: false, sort: 20, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1 });
+    const booth = await f.booths.insert({ id: newId("bt"), listingId: L, name: "Temp", type: "fnb", itemKey: null, allowCustomAmount: true, active: false, sort: 20, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1, receiptMode: "off", creditsPerTap: 1, buyWhenShort: false });
     expect((await f.booths.listByListing(L, { activeOnly: true })).map((b) => b.id)).not.toContain(booth.id);
     expect(await f.booths.update(booth.id, { active: true, name: "Juice Bar" })).toMatchObject({ active: true, name: "Juice Bar", allowCustomAmount: true });
     await f.booths.remove(booth.id);
@@ -244,5 +244,54 @@ describe("festival rows", () => {
     const again = await seedFestivalDemo(rootDb());
     expect(Object.values(again).every((x) => x === 0)).toBe(true);
     expect(await repo.listings.ticketTypes([L])).toHaveLength(18);
+  });
+
+  it("booths keep the counter settings (0036); a row written without them gets the defaults", async () => {
+    await seedFestivalDemo(rootDb());
+    const booth = await f.booths.insert({ id: newId("bt"), listingId: L, name: "Bumper Cars", type: "activity", itemKey: "bumper", allowCustomAmount: false, active: true, sort: 30, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1, receiptMode: "auto", creditsPerTap: 3, buyWhenShort: false });
+    expect(await f.booths.byId(booth.id)).toMatchObject({ receiptMode: "auto", creditsPerTap: 3, buyWhenShort: false });
+    expect(await f.booths.update(booth.id, { receiptMode: "manual", creditsPerTap: 2, buyWhenShort: true })).toMatchObject({ receiptMode: "manual", creditsPerTap: 2, buyWhenShort: true });
+    expect(await f.booths.update(booth.id, { name: "Bumpers" })).toMatchObject({ name: "Bumpers", receiptMode: "manual", creditsPerTap: 2, buyWhenShort: true });
+    await f.booths.remove(booth.id);
+
+    // Inserted the way rows were before 0036 (no value for the new columns): the column defaults.
+    const { receiptMode, creditsPerTap, buyWhenShort, ...old } = M.boothToRow({ ...booth, id: newId("bt"), receiptMode: "auto", creditsPerTap: 5, buyWhenShort: false });
+    void receiptMode; void creditsPerTap; void buyWhenShort;
+    await rootDb().insertInto("booths").values(old).execute();
+    expect(await f.booths.byId(old.id)).toMatchObject({ receiptMode: "off", creditsPerTap: 1, buyWhenShort: true });
+    await f.booths.remove(old.id);
+  });
+
+  it("member tags: removeGranted takes away only a tag given by that grant; a repeated add changes nothing", async () => {
+    const tags = repo.discounts.tags;
+    const host = FESTIVAL_DEMO.hostId;
+    const t = (phone: string) => ({ hostId: host, phone, tag: "vip", name: null, createdAt: at });
+    expect(await tags.add(t("9800000001"), "pass:bk_a")).toBe(true);
+    expect(await tags.add(t("9800000001"), "pass:bk_b")).toBe(false);
+    expect(await tags.add(t("9800000002"), "u_host")).toBe(true);
+    expect(await tags.removeGranted(host, "9800000001", "vip", "pass:bk_b")).toBe(false);
+    expect(await tags.removeGranted(host, "9800000002", "vip", "pass:bk_a")).toBe(false);
+    expect((await tags.forPhone("9800000001", host)).host).toEqual(["vip"]);
+    expect(await tags.removeGranted(host, "9800000001", "vip", "pass:bk_a")).toBe(true);
+    expect((await tags.forPhone("9800000001", host)).host).toEqual([]);
+    expect((await tags.forPhone("9800000002", host)).host).toEqual(["vip"]);
+    // Two adds at once: one row, neither fails.
+    expect((await Promise.all([tags.add(t("9800000003"), "a"), tags.add(t("9800000003"), "b")])).filter(Boolean)).toHaveLength(1);
+  });
+
+  // Last: it switches the shared demo festival over to the winter setup.
+  it("switching a loaded carnival to the winter setup adds the membership and the VIP rule, once", async () => {
+    await seedFestivalDemo(rootDb());
+    const changed = await applyWinterCarnivalSetup(rootDb());
+    expect(changed).toEqual(expect.arrayContaining(["Event Membership pass added", "VIP food rule added"]));
+    expect(await applyWinterCarnivalSetup(rootDb())).toEqual([]);
+    const listing = (await repo.listings.byId(L))!;
+    expect(listing.festival).toMatchObject({ entryMode: "card", walletPage: { enabled: true, otp: true } });
+    expect((await f.booths.byId(FESTIVAL_DEMO.booths.kart))!).toMatchObject({ buyWhenShort: false, creditsPerTap: 1 });
+    expect((await f.booths.byId(FESTIVAL_DEMO.booths.topup))!).toMatchObject({ receiptMode: "manual", name: "Recharge Counter" });
+    expect((await repo.listings.ticketTypes([L])).find((t) => t.id === FESTIVAL_DEMO.tickets.membership)).toMatchObject({ kind: "pass", itemKey: "event-membership", includes: { tags: ["vip"] } });
+    expect((await repo.discounts.rules.byId(FESTIVAL_DEMO.vipFoodRuleId))).toMatchObject({ audience: "tag", tag: "vip", boothIds: null });
+    // Loading the demo again afterwards (winter) adds nothing either.
+    expect(Object.values(await seedFestivalDemo(rootDb(), { setup: "winter" })).every((x) => x === 0)).toBe(true);
   });
 });

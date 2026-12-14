@@ -73,6 +73,25 @@ export const isOpsError = (e: unknown, code?: string): e is OpsApiError => e ins
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0));
 const rs = (v: unknown) => `₹${num(v).toLocaleString("en-IN")}`;
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A tap that took nothing (`no_credit`). At a gate (`extra.gate`) it is about today's entry; at a stall about
+ * the stall's credit. No `asked` = the server refused before counting (the event isn't on today).
+ */
+export function noCreditWords(e: OpsApiError): string {
+  const { gate, available, asked, amount, toBuy, balance } = e.extra;
+  if (asked === undefined) return e.message || "Nothing can be used on this card today.";
+  const have = num(available);
+  const buying = amount !== undefined ? ` Buying ${num(toBuy)} needs ${rs(amount)}, the card has ${rs(balance)}.` : "";
+  if (gate === true) {
+    if (have > 0) return `Only ${plural(have, "entry", "entries")} for today on this card: ${num(asked)} asked for.${buying} Nobody was let in.`;
+    return `No entry for today on this card.${buying} Send the guest to the box office.`;
+  }
+  if (have > 0) return `Only ${plural(have, "credit", "credits")} for this stall on the card: ${num(asked)} asked for.${buying} Nothing was taken.`;
+  return buying ? `No credit for this stall on the card.${buying} Nothing was taken.` : "No credit for this stall on the card. The guest can buy one at the box office.";
+}
+
 /** Plain words for every code the staff API answers with. Codes not listed here fall back to the server's own message. */
 const CODE_WORDS: Record<string, (e: OpsApiError) => string> = {
   not_staff: () => "You're not on this event's team. Ask the event manager to add your mobile number as staff.",
@@ -85,14 +104,14 @@ const CODE_WORDS: Record<string, (e: OpsApiError) => string> = {
   card_blocked: () => "This card is blocked. Send the guest to the help desk.",
   card_replaced: (e) => (e.extra.replacementUid ? `This card was replaced by card ${String(e.extra.replacementUid)}. Ask for the new card.` : "This card was replaced. Ask for the new card."),
   insufficient_balance: (e) => `Not enough on the card: ${rs(e.extra.balance)} available, short by ${rs(e.extra.shortBy)}.`,
-  no_credit: (e) => (num(e.extra.available) > 0 ? `Only ${num(e.extra.available)} credit(s) for this activity on the card.` : "No credit for this activity on the card."),
+  no_credit: noCreditWords,
   wrong_booth: () => "This booth can't do that. Pick the right booth at the top.",
   custom_amount_not_allowed: () => "This booth only charges for menu items, not typed amounts.",
   topup_too_small: (e) => `The smallest top-up is ${rs(e.extra.minTopup)}.`,
   topup_too_large: (e) => `The largest amount that can be added at once is ${rs(e.extra.maxTopup)}.`,
   max_balance: (e) => `A card can hold up to ${rs(e.extra.maxBalance)}. This one has room for ${rs(e.extra.room)}.`,
   fee_method_required: () => "Choose how the card fee was paid.",
-  not_an_addon: () => "Only add-ons can be put on a card.",
+  not_an_addon: () => "That can't be put on a card at this event.",
   not_card_guest: () => "Those add-ons belong to a different guest than this card.",
   not_valid_today: (e) => e.message || "That entry isn't for today.",
   booking_invalid: () => "That booking isn't confirmed (cancelled or not paid).",

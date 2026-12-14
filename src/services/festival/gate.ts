@@ -1,6 +1,6 @@
 import "server-only";
 import type { z } from "zod";
-import type { Booking, OpsAdmitSchema, OpsBookingView, OpsEntitlementView, OpsScanResult, OpsScanSchema } from "@/contracts";
+import { entryByQr, type Booking, type OpsAdmitSchema, type OpsBookingView, type OpsEntitlementView, type OpsScanResult, type OpsScanSchema } from "@/contracts";
 import { repo } from "@/repositories";
 import { newId } from "@/lib/crypto";
 import { notFound } from "../errors";
@@ -9,10 +9,14 @@ import { guestView } from "./guest";
 import { ENTITLED } from "./lines";
 import { assertOps, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
 import { assertAnyOps, LOOKUP_PERMISSIONS, opsError } from "./state";
+import { freshEntryMode } from "./wallet";
 
 /**
  * The gate: read a booking QR, say whether its holder can come in today, and admit them.
  * A scan never admits anyone; `admit` does, for a chosen number of people, exactly once per request.
+ * When the event keeps entry on the tap card only (`entryMode: "card"`), the QR admits no one: `admit` is refused
+ * (`wrong_booth`) and the scan tells staff to send the guest to the box office; the gate taps cards (`useCredit`).
+ * With `both`, the QR admits whatever of the booking hasn't been put on a card.
  */
 
 /** `LOCAL:LCLXXXXXX` or `LCLXXXXXX`, any case, as typed, scanned or read by a handheld scanner. */
@@ -55,10 +59,21 @@ async function verdictFor(ctx: OpsContext, scanned: Booking, view: OpsBookingVie
   return { verdict: "ok", message: `${today.label}: ${people(places)} can enter`, booking: { ...view, entryToday: paid[0] } };
 }
 
+/** What staff are told when the ticket QR can't admit because entry here is a credit on the tap card. */
+const ON_CARD = "Entry at this event is on the tap card: send the guest to the Box Office to collect it on a card, then tap the card at the gate.";
+
 async function scanBooking(ctx: OpsContext, booking: Booking, now: Date): Promise<OpsScanResult> {
   const view = await guestView(ctx, { bookingId: booking.id }, now);
   if (!view) return { verdict: "invalid", message: "This ticket isn't for this event", booking: null };
-  return verdictFor(ctx, booking, view, now);
+  const result = await verdictFor(ctx, booking, view, now);
+  // Entry on the card only: the QR never admits. What the guest holds for today is still shown, to collect at the box office.
+  if (entryByQr(await freshEntryMode(ctx))) return result;
+  if (result.verdict === "ok") {
+    const n = result.booking!.entries.filter((e) => e.sessionId === result.booking!.entryToday?.sessionId).reduce((s, e) => s + e.remaining, 0);
+    return { ...result, verdict: "no_entry_today", message: `${n} ${n === 1 ? "entry" : "entries"} for today to collect on a tap card at the Box Office. ${ON_CARD}` };
+  }
+  if (result.verdict === "used") return { ...result, message: `Today's entry on this booking is already on a card or used. Tap the guest's card at the gate.` };
+  return result;
 }
 
 /** Read a booking code. Admits no one and uses nothing up. */
@@ -80,6 +95,8 @@ export async function admit(ctx: OpsContext, input: z.infer<typeof OpsAdmitSchem
   const listingId = ctx.listing.id;
   return withOpsRequest(ctx, input.idempotencyKey, "admit", async () => {
     const booth = input.boothId ? await opsBooth(ctx, input.boothId, "scan") : null;
+    // Read inside the request, so a retry of an admit made before the event switched to card entry still gets its stored answer.
+    if (!entryByQr(await freshEntryMode(ctx))) throw opsError("wrong_booth", ON_CARD);
     const e = await repo.festival.entitlements.byId(input.entitlementId);
     if (!e || e.listingId !== listingId) throw notFound("That ticket wasn't found for this event");
     const today = todaySession(await repo.listings.sessions([listingId]), now);

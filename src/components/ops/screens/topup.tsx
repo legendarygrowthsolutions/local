@@ -3,12 +3,14 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { OpsCardView, WalletMethod } from "@/contracts/festival";
+import { Printer } from "lucide-react";
+import type { KotMode, OpsCardView, WalletMethod } from "@/contracts/festival";
 import { isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { useOpsNav } from "../nav";
+import { useReceiptPrinter, type ReceiptJob } from "../receipt";
 import { AmountPad, Card, ErrorNote, Field, KeyButton, MethodPicker, methodLabel, PanelButton, MemberTags, PayBlocked, ResultPanel, rupees, signal, TapCard, UnsureRetry } from "../ui";
 
 /** Tap card → amount → method → confirm → new balance. */
@@ -19,10 +21,13 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<WalletMethod>("cash");
   const [note, setNote] = useState("");
-  const [done, setDone] = useState<{ card: OpsCardView; added: number; method: WalletMethod } | null>(null);
+  const [done, setDone] = useState<{ card: OpsCardView; added: number; method: WalletMethod; receipt: ReceiptJob } | null>(null);
   const load = useMutation({ mutationFn: (uid: string) => opsFetch<OpsCardView>(path("cards", uid)), onSuccess: setCard, onError: () => signal("bad") });
   const topup = useOpsAction<OpsCardView>();
   const { mutate: loadCard } = load;
+  const receipt = useReceiptPrinter();
+  /** Receipts for each addition: the booth's setting; with no booth chosen (a manager) the button is offered. */
+  const receiptMode: KotMode = booth ? booth.receiptMode ?? "off" : "manual";
 
   const opened = useRef(false);
   useEffect(() => {
@@ -69,15 +74,35 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
       {
         onSuccess: (c) => {
           signal("ok");
-          setDone({ card: c, added: value, method });
+          const job = receiptFor(c, value, method);
+          setDone({ card: c, added: value, method, receipt: job });
           setCard(null);
+          // After the result has rendered, so the dialog doesn't open over a half-drawn screen.
+          if (receiptMode === "auto") setTimeout(() => receipt.print(job), 60);
         },
         onError: () => signal("bad"),
       },
     );
   };
 
-  const wrap = (children: React.ReactNode) => <div className="mx-auto flex max-w-md flex-col gap-4">{children}</div>;
+  /** What the guest's receipt says: one line, "Added to card", and the balance after. */
+  const receiptFor = (c: OpsCardView, added: number, m: WalletMethod): ReceiptJob => {
+    const entry = c.recent.find((r) => r.type === "topup" || r.type === "comp_topup");
+    return {
+      title: "Recharge receipt",
+      eventTitle: state.listing.title,
+      boothName: booth?.name ?? null,
+      staffName: state.me.name,
+      at: entry?.createdAt ?? new Date().toISOString(),
+      guest: { name: c.card.holderName ?? c.booking?.name ?? null, cardUid: c.card.uid },
+      lines: [{ name: "Added to card", qty: 1, unitPrice: added }],
+      total: m === "complimentary" ? 0 : added,
+      method: m,
+      balanceAfter: c.cash,
+    };
+  };
+
+  const wrap = (children: React.ReactNode) => <div className="mx-auto flex max-w-md flex-col gap-4">{receipt.node}{children}</div>;
 
   if (topup.unsure || (topup.state.status === "pending" && topup.state.attempts > 1)) return wrap(<UnsureRetry action={topup} what={`the ${rupees(value)} top-up`} />);
 
@@ -86,6 +111,11 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
       <ResultPanel tone="ok" title={`${rupees(done.added)} added`} sub={`${done.method === "complimentary" ? "Complimentary" : `Paid by ${methodLabel(done.method).toLowerCase()}`} · new balance`} big={rupees(done.card.cash)}>
         <p className="text-base"><span className="font-mono font-semibold">{done.card.card.uid}</span>{done.card.card.holderName ? ` · ${done.card.card.holderName}` : ""}</p>
         <MemberTags tags={done.card.memberTags} onDark />
+        {receiptMode !== "off" && (
+          <PanelButton shortcut="p" onClick={() => receipt.print(done.receipt)}>
+            <Printer className="size-5" /> {receiptMode === "auto" ? "Print again" : "Print receipt"}
+          </PanelButton>
+        )}
         <PanelButton autoFocus shortcut={["Enter", "n"]} onClick={() => restart()}>Next card</PanelButton>
       </ResultPanel>,
     );

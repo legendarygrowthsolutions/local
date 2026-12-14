@@ -1,5 +1,5 @@
 import "server-only";
-import { DEFAULT_WALLET, type FestivalConfig, type Listing, type Session, type User } from "@/contracts";
+import { DEFAULT_WALLET, DEFAULT_WALLET_PAGE, ENTRY_ITEM_KEY, ENTRY_MODES, type EntryMode, type FestivalConfig, type FestivalSettings, type Listing, type Session, type TicketType, type User } from "@/contracts";
 import { repo } from "@/repositories";
 import { fromISO, istParts } from "@/lib/time";
 
@@ -9,10 +9,26 @@ import { fromISO, istParts } from "@/lib/time";
  */
 
 /** The listing's festival setup with defaults filled in, or null when it isn't a festival (unset or switched off). */
-export function festivalOf(listing: Pick<Listing, "festival">): FestivalConfig | null {
+export function festivalOf(listing: Pick<Listing, "festival">): FestivalSettings | null {
   const f = listing.festival;
   if (!f?.enabled) return null;
-  return { enabled: true, wallet: { ...DEFAULT_WALLET, ...(f.wallet ?? {}) } };
+  return fillFestival({ ...f, enabled: true });
+}
+
+/** A stored festival setup with every setting present (rows saved before a setting existed lack it). */
+export function fillFestival(f: Partial<FestivalConfig> | null | undefined): FestivalSettings {
+  const entryMode: EntryMode = (ENTRY_MODES as readonly string[]).includes(f?.entryMode ?? "") ? (f!.entryMode as EntryMode) : "qr";
+  return { enabled: !!f?.enabled, wallet: { ...DEFAULT_WALLET, ...(f?.wallet ?? {}) }, entryMode, walletPage: { ...DEFAULT_WALLET_PAGE, ...(f?.walletPage ?? {}) } };
+}
+
+/**
+ * The item keys that are admission at this event: those of its entry tickets (normally just "entry").
+ * A card's dated purse for one of them is an entry credit for that day.
+ */
+export function entryItemKeys(tickets: Pick<TicketType, "kind" | "itemKey">[]): string[] {
+  const keys = new Set<string>([ENTRY_ITEM_KEY]);
+  for (const t of tickets) if (t.kind === "entry" && t.itemKey) keys.add(t.itemKey);
+  return [...keys];
 }
 
 export const isFestival = (listing: Pick<Listing, "festival">) => festivalOf(listing) !== null;

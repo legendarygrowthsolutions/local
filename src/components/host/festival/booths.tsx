@@ -4,7 +4,7 @@ import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import type { BoothItem, BoothType, FestivalSetup, KotMode } from "@/contracts";
+import { entryOnCard, type BoothItem, type BoothType, type FestivalSetup, type KotMode } from "@/contracts";
 import { GST_RATE_MAX, gstSummary } from "@/lib/festival/gst";
 import { VENDOR_NAME_MAX, cleanGstin, fssaiProblem, gstinProblem, tidyVendor, vendorLine, vendorPhoneProblem } from "@/lib/festival/vendor";
 import { cn } from "@/lib/utils";
@@ -16,16 +16,28 @@ import { BOOTH_TYPES, NumInput, Note, Switch, festivalApi, selectCls } from "./s
 type Props = { setup: FestivalSetup; onSetup: (next: FestivalSetup) => void };
 type BoothRow = FestivalSetup["booths"][number];
 /** `gst` is the rate as typed ("", "5", "2.5"). */
-type Editing = { id?: string; name: string; type: BoothType; itemKey: string | null; allowCustomAmount: boolean; active: boolean; gst: string; gstInclusive: boolean; vendor: VendorText; kotMode: KotMode; kotCopies: number };
+type Editing = { id?: string; name: string; type: BoothType; itemKey: string | null; allowCustomAmount: boolean; active: boolean; gst: string; gstInclusive: boolean; vendor: VendorText; kotMode: KotMode; kotCopies: number; receiptMode: KotMode; creditsPerTap: number | null; buyWhenShort: boolean };
 type VendorText = { businessName: string; gstin: string; fssai: string; contactName: string; phone: string };
 const NO_VENDOR: VendorText = { businessName: "", gstin: "", fssai: "", contactName: "", phone: "" };
 const inputCls = "h-11 rounded-xl border border-line-strong px-3.5 outline-none focus:border-brand";
 /** Digits with at most one dot and two decimals. */
 const rateText = (v: string) => (v.replace(/[^0-9.]/g, "").match(/^\d{0,2}(?:\.\d{0,2})?/)?.[0] ?? "");
+/** Booths where money or tickets change hands can print a receipt; booths where a tap takes credits have tap settings. */
+const hasReceipt = (t: BoothType) => t === "topup" || t === "desk";
+const takesTaps = (t: BoothType) => t === "gate" || t === "activity";
+/** A stall sells its own add-on on the tap unless told not to; a gate refuses unless told to sell. */
+const defaultBuyWhenShort = (t: BoothType) => t === "activity";
+const blank = (type: BoothType, itemKey: string | null): Editing => ({ name: "", type, itemKey, allowCustomAmount: type === "fnb", active: true, gst: "", gstInclusive: true, vendor: NO_VENDOR, kotMode: "off", kotCopies: 1, receiptMode: "off", creditsPerTap: 1, buyWhenShort: defaultBuyWhenShort(type) });
+const editingOf = (b: BoothRow): Editing => ({
+  id: b.id, name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gst: b.gstRate > 0 ? String(b.gstRate) : "", gstInclusive: b.gstInclusive,
+  vendor: { businessName: b.vendor?.businessName ?? "", gstin: b.vendor?.gstin ?? "", fssai: b.vendor?.fssai ?? "", contactName: b.vendor?.contactName ?? "", phone: b.vendor?.phone ?? "" },
+  kotMode: b.kotMode, kotCopies: b.kotCopies, receiptMode: b.receiptMode, creditsPerTap: b.creditsPerTap, buyWhenShort: b.buyWhenShort,
+});
 
-/** Booths by type, with a menu editor for food stalls and an add-on picker for activities. Changes save straight away. */
+/** Booths by type, with a menu editor for food stalls, an add-on picker and tap settings for event stalls, and receipts for counters. Changes save straight away. */
 export function Booths({ setup, onSetup }: Props) {
   const id = setup.listing.id;
+  const cardEntry = entryOnCard(setup.config.entryMode ?? "qr");
   const addons = setup.items.filter((i) => i.kind === "addon");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +66,11 @@ export function Booths({ setup, onSetup }: Props) {
     const vendor = editing.type === "fnb" ? tidyVendor(editing.vendor) : null;
     const wrong = (vendor?.gstin && gstinProblem(vendor.gstin)) || (vendor?.fssai && fssaiProblem(vendor.fssai)) || (vendor?.phone && vendorPhoneProblem(vendor.phone));
     if (wrong) return toast.error(wrong);
-    const body = { vendor, name: editing.name.trim(), type: editing.type, itemKey: editing.type === "activity" ? editing.itemKey : null, allowCustomAmount: editing.type === "fnb" && editing.allowCustomAmount, active: editing.active, gstRate, gstInclusive: gstRate > 0 ? editing.gstInclusive : true, kotMode: editing.type === "fnb" ? editing.kotMode : "off", kotCopies: editing.kotCopies };
+    const body = {
+      vendor, name: editing.name.trim(), type: editing.type, itemKey: editing.type === "activity" ? editing.itemKey : null, allowCustomAmount: editing.type === "fnb" && editing.allowCustomAmount, active: editing.active, gstRate, gstInclusive: gstRate > 0 ? editing.gstInclusive : true, kotMode: editing.type === "fnb" ? editing.kotMode : "off", kotCopies: editing.kotCopies,
+      ...(hasReceipt(editing.type) ? { receiptMode: editing.receiptMode } : {}),
+      ...(takesTaps(editing.type) ? { creditsPerTap: editing.creditsPerTap ?? 1, buyWhenShort: editing.buyWhenShort } : {}),
+    };
     if (await run(() => (editing.id ? festivalApi.updateBooth(id, editing.id, body) : festivalApi.addBooth(id, body)), editing.id ? "Booth updated" : "Booth added")) setEditing(null);
   };
   const deleteBooth = async () => {
@@ -77,7 +93,7 @@ export function Booths({ setup, onSetup }: Props) {
                 <h2 className="text-lg font-semibold">{t.plural}</h2>
                 <p className="text-sm text-muted">{t.about}</p>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => setEditing({ name: "", type: t.type, itemKey: addons.length === 1 ? addons[0].itemKey : null, allowCustomAmount: t.type === "fnb", active: true, gst: "", gstInclusive: true, vendor: NO_VENDOR, kotMode: "off", kotCopies: 1 })}>
+              <Button size="sm" variant="secondary" onClick={() => setEditing(blank(t.type, addons.length === 1 ? addons[0].itemKey : null))}>
                 <Plus className="size-4" /> Add
               </Button>
             </div>
@@ -88,18 +104,18 @@ export function Booths({ setup, onSetup }: Props) {
                     <div className="flex items-center gap-2">
                       <div className="min-w-0 flex-1">
                         <p className={cn("truncate font-semibold", !b.active && "text-muted")}>{b.name}</p>
-                        <p className="truncate text-sm text-muted">{boothSummary(b, addons)}</p>
+                        <p className="truncate text-sm text-muted">{boothSummary(b, addons, cardEntry)}</p>
                       </div>
                       {!b.active && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">Off</span>}
                       <Switch on={b.active} set={(active) => run(() => festivalApi.updateBooth(id, b.id, { active }), active ? `${b.name} is on` : `${b.name} is off: staff no longer see it`)} label={`${b.name} is open`} disabled={busy} />
-                      <button type="button" onClick={() => setEditing({ id: b.id, name: b.name, type: b.type, itemKey: b.itemKey, allowCustomAmount: b.allowCustomAmount, active: b.active, gst: b.gstRate > 0 ? String(b.gstRate) : "", gstInclusive: b.gstInclusive, vendor: { businessName: b.vendor?.businessName ?? "", gstin: b.vendor?.gstin ?? "", fssai: b.vendor?.fssai ?? "", contactName: b.vendor?.contactName ?? "", phone: b.vendor?.phone ?? "" }, kotMode: b.kotMode, kotCopies: b.kotCopies })} className="grid size-10 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${b.name}`}>
+                      <button type="button" onClick={() => setEditing(editingOf(b))} className="grid size-10 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${b.name}`}>
                         <Pencil className="size-4" />
                       </button>
                     </div>
                     {b.type === "fnb" && <Menu booth={b} listingId={id} run={run} busy={busy} />}
                     {b.type === "activity" && (
                       <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                        <span className="font-semibold">Takes one credit of</span>
+                        <span className="font-semibold">Takes {b.creditsPerTap === 1 ? "one credit" : `${b.creditsPerTap} credits`} of</span>
                         <Select value={b.itemKey ?? ""} disabled={busy} onChange={(val) => val && run(() => festivalApi.updateBooth(id, b.id, { itemKey: val }), "Booth updated")} className={selectCls}>
                           {!addons.some((a) => a.itemKey === b.itemKey) && <option value="">{b.itemKey ? `${b.itemKey} (not in the price list)` : "Choose an add-on"}</option>}
                           {addons.map((a) => (
@@ -149,7 +165,7 @@ export function Booths({ setup, onSetup }: Props) {
                 <span className="text-sm font-semibold">What happens here</span>
                 <div className="flex flex-col gap-2" role="radiogroup" aria-label="Booth type">
                   {BOOTH_TYPES.map((t) => (
-                    <button key={t.type} type="button" role="radio" aria-checked={editing.type === t.type} onClick={() => setEditing({ ...editing, type: t.type })} className={cn("flex flex-col items-start rounded-xl border px-3 py-2.5 text-left", editing.type === t.type ? "border-brand bg-tint" : "border-line-strong bg-surface")}>
+                    <button key={t.type} type="button" role="radio" aria-checked={editing.type === t.type} onClick={() => setEditing({ ...editing, type: t.type, buyWhenShort: defaultBuyWhenShort(t.type) })} className={cn("flex flex-col items-start rounded-xl border px-3 py-2.5 text-left", editing.type === t.type ? "border-brand bg-tint" : "border-line-strong bg-surface")}>
                       <span className="text-sm font-semibold">{t.label}</span>
                       <span className="text-xs text-muted">{t.about}</span>
                     </button>
@@ -169,9 +185,44 @@ export function Booths({ setup, onSetup }: Props) {
                       <option key={a.itemKey} value={a.itemKey}>{a.name}</option>
                     ))}
                   </Select>
-                  <span className="text-xs text-muted">Each tap or scan here uses one of the guest&apos;s credits for it.</span>
+                  <span className="text-xs text-muted">Each tap or scan here uses the guest&apos;s credits for it.</span>
                 </label>
               ))}
+            {editing.type === "gate" && (
+              <Note>
+                {cardEntry ? "Entry is on the tap card at this event, so a tap here takes the day's entry credit." : "When entry is on the tap card (Entry & tap cards tab), a tap here takes the day's entry credit."} There is no item to choose: the gate always takes entry for today.
+              </Note>
+            )}
+            {takesTaps(editing.type) && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold">{editing.type === "gate" ? "Entry credits per tap" : "Credits per tap"}</span>
+                <label className="flex items-center gap-2">
+                  <NumInput value={editing.creditsPerTap} onChange={(v) => setEditing({ ...editing, creditsPerTap: v === null ? null : Math.max(1, v) })} label="Credits per tap" max={20} className="h-11 w-20" />
+                  <span className="text-sm text-muted">{editing.type === "gate" ? "people per tap, 1 to 20" : "1 to 20"}</span>
+                </label>
+                <span className="text-xs text-muted">The default for each tap. Staff can change it before tapping, for example for a family on one card.</span>
+                <Toggle
+                  label="Sell a missing credit on the tap, from the card's money"
+                  sub={editing.buyWhenShort ? "When the card is short, the missing credits are bought with the card's balance at the counter price, on the same tap." : "Off: when the card is short, the machine shows an error and the guest goes to the box office."}
+                  on={editing.buyWhenShort}
+                  set={(buyWhenShort) => setEditing({ ...editing, buyWhenShort })}
+                />
+              </div>
+            )}
+            {hasReceipt(editing.type) && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-semibold">Receipt</span>
+                <div className="flex flex-col gap-2" role="radiogroup" aria-label="Receipt">
+                  {RECEIPT_CHOICES(editing.type).map((o) => (
+                    <button key={o.mode} type="button" role="radio" aria-checked={editing.receiptMode === o.mode} onClick={() => setEditing({ ...editing, receiptMode: o.mode })} className={cn("flex flex-col items-start rounded-xl border px-3 py-2.5 text-left", editing.receiptMode === o.mode ? "border-brand bg-tint" : "border-line-strong bg-surface")}>
+                      <span className="text-sm font-semibold">{o.label}</span>
+                      <span className="text-xs text-muted">{o.sub}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs text-muted">Receipts print from the staff device to its default printer; a 58 or 80 mm thermal printer works best.</span>
+              </div>
+            )}
             {editing.type === "fnb" && (
               <Toggle label="Allow typing a custom amount" sub="Staff can charge any amount instead of picking menu items" on={editing.allowCustomAmount} set={(allowCustomAmount) => setEditing({ ...editing, allowCustomAmount })} />
             )}
@@ -267,14 +318,29 @@ const KOT_CHOICES: { mode: KotMode; label: string; sub: string }[] = [
   { mode: "auto", label: "Print every order", sub: "The ticket prints as soon as the card is charged." },
 ];
 
-const PLACEHOLDER: Record<BoothType, string> = { gate: "e.g. Main Gate", desk: "e.g. Help Desk", topup: "e.g. Top-up Counter 1", fnb: "e.g. Chai Stall", activity: "e.g. Movie Hall" };
+/** A receipt for each top-up (recharge counter) or sale (box office). */
+const RECEIPT_CHOICES = (type: BoothType): { mode: KotMode; label: string; sub: string }[] => {
+  const each = type === "topup" ? "top-up" : "sale";
+  return [
+    { mode: "off", label: "Don't print", sub: "Guests see the new balance on screen." },
+    { mode: "manual", label: "Print button", sub: `After each ${each} staff press Print to get the receipt.` },
+    { mode: "auto", label: `Print every ${each}`, sub: `The receipt prints as soon as the ${each} goes through.` },
+  ];
+};
 
-function boothSummary(b: BoothRow, addons: FestivalSetup["items"]) {
+const PLACEHOLDER: Record<BoothType, string> = { gate: "e.g. Main Gate", desk: "e.g. Box Office", topup: "e.g. Recharge Counter 1", fnb: "e.g. Chai Stall", activity: "e.g. Movie Hall" };
+
+const RECEIPT_SHORT: Record<KotMode, string> = { off: "no receipts", manual: "receipt on request", auto: "prints a receipt each time" };
+const tapSummary = (b: BoothRow) => `${b.creditsPerTap} per tap · ${b.buyWhenShort ? "sells a missing credit from the card" : "short card: send to the box office"}`;
+
+function boothSummary(b: BoothRow, addons: FestivalSetup["items"], cardEntry: boolean) {
   if (b.type === "fnb") {
     const on = b.items.filter((i) => i.active).length;
     return `${on} menu ${on === 1 ? "item" : "items"}${b.allowCustomAmount ? " · custom amounts allowed" : ""} · ${gstSummary(b)}${b.kotMode !== "off" ? ` · KOT ${b.kotMode === "auto" ? "auto" : "on"}${b.kotCopies > 1 ? ` ×${b.kotCopies}` : ""}` : ""}${vendorLine(b.vendor) ? ` · ${vendorLine(b.vendor)}` : ""}`;
   }
-  if (b.type === "activity") return addons.find((a) => a.itemKey === b.itemKey)?.name ?? "No add-on chosen";
+  if (b.type === "activity") return `${addons.find((a) => a.itemKey === b.itemKey)?.name ?? "No add-on chosen"} · ${tapSummary(b)}`;
+  if (b.type === "gate") return cardEntry ? `Takes today's entry credit · ${tapSummary(b)}` : "Scans ticket QR codes";
+  if (hasReceipt(b.type)) return `${BOOTH_TYPES.find((t) => t.type === b.type)!.label} · ${RECEIPT_SHORT[b.receiptMode]}`;
   return BOOTH_TYPES.find((t) => t.type === b.type)!.label;
 }
 

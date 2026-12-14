@@ -14,7 +14,20 @@ import { cn } from "@/lib/utils";
  * the buyer already typed (or asks for one), checks it, and hands back the signed-in user. Nobody is
  * sent to the login page or through profile set-up; they stay on the booking and it carries on.
  */
-export function SignInSheet({ open, onOpenChange, phone: given = "", onVerified }: { open: boolean; onOpenChange: (o: boolean) => void; phone?: string; onVerified: (user: PublicUser) => void }) {
+export function SignInSheet({
+  open,
+  onOpenChange,
+  phone: given = "",
+  onVerified,
+  description = "We send your tickets to this number and keep your bookings under it.",
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  phone?: string;
+  onVerified: (user: PublicUser) => void;
+  /** The line under the title: why the number is being checked. */
+  description?: string;
+}) {
   // State lives here, not inside the sheet, so closing and reopening keeps the code already sent
   // instead of asking for another one inside the resend wait.
   const [step, setStep] = useState<"phone" | "otp">("phone");
@@ -82,7 +95,7 @@ export function SignInSheet({ open, onOpenChange, phone: given = "", onVerified 
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Verify your number" description="We send your tickets to this number and keep your bookings under it.">
+    <Sheet open={open} onOpenChange={onOpenChange} title="Verify your number" description={description}>
       {step === "phone" ? (
         <form
           className="flex flex-col gap-4 pb-2 pt-1"

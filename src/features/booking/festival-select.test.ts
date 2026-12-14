@@ -25,7 +25,8 @@ beforeAll(async () => {
 });
 
 /** Server-render the picker and the order summary for a draft; returns the visible text. */
-function render(draft: { people?: number; days?: string[]; tickets: Record<string, number> }, held: HeldEntry = NO_HELD_ENTRY) {
+function render(draft: { people?: number; days?: string[]; tickets: Record<string, number> }, held: HeldEntry = NO_HELD_ENTRY, detail: ListingDetail = d) {
+  const d = detail;
   const pick = festivalPick(d.ticketTypes, d.sessions, draft, held, NOW);
   const cart = festivalCart(d.ticketTypes, d.sessions, pick, { now: NOW, maxPerType: d.template.rules.maxPerOrder, held });
   const html =
@@ -101,5 +102,49 @@ describe("FestivalSelect renders", () => {
     const { text, cart } = render({ people: 1, days: [S1], tickets: { [T.dj[0]]: 9 } });
     expect(cart.ok).toBe(false);
     expect(text).toContain("Max 8 × DJ on Track · Day 1 per order");
+  });
+});
+
+describe("several pass products", () => {
+  /** The demo plus an Event Membership: its own product (its own item key), sold beside the Season Pass tiers. */
+  const MEMBER = "t_test_member";
+  const withMembership = (): ListingDetail => {
+    const tier1 = d.ticketTypes.find((t) => t.id === T.passTier1)!;
+    const member = {
+      ...tier1,
+      id: MEMBER,
+      name: "Event Membership",
+      description: "",
+      price: 10_000,
+      qty: 9999,
+      sold: 0,
+      remaining: 9999,
+      perOrderMax: 4,
+      itemKey: "event-membership",
+      includes: { entryAllDays: true, credits: [{ itemKey: "movie-night", label: "Movie Night", qty: 1 }, { itemKey: "go-karting", label: "Go-Karting ride", qty: 1 }], tags: ["vip"] },
+    };
+    return { ...d, ticketTypes: [...d.ticketTypes, member] };
+  };
+
+  it("shows each product once (the open Season Pass tier and the membership), with what each includes", () => {
+    const dm = withMembership();
+    const pick = festivalPick(dm.ticketTypes, dm.sessions, { tickets: {} }, NO_HELD_ENTRY, NOW);
+    expect(pick.passes.map((p) => p.ticket.id)).toEqual([T.passTier1, MEMBER]);
+    const { text } = render({ tickets: {} }, NO_HELD_ENTRY, dm);
+    expect(text).toContain("Season Pass (first 100)");
+    expect(text).toContain("Event Membership");
+    expect(text).toContain("₹10,000");
+    expect(text).toContain("VIP member");
+    expect(text.match(/Entry on all 4 days/g)).toHaveLength(2); // tier 2 of the Season Pass isn't shown
+    expect(text.match(/VIP member/g)).toHaveLength(1); // only the membership gives the tag
+  });
+
+  it("both products in one order: each priced on its own, everyone covered", () => {
+    const dm = withMembership();
+    const { text, cart } = render({ people: 2, tickets: { [T.passTier1]: 1, [MEMBER]: 1 } }, NO_HELD_ENTRY, dm);
+    expect(cart).toMatchObject({ ok: true, total: 500 + 10_000 });
+    expect(cart.lines.map((l) => [l.ticketTypeId, l.qty])).toEqual([[T.passTier1, 1], [MEMBER, 1]]);
+    expect(text).toContain("All 2 covered by passes: no day entry to pay");
+    expect(text).toMatch(/All days Season Pass \(first 100\) × 1 ₹500 Event Membership × 1 ₹10,000/);
   });
 });

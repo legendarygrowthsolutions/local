@@ -47,8 +47,8 @@ export function HostBookings({ access, settings, fixedTarget }: { access: HostAc
 
   const exportCsv = () => {
     if (!data) return;
-    const head = ["Code", "Name", "Phone", "Listing", "Items", "Starts", "Status", "Source", "Payment", ...(money ? ["Amount", "Due"] : [])];
-    const lines = data.items.map((b) => [b.code, b.customer, b.phone, b.title, b.label, b.startsAt, b.status, b.source, b.paymentMethod ?? "", ...(money ? [String(b.amount ?? ""), String(b.amountDue ?? "")] : [])]);
+    const head = ["Code", "Name", "Phone", "Listing", "Items", "Starts", "Status", "Source", "Payment", ...(money ? ["Amount", "Due"] : []), "Tags"];
+    const lines = data.items.map((b) => [b.code, b.customer, b.phone, b.title, b.label, b.startsAt, b.status, b.source, b.paymentMethod ?? "", ...(money ? [String(b.amount ?? ""), String(b.amountDue ?? "")] : []), (b.memberTags ?? []).join(", ")]);
     const csv = [head, ...lines].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));

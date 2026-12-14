@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { CASH_PURSE, itemPurse, type Booking, type BookingItem, type LedgerEntry, type LedgerLine, type LedgerTax, type LedgerType, type Redemption, type User, type WalletCard, type WalletMethod } from "@/contracts";
+import { CASH_PURSE, itemPurse, OpsIssueCardSchema, type Booking, type BookingItem, type LedgerEntry, type LedgerLine, type LedgerTax, type LedgerType, type Redemption, type User, type WalletCard, type WalletMethod } from "@/contracts";
 import { rootDb } from "@/db/client";
-import { FESTIVAL_DEMO as D, seedFestivalDemo } from "@/db/seed/festival-demo";
+import { FESTIVAL_DEMO as D, applyWinterCarnivalSetup, seedFestivalDemo } from "@/db/seed/festival-demo";
 import { newId } from "@/lib/crypto";
 import { repo } from "@/repositories";
 import { makeUser, setupTestDb } from "@/test/db";
@@ -10,6 +10,7 @@ import { resolveHostContext, type HostContext } from "../host";
 import { ensureEntitlements } from "./entitlements";
 import { handover } from "./handover";
 import { resolveOpsContext } from "./ops-context";
+import { issueCard, refundEntry, useCredit as takeCredit } from "./wallet";
 import {
   festivalAudit, festivalExportCsv, festivalStats, hideMoney, hostFestivalAudit, hostFestivalExport, hostFestivalStats, opsFestivalStats, parseDay, type FestivalStatsResult,
 } from "./stats";
@@ -311,9 +312,9 @@ describe("festivalStats: whole event", () => {
   it("staff handover: money by method per operator and booth, counter sales included, complimentary apart", () => {
     expect(s.operators).toEqual([
       { operatorId: desk.id, operatorName: "Desk & top-up (demo)", boothId: null, boothName: null, cash: 700, upi: 0, card: 0, complimentary: 150, counterSales: 700, count: 3 },
-      { operatorId: desk.id, operatorName: "Desk & top-up (demo)", boothId: B.desk, boothName: "Help Desk", cash: 50, upi: 150, card: 0, complimentary: 100, counterSales: 150, count: 3 },
-      { operatorId: desk.id, operatorName: "Desk & top-up (demo)", boothId: B.topup, boothName: "Top-up Counter", cash: 500, upi: 300, card: 0, complimentary: 0, counterSales: 0, count: 2 },
-      { operatorId: owner.id, operatorName: expect.any(String), boothId: B.topup, boothName: "Top-up Counter", cash: 0, upi: 0, card: 1000, complimentary: 0, counterSales: 0, count: 1 },
+      { operatorId: desk.id, operatorName: "Desk & top-up (demo)", boothId: B.desk, boothName: "Box Office", cash: 50, upi: 150, card: 0, complimentary: 100, counterSales: 150, count: 3 },
+      { operatorId: desk.id, operatorName: "Desk & top-up (demo)", boothId: B.topup, boothName: "Recharge Counter", cash: 500, upi: 300, card: 0, complimentary: 0, counterSales: 0, count: 2 },
+      { operatorId: owner.id, operatorName: expect.any(String), boothId: B.topup, boothName: "Recharge Counter", cash: 0, upi: 0, card: 1000, complimentary: 0, counterSales: 0, count: 1 },
     ]);
     // 1800 loaded + 50 card fees + 850 taken for counter sales (one of them cancelled later).
     expect(sum(s.operators, (o) => o.cash + o.upi + o.card)).toBe(2700);
@@ -497,18 +498,21 @@ describe("CSV exports", () => {
   it("admissions, sales lines and the handover sheet", async () => {
     const adm = parse(await festivalExportCsv(L, "admissions"));
     expect(adm).toHaveLength(4);
-    expect(adm[1]).toEqual(["2026-12-23 18:45:00", D1, "2", "Entry · Day 1", "Main Gate", "Gate staff (demo)", b1.code, "Riya", riya.phone]);
+    // Tags is the last column of every export with a guest on the row (Riya has none yet).
+    expect(adm[0].slice(-3)).toEqual(["Admitted with", "Card", "Tags"]);
+    expect(adm[1]).toEqual(["2026-12-23 18:45:00", D1, "2", "Entry · Day 1", "Main Gate", "Gate staff (demo)", b1.code, "Riya", riya.phone, "Ticket QR", "", ""]);
     expect(parse(await festivalExportCsv(L, "admissions", { day: D1 }))).toHaveLength(3);
 
     const sales = parse(await festivalExportCsv(L, "sales"));
     expect(sales).toHaveLength(10); // 9 lines over 5 bookings
     expect(sales[0]).toContain("Value after discount");
     expect(sales[1].slice(0, 4)).toEqual([b1.code, "2026-12-01 10:00:00", "Online", "Online"]);
-    expect(sales[1].slice(7)).toEqual(["Entry · Day 1", "entry", "Day 1", "2", "100", "171.42", ""]);
+    expect(sales[0].at(-1)).toBe("Tags");
+    expect(sales[1].slice(7)).toEqual(["Entry · Day 1", "entry", "Day 1", "2", "100", "171.42", "", ""]);
     expect(sales.slice(1).reduce((n, r) => n + Math.round(Number(r[12]) * 100), 0)).toBe(195000);
     const noMoney = parse(await festivalExportCsv(L, "sales", { money: false }));
     expect(noMoney[0]).not.toContain("Unit price");
-    expect(noMoney[1]).toHaveLength(12);
+    expect(noMoney[1]).toHaveLength(13);
 
     const hand = parse(await festivalExportCsv(L, "handover", {}, NOW));
     expect(hand[0]).toEqual(["Operator", "Booth", "Cash", "UPI", "Card", "Total to hand over", "Complimentary given", "Of which counter sales", "Transactions"]);
@@ -574,5 +578,111 @@ describe("who may see the stats", () => {
     const asManager = await opsFestivalStats(await member([L]), L, {}, NOW);
     expect(asManager.money).toBe(false);
     expect(asManager.stats.sales).toMatchObject({ revenue: 0, orders: 5 });
+  });
+});
+
+/**
+ * Entry on the card (how the Winter Carnival really runs), driven through the real staff-portal services.
+ * Last in the file: it switches the event over (`applyWinterCarnivalSetup`) and adds to it, on Day 3,
+ * where the classic scenario above has only Sam's pass expected and nobody in yet.
+ *
+ *   B9 online  Meera (tagged VIP)  2 × Entry D3 (₹100 each), both put on a card at the box office
+ *   Gate (Day 3): tap 1 person · tap 1 more · that second tap refunded · tap 1 again  →  2 people in by card
+ */
+describe("entry on the card", () => {
+  const D3 = "2026-12-25";
+  const S3 = D.sessionIds[2];
+  const DAY3 = (hhmm: string) => new Date(`${D3}T${hhmm}:00+05:30`);
+  let seq = 0;
+  const idem = () => `stats-card-${process.pid}-${++seq}-${newId("k")}`.slice(0, 60);
+  let before: FestivalStatsResult;
+  let beforeAll3: FestivalStatsResult;
+  let meera: User;
+  let b9: Booking;
+  let uid: string;
+
+  beforeAll(async () => {
+    before = await festivalStats(L, {}, NOW);
+    beforeAll3 = await festivalStats(L, { day: D3 }, NOW);
+    expect(await applyWinterCarnivalSetup(rootDb())).not.toHaveLength(0);
+    const deskCtx = (await resolveOpsContext(desk, L))!;
+    const gateCtx = (await resolveOpsContext(gate, L))!;
+    const ownerCtx = (await resolveOpsContext(owner, L))!;
+
+    meera = await makeUser({ name: "Meera", phone: "9844444444" });
+    await repo.discounts.tags.add({ hostId: D.hostId, phone: meera.phone, tag: "vip", name: null, createdAt: NOW.toISOString() }, null);
+    b9 = await book(meera, [item(T.entry[2], S3, "Entry · Day 3", 2, 100)], { paymentRef: "pay_9", createdAt: at("2026-12-05", "10:00") });
+    await ensureEntitlements(b9.id);
+
+    uid = "MM99NN00";
+    await issueCard(deskCtx, OpsIssueCardSchema.parse({ uid, boothId: B.desk, bookingId: b9.id, loadCredits: [{ entitlementId: `ent_${b9.id}_0`, qty: 2 }], expectedTotal: 0, version: await repo.listings.opsVersion(L), idempotencyKey: idem() }), DAY3("17:50"));
+    const tap = (hhmm: string) => takeCredit(gateCtx, uid, { boothId: B.gate, qty: 1, idempotencyKey: idem() }, DAY3(hhmm));
+    await tap("18:00");
+    await tap("18:05");
+    const [second] = await repo.festival.ledger.listByListing(L, { types: ["credit_use"], limit: 1 });
+    await refundEntry(ownerCtx, second.id, { note: "Tapped twice by mistake", idempotencyKey: idem() }, DAY3("18:06"));
+    await tap("18:10");
+  }, 60_000);
+
+  it("a gate tap is an admission, net of its refund; the day is the entry's day", async () => {
+    const s = await festivalStats(L, { day: D3 }, NOW);
+    reconciles(s);
+    expect(beforeAll3.gate).toMatchObject({ admitted: 0, expected: 1, byCard: 0, loadedOnCards: 0 });
+    expect(s.gate).toMatchObject({ admitted: 2, expected: 3, byCard: 2, loadedOnCards: 2 });
+    expect(s.gate.byHour).toEqual([{ hour: 18, admitted: 2 }]);
+    expect(s.gate.byDay.find((d) => d.day === D3)).toEqual({ day: D3, label: "Day 3", admitted: 2, expected: 3, byCard: 2, loadedOnCards: 2 });
+    // Once entry is on cards, every day carries the two numbers.
+    expect(s.gate.byDay.find((d) => d.day === D1)).toMatchObject({ admitted: 3, byCard: 0, loadedOnCards: 0 });
+    expect(s.booths.find((b) => b.boothId === B.gate)!.admits).toBe(2);
+
+    const all = await festivalStats(L, {}, NOW);
+    expect(all.gate.admitted).toBe(before.gate.admitted + 2);
+    expect(all.gate.expected).toBe(before.gate.expected + 2);
+    expect(all.gate).toMatchObject({ byCard: 2, loadedOnCards: 2 });
+    expect(all.gate.byHour.reduce((n, h) => n + h.admitted, 0)).toBe(all.gate.admitted);
+    const each = await Promise.all(all.days.map((d) => festivalStats(L, { day: d.day }, NOW)));
+    expect(each.reduce((n, x) => n + x.gate.admitted, 0)).toBe(all.gate.admitted);
+  });
+
+  it("entry on cards is not an add-on", async () => {
+    const all = await festivalStats(L, {}, NOW);
+    expect(all.addons).toEqual(before.addons);
+    expect(all.extras.cardCredits).toEqual(before.extras.cardCredits);
+    expect(all.extras.cardCredits.some((c) => c.itemKey === "entry")).toBe(false);
+  });
+
+  it("activity log: entry by card is an admission, putting it on a card is a credit, with the guest's tags", async () => {
+    const adm = await festivalAudit(L, { day: D3, kind: "admissions", limit: 500 });
+    expect(adm.map((r) => [r.kind, r.summary, r.amount])).toEqual(Array(3).fill(["entry_tap", "Entry by card · 1 person · Day 3", null]));
+    expect(adm[0]).toMatchObject({ boothName: "Main Gate", cardUid: uid, bookingCode: b9.code, memberTags: ["VIP"] });
+    // One row for the load, not two: the ticket redemption and the ledger row are the same action.
+    expect((await festivalAudit(L, { day: D3, kind: "credits", limit: 500 })).map((r) => [r.kind, r.summary])).toEqual([["entry_load", "Entry put on card · 2 people · Day 3 · ₹100 each"]]);
+    expect((await festivalAudit(L, { day: D3, kind: "credits", money: false })).map((r) => r.summary)).toEqual(["Entry put on card · 2 people · Day 3"]);
+    expect((await festivalAudit(L, { day: D3, kind: "refunds" })).map((r) => r.summary)).toEqual(["Entry by card reversed · 1 person · Day 3"]);
+    // A page of admissions isn't crowded out by other credit uses: one row asked for, one tap returned.
+    expect(await festivalAudit(L, { kind: "admissions", limit: 1 })).toHaveLength(1);
+    // Rows of guests without tags carry none.
+    expect((await festivalAudit(L, { kind: "charges", limit: 500 })).every((r) => r.memberTags === undefined)).toBe(true);
+  });
+
+  it("exports: gate taps are admissions, and every guest row carries the guest's tags", async () => {
+    const parse = (csv: string) => csv.split("\n").map((line) => line.slice(1, -1).split('","'));
+    const adm = parse(await festivalExportCsv(L, "admissions", { day: D3 }));
+    // The refunded tap is left out; the two that let someone in are there, by card.
+    expect(adm.slice(1)).toEqual([
+      ["2026-12-25 18:00:00", D3, "1", "Entry · Day 3", "Main Gate", "Gate staff (demo)", b9.code, "Meera", meera.phone, "Tap card", uid, "VIP"],
+      ["2026-12-25 18:10:00", D3, "1", "Entry · Day 3", "Main Gate", "Gate staff (demo)", b9.code, "Meera", meera.phone, "Tap card", uid, "VIP"],
+    ]);
+    expect(parse(await festivalExportCsv(L, "admissions"))).toHaveLength(1 + 3 + 2);
+
+    const sales = parse(await festivalExportCsv(L, "sales", { day: D3 }));
+    expect(sales.find((r) => r[0] === b9.code)!.at(-1)).toBe("VIP");
+    expect(sales.filter((r) => r[0] !== b9.code && r[0] !== "Booking").every((r) => r.at(-1) === "")).toBe(true);
+
+    const ledger = parse(await festivalExportCsv(L, "ledger", { day: D3 }));
+    expect(ledger[0].at(-1)).toBe("Tags");
+    const mine = ledger.filter((r) => r[3] === uid);
+    expect(mine.map((r) => r[2]).sort()).toEqual(["credit_load", "credit_use", "credit_use", "credit_use", "refund"]);
+    expect(mine.every((r) => r.at(-1) === "VIP")).toBe(true);
   });
 });

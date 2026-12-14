@@ -15,7 +15,8 @@ import { buildFestivalLines, ENTITLED } from "./lines";
 import { assertOps, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
 import { assertVersion, opsError, r2, sameMoney, staleCatalog } from "./state";
 import { tagKeysFor, tagLabelsFor } from "./tags";
-import { applyCreditLoad, assertCardUsable, cardView, writeOpsEvent, type OpsRun } from "./wallet";
+import { applyCreditLoad, assertCardUsable, cardView, freshEntryMode, writeOpsEvent, type OpsRun } from "./wallet";
+import { entryOnCard } from "@/contracts";
 
 /**
  * Counter sales: entry for a walk-in, an add-on for someone already inside, a pass. Recorded the way
@@ -165,7 +166,9 @@ export async function sellAtCounter(ctx: OpsContext, input: z.infer<typeof OpsSe
       await assertCardUsable(card);
       // A card nobody is linked to yet becomes this guest's card.
       if (!card.userId && !card.bookingId) card = (await repo.festival.cards.update(card.id, { bookingId: booking.id, userId: shared ? null : user.id })) ?? card;
-      const addons = entitlements.filter((e) => e.kind === "addon" && e.qty - e.used > 0).map((e) => ({ entitlementId: e.id, qty: e.qty - e.used }));
+      // Add-ons always; entry too when the event keeps entry on the card.
+      const withEntry = entryOnCard(await freshEntryMode(ctx));
+      const addons = entitlements.filter((e) => (e.kind === "addon" || (withEntry && e.kind === "entry" && !!e.sessionId)) && e.qty - e.used > 0).map((e) => ({ entitlementId: e.id, qty: e.qty - e.used }));
       if (addons.length) card = await applyCreditLoad(run, card, addons, { trusted: true });
     }
     await writeOpsEvent(run, "sale", { cardId: card?.id ?? null, bookingId: booking.id }, {

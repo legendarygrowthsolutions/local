@@ -206,7 +206,8 @@ export interface RedemptionsTable {
   cardId: string | null; day: string; requestId: string; createdAt: string;
 }
 export interface BoothsTable { id: string; listingId: string; name: string; type: string; itemKey: string | null; allowCustomAmount: Bool; active: Bool; sort: number; gstRate: number; gstInclusive: Bool; vendor: Json | null;
-  /** 0023: "off" | "manual" | "auto". */ kotMode: string; kotCopies: number; /** Internal counter, never sent to clients. */ lastOrderNo: number }
+  /** 0023: "off" | "manual" | "auto". */ kotMode: string; kotCopies: number; /** Internal counter, never sent to clients. */ lastOrderNo: number;
+  /** 0036. Optional so rows built before it still type-check; the columns have defaults. */ receiptMode?: string; creditsPerTap?: number; buyWhenShort?: Bool }
 export interface BoothItemsTable { id: string; boothId: string; listingId: string; name: string; price: number; active: Bool; sort: number }
 export interface EventStaffTable {
   id: string; listingId: string; phone: string; userId: string | null; name: string | null; boothIds: Json | null; permissions: Json; status: string; createdAt: string;

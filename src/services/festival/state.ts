@@ -8,7 +8,7 @@ import { festivalSaleItems } from "@/lib/festival/cart";
 import { forbidden, ServiceError } from "../errors";
 import { loadInventory } from "../inventory";
 import { canWorkBooth, type OpsContext } from "./ops-context";
-import { festivalOf, sessionDay, todaySession } from "./config";
+import { entryItemKeys, festivalOf, sessionDay, todaySession } from "./config";
 
 /**
  * What a staff device needs to draw its screens and price a cart: the operator's permissions and
@@ -122,6 +122,8 @@ export async function opsState(ctx: OpsContext, now: Date): Promise<OpsState> {
     sessions: ordered.map((s) => ({ id: s.id, label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, day: sessionDay(s) })),
     todaySessionId: todaySession(ordered, now)?.id ?? null,
     wallet: festivalOf(listing)?.wallet ?? ctx.festival.wallet,
+    entryMode: (festivalOf(listing) ?? ctx.festival).entryMode,
+    entryItemKeys: entryItemKeys(tickets),
     me: { userId: ctx.user.id, name: ctx.staff?.name ?? ctx.user.name ?? null, isManager: ctx.isManager, permissions: ctx.permissions, boothIds: ctx.boothIds },
     booths: booths.filter((b) => canWorkBooth(ctx, b.id))// Staff see which business runs the stall, never who to call there.
       .map((b) => ({ ...b, vendor: publicVendor(b.vendor), items: items.filter((i) => i.boothId === b.id) })),

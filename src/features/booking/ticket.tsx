@@ -1,13 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
-import { Banknote, CalendarPlus, Download, MapPin, Share2 } from "lucide-react";
+import { Banknote, CalendarPlus, Download, MapPin, Share2, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import type { BookingView } from "@/services/bookings";
 import { formatINR } from "@/lib/pricing";
 import { formatDate, formatMins, formatRange, fromISO } from "@/lib/time";
 import { cn, SITE_NAME } from "@/lib/utils";
 import { dayTitle, linesText } from "./festival-format";
+import { entryHowTo, useFestivalGuestInfo } from "./festival-info";
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   confirmed: { label: "Confirmed", cls: "bg-free-tint text-free" },
@@ -48,6 +50,10 @@ export function TicketCard({ booking, className }: { booking: BookingView; class
   // Multi-day events: the days this one QR is good for, with what was bought for each.
   const fest = booking.festival;
   const festDays = fest?.days.filter((d) => d.lines.length > 0) ?? [];
+  // How this event lets people in (QR at the gate, or a tap card from the Box Office) and its balance page.
+  const festInfo = useFestivalGuestInfo(fest ? booking.listingId : null);
+  const onCard = festInfo?.entryMode === "card" || festInfo?.entryMode === "both";
+  const passName = fest?.days.find((d) => d.sessionId === null)?.lines[0]?.name ?? "Season pass";
   return (
     <article className={cn("overflow-hidden rounded-3xl border border-line bg-white text-plum", className)} aria-label={`Ticket for ${booking.title}`}>
       <div className="flex items-start justify-between gap-3 bg-feature px-[20px] py-4 text-white">
@@ -59,7 +65,7 @@ export function TicketCard({ booking, className }: { booking: BookingView; class
           <Kv label={fest.dayCount > 1 ? "Dates" : "Date"} value={fest.dateLabel} />
           <Kv label="Gates open" value={formatMins(fromISO(fest.days.find((d) => d.startsAt)?.startsAt ?? booking.startsAt).mins)} />
           <div className="col-span-2 flex min-w-0 flex-col gap-1.5">
-            <dt className="text-[11px] font-semibold text-plum/70">{fest.pass ? `Season pass · all ${fest.dayCount} days` : fest.dayCount > 1 ? `Your ${fest.dayCount} days` : "Your day"}</dt>
+            <dt className="text-[11px] font-semibold text-plum/70">{fest.pass ? `${passName} · all ${fest.dayCount} days` : fest.dayCount > 1 ? `Your ${fest.dayCount} days` : "Your day"}</dt>
             <dd>
               <ul className="flex flex-col gap-1.5">
                 {festDays.map((d) => (
@@ -73,6 +79,7 @@ export function TicketCard({ booking, className }: { booking: BookingView; class
           </div>
           <Kv label="Venue" value={booking.venueName} />
           <Kv label="One QR" value="For every day and add-on" />
+          {onCard && !inactive && <p className="col-span-2 rounded-xl bg-plum/5 px-3 py-2 text-[13px] font-semibold">{entryHowTo(festInfo?.entryMode)}</p>}
         </dl>
       ) : (
         <dl className="grid grid-cols-2 gap-3 px-[20px] py-4">
@@ -101,6 +108,12 @@ export function TicketCard({ booking, className }: { booking: BookingView; class
           <QRCodeSVG value={`LOCAL:${booking.code}`} size={116} fgColor="#470937" bgColor="#FFFFFF" level="M" aria-label={`QR code for booking ${booking.code}`} />
         </div>
         <span className="text-xs font-semibold text-plum/70">Booking ID · {booking.code}</span>
+        {festInfo?.href && festInfo.enabled && !inactive && (
+          <Link href={festInfo.href} className="mt-1 flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-plum underline-offset-2 hover:underline print:hidden">
+            <WalletCards className="size-4" aria-hidden />
+            Check your card balance
+          </Link>
+        )}
       </div>
     </article>
   );

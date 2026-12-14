@@ -1,7 +1,9 @@
 import "server-only";
-import type { Booking, Entitlement } from "@/contracts";
+import { ENTRY_ITEM_KEY, type Booking, type Entitlement } from "@/contracts";
 import { repo } from "@/repositories";
+import { newId } from "@/lib/crypto";
 import { passAdmits } from "@/lib/festival/cart";
+import { phoneKey, tagKey, tagLabel } from "@/lib/discounts/engine";
 import { isFestival, isSharedWalkIn } from "./config";
 import { ENTITLED } from "./lines";
 
@@ -33,7 +35,9 @@ async function wanted(b: Booking): Promise<Entitlement[]> {
       const sessionId = it.sessionId ?? t.sessionId;
       // An undated day ticket would admit on any day; the setup never creates one, so don't guess.
       if (!sessionId) return;
-      out.push({ ...base, id: entId(b.id, line), kind: t.kind, itemKey: t.itemKey ?? t.id, label: t.name, sessionId, qty: it.qty, source: "ticket" });
+      // An entry ticket without an item key is admission all the same: keyed "entry" like a pass's day entry, so its
+      // card purse is one the gate takes (`entryItemKeys`). An add-on without one is its own item.
+      out.push({ ...base, id: entId(b.id, line), kind: t.kind, itemKey: t.itemKey ?? (t.kind === "entry" ? ENTRY_ITEM_KEY : t.id), label: t.name, sessionId, qty: it.qty, source: "ticket" });
     } else if (t.kind === "pass") {
       if (passAdmits(t))
         for (const s of sessions) {
@@ -46,6 +50,62 @@ async function wanted(b: Booking): Promise<Entitlement[]> {
     }
   });
   return out;
+}
+
+/**
+ * What one unit of an entitlement cost when it was bought: the price on its booking line (what was set at
+ * that moment, counter or online), or 0 for what came inside a pass. Recorded on the card ledger when the
+ * unit goes onto a card.
+ */
+export function entitlementUnitPrice(booking: Pick<Booking, "id" | "items">, e: Pick<Entitlement, "id" | "source">): number {
+  if (e.source !== "ticket") return 0;
+  const prefix = `ent_${booking.id}_`;
+  const line = e.id.startsWith(prefix) ? Number.parseInt(e.id.slice(prefix.length), 10) : NaN;
+  return Number.isInteger(line) ? booking.items[line]?.unitPrice ?? 0 : 0;
+}
+
+/** Who gave a pass's member tags: recorded on the tag so only these are taken back when the booking is cancelled. */
+const passGrant = (bookingId: string) => `pass:${bookingId}`;
+/** The ops event that records a pass's tags were given (and, for a pass with nothing else in it, that they were given once). */
+const PASS_TAGS_EVENT = "pass_tags";
+
+/**
+ * The member tags the passes on this booking carry (keys), and the phones they sit on; null when there is nothing to give.
+ *
+ * Phones: the number typed on the booking (what the box office, the card and the stalls know the guest by: a card's
+ * holder number comes from it) and the buyer's own account number (online bookings, the wallet page). Usually the
+ * same number. The shared walk-in account is never one of them (it is many strangers).
+ */
+async function passTags(b: Booking): Promise<{ hostId: string; phones: string[]; name: string | null; tags: string[] } | null> {
+  if (!b.listingId) return null;
+  const tickets = await repo.listings.ticketTypes([b.listingId]);
+  const tags = new Set<string>();
+  for (const it of b.items) {
+    const t = tickets.find((x) => x.id === it.ticketTypeId);
+    if (t?.kind === "pass") for (const tag of t.includes?.tags ?? []) if (tagKey(tag).length >= 2) tags.add(tagKey(tag));
+  }
+  if (!tags.size) return null;
+  const listing = await repo.listings.byId(b.listingId);
+  const user = await repo.users.byId(b.userId);
+  const shared = isSharedWalkIn(user);
+  const phones = [...new Set([phoneKey(b.attendee?.phone), shared ? null : phoneKey(user?.phone)].filter((p): p is string => !!p))];
+  if (!listing || !phones.length) return null;
+  return { hostId: listing.hostId, phones, name: b.attendee?.name || (shared ? null : user?.name ?? null) || null, tags: [...tags] };
+}
+
+/**
+ * Give the member tags a booking's passes carry. A tag the phone already has is left as it is (and keeps whoever
+ * gave it). Writes a `pass_tags` ops event, which is also how a pass with nothing but tags is given them only once.
+ */
+async function givePassTags(b: Booking): Promise<void> {
+  const grant = await passTags(b);
+  if (!grant) return;
+  const now = new Date().toISOString();
+  for (const phone of grant.phones) for (const tag of grant.tags) await repo.discounts.tags.add({ hostId: grant.hostId, phone, tag, name: grant.name, createdAt: now }, passGrant(b.id));
+  await repo.festival.opsEvents.insert({
+    id: newId("oe"), listingId: b.listingId!, kind: PASS_TAGS_EVENT, boothId: null, operatorId: "system", cardId: null, bookingId: b.id,
+    data: { code: b.code, tags: grant.tags, summary: `Member tag given with the pass: ${grant.tags.map(tagLabel).join(", ")} · booking ${b.code}` }, createdAt: now,
+  });
 }
 
 /**
@@ -66,10 +126,19 @@ export async function ensureEntitlements(bookingId: string): Promise<Entitlement
   const have = new Set(existing.map((e) => e.id));
   const missing = (await wanted(b)).filter((e) => !have.has(e.id));
   // The usual case (every scan after the first): nothing to write.
-  if (!missing.length) return existing;
+  if (!missing.length) {
+    // A pass that carries nothing but member tags has no rows to mark the first time: its `pass_tags` event does.
+    if (!existing.length && !(await repo.festival.opsEvents.listByListing(b.listingId, { kind: PASS_TAGS_EVENT, bookingId: b.id, limit: 1 })).length) await givePassTags(b);
+    return existing;
+  }
+  let created = false;
   await repo.transaction(async () => {
-    for (const e of missing) await repo.festival.entitlements.insertIfMissing(e);
+    for (const e of missing) if (await repo.festival.entitlements.insertIfMissing(e)) created = true;
   });
+  // The first time only (the caller that actually wrote the rows): give the buyer the member tags their pass carries.
+  // Never on later reads, so a tag the organiser took away by hand stays away. No catch: this can run inside a
+  // staff request's transaction, and `tags.add` never fails on a tag that is already there.
+  if (created && !existing.length) await givePassTags(b);
   return repo.festival.entitlements.byBooking(bookingId);
 }
 
@@ -97,6 +166,23 @@ export async function guestBookings(listingId: string, userId: string, bookingId
   return isSharedWalkIn(user) ? mine.filter((b) => b.id === bookingId) : mine;
 }
 
+/**
+ * Take back the tags this booking's passes gave (only those: a tag given by hand stays). When the person still holds
+ * another confirmed pass of the same organiser carrying the tag (the second pass found the tag already there, so it
+ * was recorded against the first), it is given again in that booking's name.
+ */
+async function takeBackPassTags(b: Booking, grant: NonNullable<Awaited<ReturnType<typeof passTags>>>): Promise<void> {
+  const removed: { phone: string; tag: string }[] = [];
+  for (const phone of grant.phones) for (const tag of grant.tags) if (await repo.discounts.tags.removeGranted(grant.hostId, phone, tag, passGrant(b.id))) removed.push({ phone, tag });
+  if (!removed.length) return;
+  const others = (await repo.bookings.listByUser(b.userId)).filter((o) => o.id !== b.id && !!o.listingId && ENTITLED.includes(o.status));
+  for (const o of others) {
+    const still = await passTags(o);
+    if (!still || still.hostId !== grant.hostId) continue;
+    for (const r of removed) if (still.phones.includes(r.phone) && still.tags.includes(r.tag)) await repo.discounts.tags.add({ hostId: still.hostId, phone: r.phone, tag: r.tag, name: still.name, createdAt: new Date().toISOString() }, passGrant(o.id));
+  }
+}
+
 export interface RevokeResult {
   /** Untouched entitlements that were deleted. */
   removed: Entitlement[];
@@ -114,6 +200,10 @@ export interface RevokeResult {
  * `ensureEntitlements` would put the rows back.
  */
 export async function revokeEntitlements(bookingId: string): Promise<RevokeResult> {
+  // The member tags this booking's pass gave go with it (only those: a tag given by hand, or by another pass, stays).
+  const b = await repo.bookings.byId(bookingId);
+  const grant = b ? await passTags(b).catch(() => null) : null;
+  if (b && grant) await takeBackPassTags(b, grant).catch((err) => console.error("pass tag removal failed", bookingId, err));
   return repo.transaction(async () => {
     const before = await repo.festival.entitlements.byBooking(bookingId);
     await repo.festival.entitlements.revoke(bookingId);

@@ -13,11 +13,11 @@ import { Empty, Section, inr } from "./bits";
 
 const PAGE = 20;
 /** The same groups the server knows (`AUDIT_GROUPS` in services/festival/stats). */
-const TYPES: [string, string][] = [["", "Everything"], ["topups", "Top-ups"], ["charges", "Charges"], ["refunds", "Refunds"], ["admissions", "Admissions"], ["credits", "Add-on credits"], ["sales", "Counter sales"], ["cards", "Cards"], ["setup", "Setup changes"]];
-const TONE: Record<string, string> = { charge: "bg-tint text-brand-ink", topup: "bg-free-tint text-free", comp_topup: "bg-warn-tint text-warn", refund: "bg-urgent-tint text-urgent", admit: "bg-free-tint text-free", sale: "bg-tint text-brand-ink" };
+const TYPES: [string, string][] = [["", "Everything"], ["topups", "Top-ups"], ["charges", "Charges"], ["refunds", "Refunds"], ["admissions", "Admissions"], ["credits", "Credits"], ["sales", "Counter sales"], ["cards", "Cards"], ["setup", "Setup changes"]];
+const TONE: Record<string, string> = { charge: "bg-tint text-brand-ink", topup: "bg-free-tint text-free", comp_topup: "bg-warn-tint text-warn", refund: "bg-urgent-tint text-urgent", admit: "bg-free-tint text-free", entry_tap: "bg-free-tint text-free", sale: "bg-tint text-brand-ink" };
 const KIND: Record<string, string> = {
   topup: "Top-up", comp_topup: "Complimentary", charge: "Charge", refund: "Refund", card_fee: "Card fee", credit_load: "Credit", credit_use: "Credit", transfer_in: "Card", transfer_out: "Card", adjust: "Adjustment",
-  admit: "Gate", load_card: "Credit", use: "Credit", sale: "Sale", card_issued: "Card", card_blocked: "Card", card_unblocked: "Card", card_replaced: "Card",
+  admit: "Gate", entry_tap: "Gate", entry_load: "Credit", load_card: "Credit", use: "Credit", sale: "Sale", card_issued: "Card", card_blocked: "Card", card_unblocked: "Card", card_replaced: "Card",
 };
 const kindLabel = (k: string) => KIND[k] ?? (k.startsWith("setup.") ? "Setup" : "Other");
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
@@ -109,6 +109,7 @@ export function FestivalActivityLog({ endpoint, day: dashboardDay, days }: { end
                 {r.boothName && <span>· {r.boothName}</span>}
                 {r.cardUid && <span>· Card {r.cardUid}</span>}
                 {r.bookingCode && <span>· {r.bookingCode}</span>}
+                {r.memberTags?.length ? <span className="font-semibold text-brand-ink">· {r.memberTags.join(", ")}</span> : null}
                 {r.note && <span className="text-ink">· “{r.note}”</span>}
               </p>
             </li>
