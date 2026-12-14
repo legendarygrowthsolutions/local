@@ -94,6 +94,13 @@ export function seesCardRow(ctx: OpsContext, boothId: string | null): boolean {
 }
 
 /**
+ * Who may refund an entry made at `boothId`: anyone with the `refund` permission or who adds balance
+ * (`topup`), at any booth; and staff who bill (`charge`) at that booth, for what was sold there.
+ */
+export const canRefundAt = (ctx: OpsContext, boothId: string | null) =>
+  ctx.permissions.includes("refund") || ctx.permissions.includes("topup") || (ctx.permissions.includes("charge") && !!boothId && canWorkBooth(ctx, boothId));
+
+/**
  * Throw 403 unless the operator has `permission` and, when a booth is named, may work there.
  * Doesn't check that the booth exists or belongs to the event: use `opsBooth` for that.
  */

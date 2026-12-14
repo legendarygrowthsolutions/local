@@ -4,14 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Printer, RefreshCw, Undo2 } from "lucide-react";
-import type { FestivalAuditRow, LedgerEntry, OpsCardView, OpsHandoverRow } from "@/contracts/festival";
+import type { FestivalAuditRow, LedgerEntry, OpsHandoverRow } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
-import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { useKotPrinter } from "../kot";
 import { useOpsNav } from "../nav";
-import { Card, clock, ErrorNote, Field, KeyButton, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { RefundForm } from "../refund";
+import { Card, clock, ErrorNote, KeyButton, rupees, SectionTitle } from "../ui";
 
 const REFUNDABLE = new Set(["charge", "credit_use"]);
 
@@ -23,9 +23,7 @@ export function ShiftScreen() {
   const handover = useQuery({ queryKey: ["ops", "handover", listingId, today?.day ?? ""], queryFn: () => opsFetch<OpsHandoverRow[]>(`${path("handover")}${today ? `?day=${today.day}` : ""}`), refetchOnMount: "always", staleTime: 0 });
   const activity = useQuery({ queryKey: ["ops", "activity", listingId], queryFn: () => opsFetch<FestivalAuditRow[]>(`${path("activity")}?limit=40`), refetchOnMount: "always", staleTime: 0 });
   const [refunding, setRefunding] = useState<FestivalAuditRow | null>(null);
-  const [note, setNote] = useState("");
   const [refundedIds, setRefundedIds] = useState<string[]>([]);
-  const refund = useOpsAction<OpsCardView>();
   const kot = useKotPrinter();
   const anyKot = state.booths.some((b) => b.type === "fnb" && b.kotMode !== "off");
   const printOrder = (entry: LedgerEntry) => {
@@ -55,47 +53,20 @@ export function ShiftScreen() {
   };
   const alreadyRefunded = new Set(refundedIds);
 
-  if (refund.unsure || (refund.state.status === "pending" && refund.state.attempts > 1)) return <div className="mx-auto max-w-md"><UnsureRetry action={refund} what="the refund" /></div>;
-
   if (refunding)
     return (
-      <div className="mx-auto flex max-w-md flex-col gap-4">
-        <Card>
-          <SectionTitle>Refund to the card</SectionTitle>
-          <p className="text-3xl font-semibold">{refunding.amount !== null ? rupees(Math.abs(refunding.amount)) : "Credit"}</p>
-          <p className="text-base text-muted">{refunding.summary} · card <span className="font-mono">{refunding.cardUid ?? "?"}</span> · {clock(refunding.at)}</p>
-          <p className="mt-2 text-base">It goes back onto the card. No cash is handed over.</p>
-        </Card>
-        <Field label="Reason (required)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoFocus placeholder="e.g. Wrong item charged" />
-        {refund.error && <ErrorNote error={refund.error} permission="refund" />}
-        <KeyButton
-          size="lg"
-          block
-          className="h-16 text-xl"
-          shortcut="Enter"
-          loading={refund.pending}
-          disabled={note.trim().length < 2}
-          onClick={() =>
-            refund.run(path("ledger", refunding.id, "refund"), { note: note.trim() }, {
-              onSuccess: (c) => {
-                signal("ok");
-                toast.success(`Refunded. Card balance is now ${rupees(c.cash)}`);
-                setRefundedIds((ids) => [...ids, refunding.id]);
-                const voided = c.recent.find((r) => r.type === "refund" && r.refId === refunding.id);
-                if (voided?.orderNo != null) setTimeout(() => state.booths.some((b) => b.id === voided.boothId && b.kotMode !== "off") && printOrder(voided), 60);
-                setRefunding(null);
-                setNote("");
-                refund.reset();
-                reload();
-              },
-              onError: () => signal("bad"),
-            })
-          }
-        >
-          Refund
-        </KeyButton>
-        <KeyButton size="lg" block variant="secondary" shortcut="Escape" disabled={refund.pending} onClick={() => { setRefunding(null); setNote(""); refund.reset(); }}>Cancel</KeyButton>
-      </div>
+      <RefundForm
+        target={refunding}
+        onCancel={() => setRefunding(null)}
+        onDone={(c) => {
+          const done = refunding;
+          setRefundedIds((ids) => [...ids, done.id]);
+          const voided = c.recent.find((r) => r.type === "refund" && r.refId === done.id);
+          if (voided?.orderNo != null) setTimeout(() => state.booths.some((b) => b.id === voided.boothId && b.kotMode !== "off") && printOrder(voided), 60);
+          setRefunding(null);
+          reload();
+        }}
+      />
     );
 
   return (
@@ -160,7 +131,7 @@ export function ShiftScreen() {
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   {r.amount !== null && <span className="text-lg font-semibold tabular-nums">{r.amount < 0 ? "−" : ""}{rupees(Math.abs(r.amount))}</span>}
                   {anyKot && r.orderNo != null && <Button variant="ghost" className="h-12" loading={reprinting === r.id} onClick={() => void reprint(r.id)} aria-label={`Print ticket for order ${r.orderNo}`}><Printer className="size-4" /> {r.kind === "refund" ? "VOID slip" : "Reprint"}</Button>}
-                  {can("refund") && REFUNDABLE.has(r.kind) && (alreadyRefunded.has(r.id) ? <span className="text-sm font-semibold text-warn">Refunded</span> : <Button variant="secondary" className="h-12" onClick={() => { setNote(""); setRefunding(r); }}><Undo2 className="size-4" /> Refund</Button>)}
+                  {(can("refund") || can("charge")) && REFUNDABLE.has(r.kind) && (alreadyRefunded.has(r.id) ? <span className="text-sm font-semibold text-warn">Refunded</span> : <Button variant="secondary" className="h-12" onClick={() => setRefunding(r)}><Undo2 className="size-4" /> Refund</Button>)}
                 </div>
               </li>
             ))}

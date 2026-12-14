@@ -9,12 +9,12 @@ import {
 } from "@/contracts";
 import { repo } from "@/repositories";
 import { newId } from "@/lib/crypto";
-import { badRequest, notFound, ServiceError } from "../errors";
+import { badRequest, forbidden, notFound, ServiceError } from "../errors";
 import { accountForPhone } from "./accounts";
 import { festivalOf, isSharedWalkIn, opsDay, todaySession } from "./config";
 import { guestView } from "./guest";
 import { ENTITLED } from "./lines";
-import { assertOps, canWorkBooth, opsBooth, seesCardRow, withOpsRequest, type OpsContext } from "./ops-context";
+import { assertOps, canRefundAt, canWorkBooth, opsBooth, seesCardRow, withOpsRequest, type OpsContext } from "./ops-context";
 import { assertAnyOps, assertTotal, assertVersion, LOOKUP_PERMISSIONS, opsError, r2, sameMoney, staleCatalog, TAG_PERMISSIONS } from "./state";
 import { knownTags, tagKeysFor } from "./tags";
 
@@ -189,17 +189,16 @@ export async function cardView(ctx: OpsContext, card: WalletCard, now: Date): Pr
 
 /**
  * Add money to a card's cash purse and write the ledger row. A complimentary top-up collects nothing
- * (type `comp_topup`). `shortfall` = the exact difference collected at a booth to complete a charge:
- * the minimum top-up and the balance cap don't apply to it (it is spent in the same request).
+ * (type `comp_topup`).
  */
-export async function applyTopup(run: OpsRun, card: WalletCard, wallet: WalletConfig, rawAmount: number, method: WalletMethod, note: string | null | undefined, opts: { shortfall?: boolean } = {}): Promise<LedgerEntry> {
+export async function applyTopup(run: OpsRun, card: WalletCard, wallet: WalletConfig, rawAmount: number, method: WalletMethod, note: string | null | undefined): Promise<LedgerEntry> {
   const amount = r2(rawAmount);
   if (amount <= 0) throw badRequest("Enter an amount to add");
-  if (!opts.shortfall && amount < wallet.minTopup) throw opsError("topup_too_small", `The smallest top-up is ₹${wallet.minTopup}`, { minTopup: wallet.minTopup });
+  if (amount < wallet.minTopup) throw opsError("topup_too_small", `The smallest top-up is ₹${wallet.minTopup}`, { minTopup: wallet.minTopup });
   if (amount > wallet.maxTopup) throw opsError("topup_too_large", `The largest top-up is ₹${wallet.maxTopup}`, { maxTopup: wallet.maxTopup });
   // Judge the cap on what the purse holds AFTER the atomic add (never on a balance read beforehand); throwing undoes the add.
   const balance = await repo.festival.balances.credit(card.id, CASH_PURSE, amount);
-  if (!opts.shortfall && balance > wallet.maxBalance) {
+  if (balance > wallet.maxBalance) {
     const before = r2(balance - amount);
     throw opsError("max_balance", `A card can hold up to ₹${wallet.maxBalance}. This one has ₹${before}.`, { balance: before, maxBalance: wallet.maxBalance, room: Math.max(0, r2(wallet.maxBalance - before)) });
   }
@@ -436,7 +435,6 @@ export async function setCardTag(ctx: OpsContext, uid: string, input: z.infer<ty
 
 export async function chargeCard(ctx: OpsContext, uid: string, input: z.infer<typeof OpsChargeSchema>, now = new Date()): Promise<OpsChargeResult> {
   assertOps(ctx, "charge", input.boothId);
-  if (input.topupShortfall?.method === "complimentary") assertOps(ctx, "comp_topup");
   const picked = new Map<string, number>();
   for (const i of input.items ?? []) picked.set(i.itemId, (picked.get(i.itemId) ?? 0) + i.qty);
   if (!picked.size && input.customAmount === undefined) throw badRequest("Pick at least one item or enter an amount");
@@ -481,23 +479,18 @@ export async function chargeCard(ctx: OpsContext, uid: string, input: z.infer<ty
     await assertTotal(ctx, input.expectedTotal, total, now);
     const tax: LedgerTax | null = booth.gstRate > 0 ? { rate: booth.gstRate, inclusive: booth.gstInclusive, taxable: priced.taxable, gst: priced.gst } : null;
 
-    let topup: LedgerEntry | null = null;
     // A discount can bring the bill to nothing: the sale is still recorded, and no money moves.
-    let after = total > 0 ? await repo.festival.balances.debit(card.id, CASH_PURSE, total) : await repo.festival.balances.get(card.id, CASH_PURSE);
+    const after = total > 0 ? await repo.festival.balances.debit(card.id, CASH_PURSE, total) : await repo.festival.balances.get(card.id, CASH_PURSE);
     if (after === null) {
       const balance = await repo.festival.balances.get(card.id, CASH_PURSE);
       const shortBy = r2(total - balance);
-      const short = () => opsError("insufficient_balance", `Not enough on the card: ₹${balance} available, ₹${shortBy} short`, { balance, shortBy, total, discount: priced.discount });
-      if (!input.topupShortfall || shortBy <= 0) throw short();
-      topup = await applyTopup(run, card, await freshWallet(ctx), shortBy, input.topupShortfall.method, input.note, { shortfall: true });
-      after = await repo.festival.balances.debit(card.id, CASH_PURSE, total);
-      // Someone else spent from the card in between: refuse (this also undoes the top-up above).
-      if (after === null) throw short();
+      // A stall never takes money to make up the difference: only a top-up counter adds balance.
+      throw opsError("insufficient_balance", `Not enough on the card: ₹${balance} available, ₹${shortBy} short`, { balance, shortBy, total, discount: priced.discount });
     }
     // Taken last, once nothing can fail: a refused charge doesn't use up a number (the transaction would undo it anyway).
     const orderNo = await repo.festival.booths.nextOrderNo(booth.id);
     const entry = await writeLedger(run, card, { purse: CASH_PURSE, type: "charge", amount: total > 0 ? -total : 0, balanceAfter: after, items: lines, note: input.note, bookingId: card.bookingId, tax, discount: priced.discount, orderNo });
-    return { entry, topup, card: await cardView(ctx, card, now) };
+    return { entry, card: await cardView(ctx, card, now) };
   });
 }
 
@@ -641,10 +634,12 @@ export async function orderEntry(ctx: OpsContext, entryId: string): Promise<Ledg
 }
 
 export async function refundEntry(ctx: OpsContext, entryId: string, input: z.infer<typeof OpsRefundSchema>, now = new Date()): Promise<OpsCardView> {
-  assertOps(ctx, "refund");
+  assertAnyOps(ctx, ["refund", "topup", "charge"]);
   return withOpsRequest(ctx, input.idempotencyKey, "refund", async () => {
     const entry = await repo.festival.ledger.byId(entryId);
     if (!entry || entry.listingId !== ctx.listing.id) throw notFound("That entry wasn't found for this event");
+    // With `refund` or `topup`: anything. With only `charge`: what was sold at a booth they work.
+    if (!canRefundAt(ctx, entry.boothId)) throw forbidden("You can only refund what was sold at your own booth");
     if (entry.type !== "charge" && entry.type !== "credit_use") throw opsError("not_refundable", "Only a charge or a used credit can be refunded");
     if ((await repo.festival.ledger.byRef(entry.id)).some((r) => r.type === "refund")) throw opsError("already_refunded", "That was already refunded");
     let card = await repo.festival.cards.byId(entry.cardId);

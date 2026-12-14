@@ -1,5 +1,5 @@
 import "server-only";
-import { normaliseCardUid, type FestivalConfig, type Listing, type TicketType } from "@/contracts";
+import { normaliseCardUid, type FestivalConfig, type LedgerEntry, type Listing, type TicketType } from "@/contracts";
 import { sql } from "kysely";
 import { db, dialectName, withTransaction } from "@/db/client";
 import * as M from "@/db/mappers";
@@ -53,6 +53,33 @@ async function balanceOf(cardId: string, purse: string): Promise<number> {
 // top-up + charge of one request) would tie. Keep each card's timestamps strictly increasing, in
 // call order (same approach as booking events).
 const lastLedgerMs = new Map<string, number>();
+
+/**
+ * Narrow a ledger query (`walletLedger as l` left-joined to `walletCards as c`) to what was typed.
+ * Digits are an order number ("12" or "#12"), or part of a card number once there are 4 or more; they are
+ * never looked for in the lines or the remark, where quantities and prices would match nearly every row.
+ * Words match part of a card number, the lines or the remark. `items` is the stored JSON of the lines, so
+ * a word that is also one of its keys ("name", "qty") matches every row with lines.
+ */
+function ledgerSearch(q: any, typed: string | undefined) {
+  const text = typed?.trim().toLowerCase();
+  if (!text) return q;
+  // LIKE wildcards in what was typed are matched as themselves.
+  const like = `%${text.replace(/[!%_]/g, (ch) => `!${ch}`)}%`;
+  const has = (col: string) => sql<boolean>`lower(${sql.ref(col)}) like ${like} escape '!'`;
+  const digits = /^#?\d{1,12}$/.test(text) ? text.replace("#", "") : null;
+  return q.where((eb: any) =>
+    eb.or(
+      digits != null
+        ? [...(digits.length <= 9 ? [eb("l.orderNo", "=", Number(digits))] : []), ...(!text.startsWith("#") && digits.length >= 4 ? [has("c.uid")] : [])]
+        : [has("c.uid"), has("l.items"), has("l.note")],
+    ),
+  );
+}
+/** The refund rows pointing at these ledger ids. */
+async function refundsOf(ids: string[]) {
+  return ids.length ? (await db().selectFrom("walletLedger").selectAll().where("refId", "in", ids).where("type", "=", "refund").orderBy("createdAt").orderBy("id").execute()).map(M.ledgerFromRow) : [];
+}
 
 const page = (q: any, f: { limit?: number; offset?: number } | undefined) => {
   // OFFSET without LIMIT isn't portable, so an offset alone gets a generous limit.
@@ -333,6 +360,58 @@ export const festivalRepository: FestivalRepository = {
       if (f.purse) q = q.where("purse", "=", f.purse);
       if (f.types?.length) q = q.where("type", "in", f.types);
       return (await page(q.orderBy("createdAt", "desc").orderBy("id"), f).execute()).map(M.ledgerFromRow);
+    },
+    bills: async (listingId, f) => {
+      // Aliased self-join and sub-select: typed loosely, like the other dialect helpers in this file.
+      const scope = () => {
+        let q = (db() as any).selectFrom("walletLedger as l").where("l.listingId", "=", listingId).where("l.boothId", "=", f.boothId).where("l.type", "=", "charge").where("l.purse", "=", "cash");
+        if (f.day) q = q.where("l.day", "=", f.day);
+        return q;
+      };
+      const refunded = (eb: any) => eb.exists(eb.selectFrom("walletLedger as r").select("r.id").whereRef("r.refId", "=", "l.id").where("r.type", "=", "refund"));
+      const totals = async (q: any) => {
+        const r = await q.select((eb: any) => [eb.fn.countAll().as("n"), eb.fn.sum("l.amount").as("amount")]).executeTakeFirst();
+        return { n: Number(r?.n ?? 0), amount: Math.abs(M.purseFromDb("cash", Number(r?.amount ?? 0))) };
+      };
+
+      let matching = scope().leftJoin("walletCards as c", "c.id", "l.cardId");
+      if (f.status === "refunded") matching = matching.where(refunded);
+      else if (f.status === "paid") matching = matching.where((eb: any) => eb.not(refunded(eb)));
+      matching = ledgerSearch(matching, f.q);
+
+      const [all, back, count, found] = await Promise.all([
+        totals(scope()),
+        totals(scope().where(refunded)),
+        matching.select((eb: any) => eb.fn.countAll().as("n")).executeTakeFirst(),
+        matching.selectAll("l").select("c.uid as cardUid").orderBy("l.createdAt", "desc").orderBy("l.id").limit(f.limit).offset(f.offset).execute(),
+      ]);
+      const refunds = await refundsOf((found as { id: string }[]).map((r) => r.id));
+      return {
+        rows: (found as any[]).map(({ cardUid, ...r }) => ({ entry: M.ledgerFromRow(r), cardUid: cardUid ?? null, refund: refunds.find((x) => x.refId === r.id) ?? null })),
+        total: Number(count?.n ?? 0),
+        stats: { bills: all.n, gross: all.amount, refundedBills: back.n, refunded: back.amount },
+      };
+    },
+    transactions: async (listingId, f) => {
+      const scope = () => {
+        let q = (db() as any).selectFrom("walletLedger as l").where("l.listingId", "=", listingId);
+        if (f.day) q = q.where("l.day", "=", f.day);
+        return q;
+      };
+      let matching = scope().leftJoin("walletCards as c", "c.id", "l.cardId");
+      if (f.types?.length) matching = matching.where("l.type", "in", f.types);
+      matching = ledgerSearch(matching, f.q);
+      const [byType, count, found] = await Promise.all([
+        scope().where("l.purse", "=", "cash").groupBy("l.type").select((eb: any) => ["l.type as type", eb.fn.countAll().as("n"), eb.fn.sum("l.amount").as("amount"), eb.fn.sum("l.collected").as("collected")]).execute(),
+        matching.select((eb: any) => eb.fn.countAll().as("n")).executeTakeFirst(),
+        matching.selectAll("l").select("c.uid as cardUid").orderBy("l.createdAt", "desc").orderBy("l.id").limit(f.limit).offset(f.offset).execute(),
+      ]);
+      const refunds = await refundsOf((found as { id: string; type: string }[]).filter((r) => r.type === "charge" || r.type === "credit_use").map((r) => r.id));
+      return {
+        rows: (found as any[]).map(({ cardUid, ...r }) => ({ entry: M.ledgerFromRow(r), cardUid: cardUid ?? null, refund: refunds.find((x) => x.refId === r.id) ?? null })),
+        total: Number(count?.n ?? 0),
+        money: (byType as any[]).map((r) => ({ type: r.type as LedgerEntry["type"], count: Number(r.n ?? 0), amount: M.purseFromDb("cash", Number(r.amount ?? 0)), collected: M.purseFromDb("cash", Number(r.collected ?? 0)) })),
+      };
     },
   },
 

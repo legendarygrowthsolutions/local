@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Printer, ShoppingBasket, X } from "lucide-react";
-import type { LedgerEntry, OpsChargeResult, WalletMethod } from "@/contracts/festival";
+import type { LedgerEntry, OpsChargeResult } from "@/contracts/festival";
 import { useKotPrinter } from "../kot";
 import type { OpsApiError } from "@/lib/ops/api";
 import { menuThings } from "@/lib/ops/cart";
@@ -101,8 +101,8 @@ export function ChargeScreen() {
     charge.reset();
   };
 
-  /** One confirmed attempt = one new idempotency key (a card tap, or choosing how the shortfall was paid). */
-  const pay = (uid: string, shortfall?: WalletMethod, confirmed?: number) => {
+  /** One confirmed attempt = one new idempotency key (a card tap, or confirming a member discount). */
+  const pay = (uid: string, confirmed?: number) => {
     if (!booth || listed <= 0 || blocked) return;
     // After the operator confirmed a member discount, the total sent is the one the server quoted for this card.
     const sentTotal = confirmed ?? total;
@@ -116,7 +116,6 @@ export function ChargeScreen() {
         ...(note ? { note } : {}),
         expectedTotal: sentTotal,
         version: state.version,
-        ...(shortfall ? { topupShortfall: { method: shortfall } } : {}),
       },
       {
         onSuccess: (r) => {
@@ -233,7 +232,6 @@ export function ChargeScreen() {
         <ResultPanel tone="ok" title={`Charged ${rupees(Math.abs(done.entry.amount))}`} sub="Balance left on card" big={rupees(done.card.cash)}>
           {done.entry.discount && <p className="text-base font-semibold">{done.entry.discount.name}: {rupees(done.entry.discount.amount)} off</p>}
           {done.entry.tax && done.entry.tax.gst > 0 && <p className="text-base">{done.entry.tax.inclusive ? "Includes" : "Of which"} GST {gstRateLabel(done.entry.tax.rate)}: {rupees(done.entry.tax.gst)}</p>}
-          {done.topup && <p className="text-base font-semibold">Collected {rupees(done.topup.collected)} by {done.topup.method ?? "cash"} for the shortfall</p>}
           <CardFacts card={done.card} foodNote />
           <PanelButton autoFocus shortcut={["Enter", "n"]} onClick={startOver}>Next order</PanelButton>
         </ResultPanel>
@@ -253,7 +251,7 @@ export function ChargeScreen() {
             <div className="flex justify-between gap-3 opacity-80"><dt>On the card</dt><dd className="tabular-nums">{rupees(offer.balance)}</dd></div>
           </dl>
           <p className="text-base">Nothing has been charged yet. Tell the customer the new total, then confirm.</p>
-          <PanelButton autoFocus shortcut="Enter" disabled={blocked} loading={charge.pending} onClick={() => pay(offer.uid, undefined, offer.total)}>{offer.total > 0 ? `Charge ${rupees(offer.total)}` : "Confirm, nothing to pay"}</PanelButton>
+          <PanelButton autoFocus shortcut="Enter" disabled={blocked} loading={charge.pending} onClick={() => pay(offer.uid, offer.total)}>{offer.total > 0 ? `Charge ${rupees(offer.total)}` : "Confirm, nothing to pay"}</PanelButton>
           <KeyButton size="lg" block variant="ghost" className="text-white hover:bg-white/15" shortcut="Escape" disabled={charge.pending} onClick={() => { setOffer(null); setStep("build"); }}>Cancel</KeyButton>
         </div>
         <PayBlocked />
@@ -265,14 +263,8 @@ export function ChargeScreen() {
       <div className="mx-auto flex max-w-md flex-col gap-4">
         {notice}
         <ResultPanel tone="bad" title={`Short by ${rupees(short.shortBy)}`} sub={`Balance ${rupees(short.balance)}, bill ${rupees(short.total)}${short.total < total ? " after the member discount" : ""}. Nothing has been charged.`}>
-          <PanelButton shortcut="c" disabled={blocked} loading={charge.pending} onClick={() => pay(short.uid, "cash", short.total)}>Collect {rupees(short.shortBy)} cash and charge</PanelButton>
-          <div className="grid grid-cols-2 gap-2">
-            <PanelButton shortcut="u" disabled={blocked} onClick={() => pay(short.uid, "upi", short.total)}>{rupees(short.shortBy)} by UPI</PanelButton>
-            <PanelButton shortcut="k" disabled={blocked} onClick={() => pay(short.uid, "card", short.total)}>{rupees(short.shortBy)} by card</PanelButton>
-          </div>
-          <KeyButton size="lg" block variant="ghost" className="text-current hover:bg-white/15" shortcut="Escape" disabled={charge.pending} onClick={() => { setShort(null); setStep("build"); }}>
-            Cancel
-          </KeyButton>
+          <p className="text-base font-semibold">Ask the guest to add at least {rupees(short.shortBy)} at the top-up counter, then take the card again. This stall can&apos;t take money.</p>
+          <PanelButton autoFocus shortcut={["Enter", "Escape"]} onClick={() => { setShort(null); setStep("build"); }}>Back to the order</PanelButton>
         </ResultPanel>
         <PayBlocked />
       </div>
@@ -341,7 +333,7 @@ export function ChargeScreen() {
                   <button type="button" onClick={() => addThing(t)} onMouseDown={(e) => e.preventDefault() /* a click doesn't keep focus, so Enter still means Charge */} aria-keyshortcuts={i < 10 ? digit(i) : undefined} aria-label={`Add ${t.name}, ${rupees(t.price)}`} className={cn("relative flex min-h-24 w-full flex-col justify-between rounded-2xl border-2 p-3 text-left active:scale-[0.98]", n ? "border-brand bg-tint" : "border-line bg-surface")}>
                     <span className="text-base font-semibold leading-tight">{i < 10 && <Kbd k={digit(i)} className="mr-1.5 align-[1px]" />}{t.name}</span>
                     <span className="text-lg font-semibold tabular-nums">{rupees(t.price)}</span>
-                    {n > 0 && <span className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-brand text-base font-semibold text-on-brand">{n}</span>}
+                    {n > 0 && <span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-brand text-base font-semibold text-on-brand">{n}</span>}
                   </button>
                 </li>
               );

@@ -11,15 +11,15 @@ const LOOK: Record<PlayBandId, { icon: typeof Sun; tile: string }> = {
   late: { icon: Moon, tile: "bg-ink text-surface" },
 };
 
-/** "When do you want to play?": one card per time of day, with the soonest free court. Tapping one filters the list. */
+/** "When do you want to play?": one compact card per time of day, with the soonest free slot and how many venues have one. Tapping one filters the list. */
 export function PlayBands({ bands, active, onPick }: { bands: PlayBandSummary[]; active?: string; onPick: (id: string | undefined) => void }) {
   if (!bands.some((b) => b.venues)) return null;
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="play-bands">
+    <section className="flex flex-col gap-2" aria-labelledby="play-bands">
       <h2 id="play-bands" className="px-5 text-base font-semibold md:px-0">
         When do you want to play?
       </h2>
-      <div className="no-scrollbar flex gap-3 overflow-x-auto px-5 pb-1 md:grid md:grid-cols-4 md:px-0" role="radiogroup" aria-labelledby="play-bands">
+      <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-5 pb-1 md:grid md:grid-cols-4 md:px-0" role="radiogroup" aria-labelledby="play-bands">
         {bands.map((b) => {
           const look = LOOK[b.id];
           const Icon = look.icon;
@@ -33,37 +33,34 @@ export function PlayBands({ bands, active, onPick }: { bands: PlayBandSummary[];
               disabled={!b.venues}
               onClick={() => onPick(on ? undefined : b.id)}
               className={cn(
-                "relative flex w-[212px] flex-none flex-col gap-3 rounded-2xl border-[1.5px] p-4 text-left transition-colors active:scale-[.98] disabled:opacity-45 md:w-auto",
+                "relative flex w-[264px] flex-none items-center gap-2.5 rounded-xl border-[1.5px] px-3 py-2.5 text-left transition-colors active:scale-[.98] disabled:opacity-45 md:w-auto",
                 on ? "border-brand bg-tint" : "border-line bg-surface hover:border-line-strong",
               )}
             >
-              <span className="relative flex items-center gap-3">
-                <span className={cn("grid size-10 flex-none place-items-center rounded-xl", look.tile)} aria-hidden>
-                  <Icon className="size-5" strokeWidth={1.8} />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="whitespace-nowrap text-[15px] font-semibold leading-tight">{b.label}</span>
-                  <span className="whitespace-nowrap text-[13px] text-muted">{b.hint}</span>
-                </span>
-                {on && (
-                  <span className="grid size-5 flex-none place-items-center self-start rounded-full bg-brand text-surface" aria-hidden>
-                    <Check className="size-3" strokeWidth={3} />
-                  </span>
-                )}
+              <span className={cn("grid size-9 flex-none place-items-center rounded-lg", look.tile)} aria-hidden>
+                <Icon className="size-[18px]" strokeWidth={1.8} />
               </span>
-              <span className="relative flex min-h-[38px] flex-col text-[13px] leading-snug">
+              <span className="flex min-w-0 flex-1 flex-col text-[13px] leading-snug">
+                <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+                  <span className="text-sm font-semibold">{b.label}</span>
+                  <span className="truncate text-xs text-muted">{b.hint}</span>
+                </span>
                 {b.first ? (
-                  <>
-                    <span className="font-medium">Free {b.first.when.replace(/^Today/, "today").replace(/^Tomorrow/, "tomorrow")}</span>
-                    <span className="flex min-w-0 gap-1 text-muted">
-                      <span className="truncate">{b.first.venue}</span>
-                      {b.venues > 1 && <span className="flex-none">+{b.venues - 1} more</span>}
+                  <span className="flex min-w-0 gap-1 text-muted">
+                    <span className="flex-none">Free {b.first.when.replace(/^Today/, "today").replace(/^Tomorrow/, "tomorrow")}</span>
+                    <span className="truncate">
+                      · {b.venues} {b.venues === 1 ? "venue" : "venues"}
                     </span>
-                  </>
+                  </span>
                 ) : (
-                  <span className="text-muted">Nothing free today or tomorrow</span>
+                  <span className="truncate text-muted">Nothing free today or tomorrow</span>
                 )}
               </span>
+              {on && (
+                <span className="grid size-5 flex-none place-items-center rounded-full bg-brand text-surface" aria-hidden>
+                  <Check className="size-3" strokeWidth={3} />
+                </span>
+              )}
             </button>
           );
         })}

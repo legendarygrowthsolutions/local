@@ -257,15 +257,6 @@ export function Explorer({
 
       {sport && theme && sport.intro && <SportHero theme={theme} intro={sport.intro} stats={sport.stats} gearVenues={sport.gearVenues} name={sub?.name ?? theme.slug} />}
       {sport && <PlayBands bands={sport.bands} active={filters.time} onPick={(time) => sync({ ...filters, time })} />}
-      {sport && (
-        <Link href={sub ? `/${city}/play/${sub.slug}` : `/${city}/play`} className="mx-5 flex items-center justify-between gap-3 rounded-[20px] border border-line bg-surface px-4 py-3.5 hover:border-ink/30 md:mx-0">
-          <span className="flex flex-col">
-            <b className="text-[15px]">Need players?</b>
-            <span className="text-[13px] text-muted">Join an open {sub ? `${sub.name.toLowerCase()} ` : ""}game near you, or post your own</span>
-          </span>
-          <span className="flex-none rounded-full bg-ink px-4 py-2 text-[13px] font-semibold text-surface">Open games</span>
-        </Link>
-      )}
       {sport && theme && <BeginnerCard theme={theme} gearVenues={sport.gearVenues} onShowGear={() => sync({ ...filters, gear: "1" })} />}
 
       {searchMode && enabled && (
@@ -360,17 +351,33 @@ export function Explorer({
         <>
           <Grid rows={searchMode}>
             <AnimatePresence initial={false}>
-              {items.map((c, i) => (
-                <m.div
-                  key={c.id}
-                  layout="position"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i % 12, 8) * 0.03 } }}
-                  exit={{ opacity: 0 }}
-                >
-                  <ListingCard card={c} layout={searchMode ? "row" : "feature"} priority={i < 2} />
-                </m.div>
-              ))}
+              {items.flatMap((c, i) => {
+                const card = (
+                  <m.div
+                    key={c.id}
+                    layout="position"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i % 12, 8) * 0.03 } }}
+                    exit={{ opacity: 0 }}
+                  >
+                    <ListingCard card={c} layout={searchMode ? "row" : "feature"} priority={i < 2} />
+                  </m.div>
+                );
+                // "Need players?" sits after two full rows of venues (or after the last one on a short list).
+                if (!sport || i !== Math.min(PLAYERS_AFTER, items.length) - 1) return [card];
+                return [
+                  card,
+                  <m.div key="need-players" layout="position" className="col-span-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <Link href={sub ? `/${city}/play/${sub.slug}` : `/${city}/play`} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface py-1.5 pl-3.5 pr-1.5 hover:border-ink/30">
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <b className="flex-none text-sm">Need players?</b>
+                        <span className="truncate text-[13px] text-muted">Join an open {sub ? `${sub.name.toLowerCase()} ` : ""}game near you, or post your own</span>
+                      </span>
+                      <span className="flex-none rounded-full bg-ink px-3.5 py-1.5 text-[13px] font-semibold text-surface">Open games</span>
+                    </Link>
+                  </m.div>,
+                ];
+              })}
             </AnimatePresence>
           </Grid>
           <div ref={sentinel} className="h-1" />
@@ -446,6 +453,9 @@ function SubChip({ href, active, children }: { href: string; active: boolean; ch
     </Link>
   );
 }
+
+/** Venues shown before the "Need players?" row: two full rows at three across, three at two across. */
+const PLAYERS_AFTER = 6;
 
 function Grid({ children, rows }: { children: React.ReactNode; rows?: boolean }) {
   return (

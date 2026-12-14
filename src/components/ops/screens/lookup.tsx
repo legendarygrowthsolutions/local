@@ -9,7 +9,7 @@ import type { LedgerEntry, LedgerType, OpsCardView } from "@/contracts/festival"
 import { Button } from "@/components/ui/button";
 import { isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
-import { ACTION_PERMISSION } from "@/lib/ops/tabs";
+import { ACTION_PERMISSION, mayRefund } from "@/lib/ops/tabs";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { cn } from "@/lib/utils";
@@ -338,7 +338,7 @@ export function LookupScreen({ uid: initialUid }: { uid?: string }) {
           <ul className="flex flex-col divide-y divide-line">
             {card.recent.map((r) => {
               const money = r.purse === "cash";
-              const canRefund = can("refund") && (r.type === "charge" || r.type === "credit_use") && !refunded.has(r.id);
+              const canRefund = mayRefund(state.me.permissions, state.booths.map((b) => b.id), r.boothId) && (r.type === "charge" || r.type === "credit_use") && !refunded.has(r.id);
               return (
                 <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0 text-base">

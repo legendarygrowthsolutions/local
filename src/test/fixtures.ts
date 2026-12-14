@@ -74,6 +74,7 @@ export async function makeListing(opts: {
     sold: 0,
     perOrderMax: 6,
     isPass: false,
+    gstPct: 0,
     ...STANDARD_TICKET,
     ...t,
   }));

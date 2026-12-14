@@ -234,6 +234,16 @@ export interface LedgerFilter {
   offset?: number;
 }
 
+/** Which of a booth's bills to list. `day` is an IST date; without it every day. */
+export interface BillFilter {
+  boothId: string;
+  day?: string;
+  q?: string;
+  status?: "all" | "paid" | "refunded";
+  limit: number;
+  offset: number;
+}
+
 /** Filters for an event's redemptions. Every field is optional; newest first. */
 export interface RedemptionFilter {
   day?: string;
@@ -377,6 +387,26 @@ export interface FestivalRepository {
     listByCard(cardId: string, limit?: number): Promise<LedgerEntry[]>;
     /** Newest first; no limit unless given. */
     listByListing(listingId: string, filter?: LedgerFilter): Promise<LedgerEntry[]>;
+    /**
+     * A booth's bills: its cash `charge` rows, newest first, each with its card number and its refund row if any.
+     * `total` counts the rows matching `q` and `status`; `stats` cover the booth and day whatever `q` and `status` are.
+     * `q`: digits match an order number exactly (or, from 4 digits, part of a card number); words match part of a card number, an item name or the remark.
+     */
+    bills(listingId: string, filter: BillFilter): Promise<{
+      rows: { entry: LedgerEntry; cardUid: string | null; refund: LedgerEntry | null }[];
+      total: number;
+      stats: { bills: number; gross: number; refundedBills: number; refunded: number };
+    }>;
+    /**
+     * Every ledger row of the event, newest first, with its card number and (for a charge or a used credit) its refund row.
+     * `total` counts the rows matching `types` and `q` (searched as in `bills`). `money` sums the money (cash-purse)
+     * rows of the day(s) by type, whatever `types` and `q` are: `amount` keeps its sign, `collected` is real money taken.
+     */
+    transactions(listingId: string, filter: { day?: string; types?: LedgerType[]; q?: string; limit: number; offset: number }): Promise<{
+      rows: { entry: LedgerEntry; cardUid: string | null; refund: LedgerEntry | null }[];
+      total: number;
+      money: { type: LedgerType; count: number; amount: number; collected: number }[];
+    }>;
   };
   opsRequests: {
     get(listingId: string, key: string): Promise<OpsRequestRecord | null>;

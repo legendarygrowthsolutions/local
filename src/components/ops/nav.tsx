@@ -11,7 +11,7 @@ export type OpsView =
   | { tab: "sell"; guest?: OpsBookingView | null }
   | { tab: "topup"; uid?: string }
   | { tab: "lookup"; uid?: string }
-  | { tab: "charge" | "use" | "menu" | "shift" };
+  | { tab: "charge" | "use" | "menu" | "bills" | "transactions" | "shift" };
 
 export interface OpsNav {
   view: OpsView;

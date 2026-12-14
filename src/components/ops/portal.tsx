@@ -4,7 +4,7 @@ import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, ClipboardList, CreditCard, Keyboard, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeftRight, BarChart3, ClipboardList, CreditCard, Keyboard, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, ReceiptText, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
 import { OPS_PERMISSION_LABELS, type BoothType } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -15,6 +15,7 @@ import { CardReaderProvider } from "@/lib/ops/use-card-reader";
 import { Kbd, KEYBOARD_ONLY, roveArrows, ShortcutProvider, useOpenShortcutHelp, useShortcut } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
 import { OpsNavProvider, type OpsNav, type OpsView } from "./nav";
+import { BillsScreen } from "./screens/bills";
 import { ChargeScreen } from "./screens/charge";
 import { IssueScreen } from "./screens/issue";
 import { LookupScreen } from "./screens/lookup";
@@ -23,11 +24,12 @@ import { ScanScreen } from "./screens/scan";
 import { SellScreen } from "./screens/sell";
 import { ShiftScreen } from "./screens/shift";
 import { TopupScreen } from "./screens/topup";
+import { TransactionsScreen } from "./screens/transactions";
 import { UseCreditScreen } from "./screens/use-credit";
 import { OpsLogout } from "./logout";
 import { clock } from "./ui";
 
-const TAB_ICON: Record<OpsTab, LucideIcon> = { scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, lookup: Search, shift: ClipboardList };
+const TAB_ICON: Record<OpsTab, LucideIcon> = { scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, bills: ReceiptText, transactions: ArrowLeftRight, lookup: Search, shift: ClipboardList };
 const BOOTH_WORD: Record<BoothType, string> = { gate: "Gate", desk: "Help desk", topup: "Top-up", fnb: "Food & drinks", activity: "Activity" };
 
 export function OpsPortal({ listingId }: { listingId: string }) {
@@ -126,10 +128,15 @@ function Shell() {
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end text-xs">
-                  <span className={cn("flex items-center gap-1 rounded-full px-2 py-1 font-semibold", canPay ? "bg-free-tint text-free" : "bg-danger text-surface")} role="status">
-                    {canPay ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />} {canPay ? "Online" : online ? "No server" : "Offline"}
-                  </span>
-                  <span className="mt-0.5 text-muted">Prices updated {clock(updatedAt)}</span>
+                  <div className="flex items-center gap-0.5">
+                    <Link href="/ops?pick=1" onClick={holdLink} aria-disabled={locked || undefined} className="hidden h-9 items-center rounded-lg px-2 text-sm font-medium text-muted hover:bg-field sm:flex">Events</Link>
+                    <button type="button" onClick={openHelp} aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" className={cn(KEYBOARD_ONLY, "size-9 items-center justify-center rounded-lg text-muted hover:bg-field")}><Keyboard className="size-[18px]" /></button>
+                    <ThemeToggle className="size-9 rounded-lg" />
+                    <span className={cn("ml-1 flex items-center gap-1 rounded-full px-2 py-1 font-semibold", canPay ? "bg-free-tint text-free" : "bg-danger text-surface")} role="status">
+                      {canPay ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />} {canPay ? "Online" : online ? "No server" : "Offline"}
+                    </span>
+                  </div>
+                  <span className="text-muted">Prices updated {clock(updatedAt)}</span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -154,9 +161,6 @@ function Shell() {
                 {can("stats") && (
                   <Link href={`/ops/${listingId}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold"><BarChart3 className="size-4" /> Stats</Link>
                 )}
-                <Link href="/ops?pick=1" onClick={holdLink} aria-disabled={locked || undefined} className="hidden h-12 shrink-0 items-center rounded-xl px-2 text-sm font-medium text-muted sm:flex">Events</Link>
-                <button type="button" onClick={openHelp} aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" className={cn(KEYBOARD_ONLY, "size-12 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-field")}><Keyboard className="size-5" /></button>
-                <ThemeToggle className="size-12 rounded-xl" />
                 <OpsLogout compact blocked={locked} onBlocked={() => toast.warning(WAIT)} />
               </div>
               {/* This row scrolls sideways, which clips anything drawn outside a tab, so the focus ring is drawn inside it. */}
@@ -213,6 +217,10 @@ function Screen({ view }: { view: OpsView }) {
       return <UseCreditScreen />;
     case "menu":
       return <MenuScreen />;
+    case "bills":
+      return <BillsScreen />;
+    case "transactions":
+      return <TransactionsScreen />;
     case "lookup":
       return <LookupScreen uid={view.uid} />;
     case "shift":

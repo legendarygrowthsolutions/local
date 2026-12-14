@@ -196,7 +196,7 @@ export const OPS_PERMISSION_LABELS: Record<OpsPermission, string> = {
   comp_topup: "Give complimentary top-ups",
   charge: "Charge cards",
   menu: "Add and edit menu items at their booth",
-  refund: "Refund a charge",
+  refund: "Refund a charge at any booth",
   lookup: "Look up card balance and history",
   stats: "See stats",
 };
@@ -348,8 +348,8 @@ export type OpsEvent = z.infer<typeof OpsEventSchema>;
  * Retries. Every state-changing staff request carries an `idempotencyKey` made once per operator
  * action by the device. The server stores `(listingId, key) -> result` in `ops_requests` inside the
  * same transaction as the work; a repeat of the key returns the stored result and changes nothing.
- * One request may write several ledger / redemption rows (fee + top-up + credit loads; shortfall
- * top-up + charge; transfer out + in); they all carry that request's id as `requestId`.
+ * One request may write several ledger / redemption rows (fee + top-up + credit loads;
+ * transfer out + in); they all carry that request's id as `requestId`.
  *
  * Guests, not bookings. One person can hold several bookings for an event (a pre-booking, then a DJ
  * add-on bought at the desk). A counter sale to an existing guest creates a NEW booking for the same
@@ -479,11 +479,8 @@ export const OpsChargeSchema = z.object({
   /** The total the screen showed (0 when a discount covers the whole order). */
   expectedTotal: z.number().min(0),
   version: Version,
-  /**
-   * When the card is short: collect the difference with this method, load it and charge, in one step.
-   * Without it a short card answers 409 `insufficient_balance` with `{ balance, shortBy }` and nothing changes.
-   */
-  topupShortfall: z.object({ method: WalletMethodSchema }).optional(),
+  // A short card answers 409 `insufficient_balance` with `{ balance, shortBy }` and nothing changes: a stall
+  // never collects the difference. Balance is added only at a top-up counter.
   note: Note,
   idempotencyKey: Idem,
 });
@@ -532,7 +529,7 @@ export const OpsCardTagSchema = z.object({ tag: z.string().trim().min(2).max(30)
 /** Link a card that has no person behind it to its holder's mobile number. */
 export const OpsCardHolderSchema = z.object({ phone: z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number"), name: z.string().trim().max(80).optional() });
 
-export interface OpsChargeResult { entry: LedgerEntry; topup: LedgerEntry | null; card: OpsCardView }
+export interface OpsChargeResult { entry: LedgerEntry; card: OpsCardView }
 export interface OpsSellResult { bookingId: string; code: string; total: number; card: OpsCardView | null; booking: OpsBookingView }
 
 /** What one operator should hand over for a day: money collected, by method. */
@@ -638,4 +635,42 @@ export interface FestivalStats {
   operators: OpsHandoverRow[];
 }
 
+/**
+ * One food bill at a stall: a charge and, when it was reversed, its refund. Amounts are rupees (positive).
+ * Carries the card number only: nothing about the holder beyond what the stall's activity list shows.
+ */
+export interface OpsBill {
+  id: string; orderNo: number | null; at: string; day: string; amount: number; items: LedgerLine[] | null; note: string | null; tax: LedgerTax | null;
+  discount: z.infer<typeof AppliedDiscountSchema> | null; cardUid: string | null; operatorName: string | null;
+  refund: { at: string; note: string | null; operatorName: string | null } | null;
+}
+export type BillStatus = "all" | "paid" | "refunded";
+/**
+ * A page of a stall's bills, newest first. `total` counts the bills matching the search and status;
+ * `stats` cover every bill of the stall in the chosen day(s), whatever the search: `sales` is net of refunds.
+ */
+export interface OpsBillsPage {
+  bills: OpsBill[]; total: number; page: number; pageSize: number;
+  stats: { bills: number; gross: number; refundedBills: number; refunded: number; sales: number };
+}
+/** Which transactions a top-up counter's list shows. */
+export type TransactionKind = "all" | "topup" | "charge" | "refund";
+/**
+ * One card transaction of the event, as a counter that adds balance sees it. `amount` keeps the ledger's sign
+ * (money in is positive) and is rupees when `money`, else credits. `refund` is set on a charge or used credit that was reversed.
+ */
+export interface OpsTransaction {
+  id: string; at: string; day: string; type: LedgerType; money: boolean; amount: number; collected: number; method: WalletMethod | null; orderNo: number | null;
+  items: LedgerLine[] | null; note: string | null; cardUid: string | null; boothId: string | null; boothName: string | null; operatorName: string | null;
+  refund: { at: string; note: string | null; operatorName: string | null } | null;
+}
+/**
+ * A page of the event's transactions, newest first. `stats` cover the chosen day(s) whatever the search and filter:
+ * `collected` is real money taken (top-ups and card fees), `loaded` what went onto cards (including complimentary),
+ * `spent` what was charged, `refunded` what went back.
+ */
+export interface OpsTransactionsPage {
+  rows: OpsTransaction[]; total: number; page: number; pageSize: number;
+  stats: { count: number; collected: number; loaded: number; spent: number; refunded: number };
+}
 export interface FestivalAuditRow { id: string; at: string; kind: string; summary: string; /** Food charges and their refunds. */ orderNo?: number | null; amount: number | null; method: string | null; boothName: string | null; operatorName: string | null; cardUid: string | null; bookingCode: string | null; note: string | null }

@@ -12,6 +12,7 @@ import { makeUser, setupTestDb } from "@/test/db";
 import { bookingRow } from "@/test/fixtures";
 import { buildFestivalLines, bumpOpsVersion, ensureEntitlements, resolveOpsContext, type OpsContext } from ".";
 import { admit, guestLookup, scanCode } from "./gate";
+import { boothBills, eventTransactions } from "./bills";
 import { handover, recentActivity } from "./handover";
 import { sellAtCounter } from "./sales";
 import { opsState } from "./state";
@@ -143,16 +144,20 @@ describe("the product owner's scenario", () => {
     expect(await refusal(chargeCard(stall, CARD, order, DAY1))).toMatchObject({ status: 409, code: "insufficient_balance", balance: 500, shortBy: 50 });
     expect(await cash(card.id)).toBe(500);
     expect(await repo.festival.ledger.byRequest(L, order.idempotencyKey)).toEqual([]);
-    // The operator takes ₹50 in cash and confirms: same request, exactly the shortfall is loaded, then charged.
-    const paid = await chargeCard(stall, CARD, { ...order, topupShortfall: { method: "cash" } }, DAY1);
-    expect(paid.topup).toMatchObject({ type: "topup", amount: 50, collected: 50, method: "cash", balanceAfter: 550, boothId: B.food, operatorId: stall.user.id, requestId: order.idempotencyKey });
+    // A stall can't take the difference itself, whatever the device sends: only a top-up counter adds balance.
+    expect(await refusal(chargeCard(stall, CARD, { ...order, topupShortfall: { method: "cash" } } as typeof order, DAY1))).toMatchObject({ status: 409, code: "insufficient_balance", shortBy: 50 });
+    expect(await cash(card.id)).toBe(500);
+    // The guest adds ₹50 at the top-up counter and comes back: the same order goes through.
+    await topupCard(desk, CARD, OpsTopupSchema.parse({ amount: 50, method: "cash", boothId: B.topup, idempotencyKey: key() }), DAY1);
+    const paid = await chargeCard(stall, CARD, order, DAY1);
+    expect(paid).not.toHaveProperty("topup");
     expect(paid.entry).toMatchObject({ type: "charge", purse: CASH_PURSE, amount: -550, balanceAfter: 0, collected: 0, method: null, boothId: B.food, operatorId: stall.user.id, day: "2026-12-23", requestId: order.idempotencyKey });
     expect(paid.entry.items).toEqual([{ itemId: FOOD.roll, name: "Paneer Tikka Roll", qty: 3, unitPrice: 150 }, { itemId: FOOD.momos, name: "Veg Momos", qty: 1, unitPrice: 100 }]);
     expect(paid.card.cash).toBe(0);
     expect(await cash(card.id)).toBe(0);
-    // A retry of that request collects and charges nothing more.
-    expect(await chargeCard(stall, CARD, { ...order, topupShortfall: { method: "cash" } }, DAY1)).toEqual(paid);
-    expect((await repo.festival.ledger.byRequest(L, order.idempotencyKey)).map((r) => r.type)).toEqual(["topup", "charge"]);
+    // A retry of that request charges nothing more.
+    expect(await chargeCard(stall, CARD, order, DAY1)).toEqual(paid);
+    expect((await repo.festival.ledger.byRequest(L, order.idempotencyKey)).map((r) => r.type)).toEqual(["charge"]);
     expect(await cash(card.id)).toBe(0);
 
     // The movie credit is not money: an F&B charge can never spend it.
@@ -173,18 +178,19 @@ describe("the product owner's scenario", () => {
     // What each operator hands over for the day.
     const sheet = await handover(owner, "2026-12-23", DAY1);
     expect(sheet.find((r) => r.operatorId === desk.user.id && r.boothId === B.desk)).toMatchObject({ cash: 150, upi: 0, counterSales: 150, count: 1, boothName: "Help Desk" });
-    expect(sheet.find((r) => r.operatorId === desk.user.id && r.boothId === B.topup)).toMatchObject({ cash: 0, upi: 500, counterSales: 0, count: 1 });
-    expect(sheet.find((r) => r.operatorId === stall.user.id && r.boothId === B.food)).toMatchObject({ cash: 50, upi: 0, count: 1 });
+    expect(sheet.find((r) => r.operatorId === desk.user.id && r.boothId === B.topup)).toMatchObject({ cash: 50, upi: 500, counterSales: 0, count: 2 });
+    // A stall takes no money, so it has nothing to hand over.
+    expect(sheet.find((r) => r.operatorId === stall.user.id)).toBeUndefined();
     // Without `stats` an operator sees only their own rows.
     const own = await handover(stall, undefined, DAY1);
-    expect(own.length).toBeGreaterThan(0);
     expect(own.every((r) => r.operatorId === stall.user.id)).toBe(true);
 
     // Recent activity for the food court, newest first.
     const feed = await recentActivity(stall, { boothId: B.food, limit: 5 });
     expect(feed[0]).toMatchObject({ kind: "charge", amount: -550, cardUid: CARD, boothName: "Food Court 1", bookingCode: pre.code });
     expect(feed[0].summary).toContain("3 × Paneer Tikka Roll");
-    expect(feed[1]).toMatchObject({ kind: "topup", amount: 50, method: "cash" });
+    // The ₹50 was taken at the top-up counter, not here.
+    expect(feed.some((r) => r.kind === "topup")).toBe(false);
     expect((await recentActivity(desk, {})).map((r) => r.kind)).toEqual(expect.arrayContaining(["sale", "card_issued", "topup", "credit_load"]));
     expect(await refusal(recentActivity(gate, { boothId: B.food }))).toMatchObject({ status: 403 });
   });
@@ -399,7 +405,7 @@ describe("cards", () => {
     const { card } = await issue({ topup: 1000 });
     const input = await chargeInput([[FOOD.pav, 2], [FOOD.water, 1], [FOOD.pav, 1]], 380, { note: "table 4" });
     const a = await chargeCard(stall, card.uid, input, DAY1);
-    expect(a).toMatchObject({ topup: null, entry: { amount: -380, balanceAfter: 620, note: "table 4" }, card: { cash: 620 } });
+    expect(a).toMatchObject({ entry: { amount: -380, balanceAfter: 620, note: "table 4" }, card: { cash: 620 } });
     expect(a.entry.items).toEqual([{ itemId: FOOD.pav, name: "Pav Bhaji", qty: 3, unitPrice: 120 }, { itemId: FOOD.water, name: "Water Bottle", qty: 1, unitPrice: 20 }]);
     expect(await chargeCard(stall, card.uid, input, DAY1)).toEqual(a);
     expect(await cash(card.id)).toBe(620);
@@ -474,24 +480,6 @@ describe("cards", () => {
     expect(ledger.filter((l) => l.type === "charge")).toHaveLength(4);
     expect(Math.min(...ledger.map((l) => l.balanceAfter))).toBe(20);
     expect(ledger.reduce((s, l) => s + l.amount, 0)).toBe(20);
-
-    // The same, with every device also offering to collect the shortfall: money in always equals money out.
-    const again = await Promise.all(Array.from({ length: 4 }, () => chargeInput([[FOOD.pav, 1]], 120, { topupShortfall: { method: "cash" } })));
-    await Promise.allSettled(again.map((i) => chargeCard(stall, card.uid, i, DAY1)));
-    const after = await repo.festival.ledger.listByCard(card.id, 50);
-    expect(await cash(card.id)).toBeGreaterThanOrEqual(0);
-    expect(Math.round(after.reduce((s, l) => s + l.amount, 0) * 100)).toBe(Math.round((await cash(card.id)) * 100));
-    expect(Math.min(...after.map((l) => l.balanceAfter))).toBeGreaterThanOrEqual(0);
-  });
-
-  it("a complimentary shortfall needs comp_topup", async () => {
-    const { card } = await issue({ topup: 100 });
-    const input = await chargeInput([[FOOD.pav, 1]], 120, { topupShortfall: { method: "complimentary" } });
-    expect(await refusal(chargeCard(stall, card.uid, input, DAY1))).toMatchObject({ status: 403 });
-    expect(await cash(card.id)).toBe(100);
-    const done = await chargeCard(owner, card.uid, input, DAY1);
-    expect(done.topup).toMatchObject({ type: "comp_topup", amount: 20, collected: 0, method: "complimentary" });
-    expect(done.card.cash).toBe(0);
   });
 
   it("use-credit: activity booths only; today's dated credit first, then the undated one, then bought with the card's money", async () => {
@@ -667,7 +655,10 @@ describe("cards", () => {
     const charge = (await chargeCard(stall, card.uid, await chargeInput([[FOOD.pav, 2]], 240), DAY1)).entry;
     const used = (await useCredit(stall, card.uid, { boothId: B.movie, qty: 1, idempotencyKey: key() }, DAY1)).recent[0];
 
-    expect(await refusal(refundEntry(stall, charge.id, OpsRefundSchema.parse({ note: "wrong order", idempotencyKey: key() }), DAY1))).toMatchObject({ status: 403 });
+    // Not the gate, and not someone who bills at another stall.
+    expect(await refusal(refundEntry(gate, charge.id, OpsRefundSchema.parse({ note: "wrong order", idempotencyKey: key() }), DAY1))).toMatchObject({ status: 403 });
+    expect(await refusal(refundEntry(await staffCtx(["charge"], [B.chai]), charge.id, OpsRefundSchema.parse({ note: "wrong order", idempotencyKey: key() }), DAY1))).toMatchObject({ status: 403 });
+    expect(await cash(card.id)).toBe(60);
     const input = OpsRefundSchema.parse({ note: "wrong order", idempotencyKey: key() });
     const view = await refundEntry(desk, charge.id, input, DAY1);
     expect(view.cash).toBe(300);
@@ -746,10 +737,11 @@ describe("GST at a food stall", () => {
     expect(Number.isInteger(total)).toBe(false);
     const short = await refusal(chargeCard(stall, card.uid, await chaiInput(qty, total), DAY1));
     expect(short).toMatchObject({ code: "insufficient_balance", shortBy: Math.round((total - rest) * 100) / 100 });
-    const topped = await chargeCard(stall, card.uid, await chaiInput(qty, total, { topupShortfall: { method: "cash" } }), DAY1);
-    expect(topped.card.cash).toBe(0);
-    expect(topped.topup).toMatchObject({ collected: Math.round((total - rest) * 100) / 100 });
-    expect(topped.entry).toMatchObject({ amount: -total, balanceAfter: 0, tax: { rate: 2.5, inclusive: false, taxable: price * qty, gst: Math.round((total - price * qty) * 100) / 100 } });
+    await topupCard(desk, card.uid, OpsTopupSchema.parse({ amount: 500, method: "cash", boothId: B.topup, idempotencyKey: key() }), DAY1);
+    const left = Math.round((rest + 500 - total) * 100) / 100;
+    const topped = await chargeCard(stall, card.uid, await chaiInput(qty, total), DAY1);
+    expect(topped.card.cash).toBe(left);
+    expect(topped.entry).toMatchObject({ amount: -total, balanceAfter: left, tax: { rate: 2.5, inclusive: false, taxable: price * qty, gst: Math.round((total - price * qty) * 100) / 100 } });
     await setGst(0, true);
   });
 
@@ -1040,8 +1032,9 @@ describe("discounts at a food stall", () => {
     // Screen says 300; the member's bill is 200; the card has 50.
     expect(await refusal(chargeCard(stall, low.uid, await chargeInput([[FOOD.roll, 2]], 300), DAY1))).toMatchObject({ code: "discount_applies", total: 200, balance: 50 });
     expect(await refusal(chargeCard(stall, low.uid, await chargeInput([[FOOD.roll, 2]], 200), DAY1))).toMatchObject({ code: "insufficient_balance", balance: 50, shortBy: 150, total: 200 });
-    const paid = await chargeCard(stall, low.uid, await chargeInput([[FOOD.roll, 2]], 200, { topupShortfall: { method: "upi" } }), DAY1);
-    expect(paid).toMatchObject({ entry: { amount: -200 }, topup: { collected: 150, method: "upi" }, card: { cash: 0 } });
+    await topupCard(desk, low.uid, OpsTopupSchema.parse({ amount: 150, method: "upi", boothId: B.topup, idempotencyKey: key() }), DAY1);
+    const paid = await chargeCard(stall, low.uid, await chargeInput([[FOOD.roll, 2]], 200), DAY1);
+    expect(paid).toMatchObject({ entry: { amount: -200 }, card: { cash: 0 } });
     await clear();
   });
 });
@@ -1078,5 +1071,105 @@ describe("discounts on tickets sold at the counter", () => {
     const comp = await sellAtCounter(owner, OpsSellSchema.parse({ boothId: B.desk, customer: { name: "Guest", phone: "9822200003" }, lines: pick([T.entry[0], 1]), method: "complimentary", note: "guest of the organiser", expectedTotal: 0, version: await version(), idempotencyKey: key() }), DAY1);
     expect((await repo.bookings.byId(comp.bookingId))!.price).toMatchObject({ discount: 0, total: 0 });
     for (const r of [...(await repo.discounts.rules.listByHost(desk.host.id)), ...(await repo.discounts.rules.listByHost(null))]) await repo.discounts.rules.remove(r.id);
+  });
+});
+
+describe("a stall's bills", () => {
+  // The chai stall on day 3: nothing else in this file bills there that day.
+  const DAY3 = new Date("2026-12-25T18:00:00+05:30");
+  const CHAI_MENU = { chai: "bi_wc_chai_1", bun: "bi_wc_chai_2", samosa: "bi_wc_chai_3" };
+  const chaiCharge = async (cardUid: string, items: [string, number][], expectedTotal: number, at: Date, note?: string) =>
+    (await chargeCard(stall, cardUid, OpsChargeSchema.parse({ boothId: B.chai, items: items.map(([itemId, qty]) => ({ itemId, qty })), expectedTotal, version: await version(), idempotencyKey: key(), ...(note ? { note } : {}) }), at)).entry;
+  const at = (min: number) => new Date(DAY3.getTime() + min * 60_000);
+  const list = (ctx: OpsContext, opts: Parameters<typeof boothBills>[1] = {}) => boothBills(ctx, { boothId: B.chai, day: "2026-12-25", ...opts });
+
+  it("lists, searches, filters, pages and totals a stall's bills, and shows refunds", async () => {
+    const a = (await issue({ topup: 500 })).card;
+    const b = (await issue({ topup: 500 })).card;
+    const c1 = await chaiCharge(a.uid, [[CHAI_MENU.chai, 2]], 40, at(0));
+    const c2 = await chaiCharge(a.uid, [[CHAI_MENU.bun, 1]], 40, at(1), "table 4");
+    const c3 = await chaiCharge(b.uid, [[CHAI_MENU.samosa, 2], [CHAI_MENU.chai, 1]], 70, at(2));
+    const c4 = await chaiCharge(b.uid, [[CHAI_MENU.samosa, 1]], 25, at(3));
+    await chaiCharge(b.uid, [[CHAI_MENU.chai, 1]], 20, DAY2); // another day
+
+    // Who may look: staff who bill at that stall. Not the gate, and not a booth of another kind of event.
+    expect(await refusal(list(gate))).toMatchObject({ status: 403 });
+    expect(await refusal(boothBills(stall, {}))).toMatchObject({ status: 400 });
+    expect(await refusal(boothBills(stall, { boothId: "bt_nope" }))).toMatchObject({ status: 404 });
+    expect(await refusal(list(stall, { day: "25 Dec" }))).toMatchObject({ status: 400 });
+
+    const all = await list(stall);
+    expect(all.bills.map((x) => x.id)).toEqual([c4.id, c3.id, c2.id, c1.id]);
+    expect(all).toMatchObject({ total: 4, page: 1, stats: { bills: 4, gross: 175, refundedBills: 0, refunded: 0, sales: 175 } });
+    expect(all.bills[1]).toMatchObject({ orderNo: c3.orderNo, amount: 70, cardUid: b.uid, operatorName: "Food & activities (demo)", refund: null, day: "2026-12-25", items: [{ name: "Samosa", qty: 2 }, { name: "Masala Chai", qty: 1 }] });
+    expect(all.bills[2].note).toBe("table 4");
+    // The holder stays out of it.
+    expect(JSON.stringify(all)).not.toContain(b.holderPhone!);
+
+    // Every day: the day-2 bill joins in.
+    expect((await list(stall, { day: null })).total).toBeGreaterThanOrEqual(5);
+
+    // Search: order number, card number, item, remark. Totals stay those of the day.
+    expect((await list(stall, { q: `#${c2.orderNo}` })).bills.map((x) => x.id)).toEqual([c2.id]);
+    expect((await list(stall, { q: a.uid.toLowerCase() })).bills.map((x) => x.id)).toEqual([c2.id, c1.id]);
+    // A bare number is the order number, not every bill with that digit in a quantity or a price.
+    expect((await list(stall, { q: String(c2.orderNo) })).bills.map((x) => x.id)).toEqual([c2.id]);
+    expect((await list(stall, { q: "2" })).bills.every((x) => x.orderNo === 2)).toBe(true);
+    expect((await list(stall, { q: "40" })).bills.every((x) => x.orderNo === 40)).toBe(true);
+    expect((await list(stall, { q: "samosa" })).bills.map((x) => x.id)).toEqual([c4.id, c3.id]);
+    const byRemark = await list(stall, { q: "Table 4" });
+    expect(byRemark.bills.map((x) => x.id)).toEqual([c2.id]);
+    expect(byRemark).toMatchObject({ total: 1, stats: { bills: 4, gross: 175 } });
+    expect((await list(stall, { q: "100%" })).total).toBe(0);
+    expect((await list(stall, { q: "no such thing" })).bills).toEqual([]);
+
+    // Pages don't overlap and the total is the whole match.
+    const p1 = await list(stall, { pageSize: 3 });
+    const p2 = await list(stall, { pageSize: 3, page: 2 });
+    expect([p1.bills.length, p2.bills.length, p1.total, p2.total, p2.page]).toEqual([3, 1, 4, 4, 2]);
+    expect([...p1.bills, ...p2.bills].map((x) => x.id)).toEqual([c4.id, c3.id, c2.id, c1.id]);
+    expect((await list(stall, { pageSize: 3, page: 9 })).bills).toEqual([]);
+
+    // A refund shows on the bill and comes off the sales.
+    await refundEntry(desk, c3.id, OpsRefundSchema.parse({ note: "cold samosa", idempotencyKey: key() }), at(5));
+    const after = await list(stall);
+    expect(after.stats).toEqual({ bills: 4, gross: 175, refundedBills: 1, refunded: 70, sales: 105 });
+    expect(after.bills.find((x) => x.id === c3.id)!.refund).toMatchObject({ note: "cold samosa", operatorName: "Desk & top-up (demo)" });
+    expect((await list(stall, { status: "refunded" })).bills.map((x) => x.id)).toEqual([c3.id]);
+    const paid = await list(stall, { status: "paid" });
+    expect(paid.bills.map((x) => x.id)).toEqual([c4.id, c2.id, c1.id]);
+    expect(paid.total).toBe(3);
+    expect((await list(stall, { status: "refunded", q: "chai" })).bills.map((x) => x.id)).toEqual([c3.id]);
+    // Whoever bills at the stall can refund its bills, once.
+    const own = await refundEntry(stall, c4.id, OpsRefundSchema.parse({ note: "dropped it", idempotencyKey: key() }), at(6));
+    expect(own.recent[0]).toMatchObject({ type: "refund", refId: c4.id, amount: 25, operatorId: stall.user.id, boothId: B.chai });
+    expect(await refusal(refundEntry(stall, c4.id, OpsRefundSchema.parse({ note: "again", idempotencyKey: key() }), at(7)))).toMatchObject({ code: "already_refunded" });
+    expect((await list(stall)).stats).toEqual({ bills: 4, gross: 175, refundedBills: 2, refunded: 95, sales: 80 });
+    // The refund row itself is not a bill.
+    expect((await list(stall)).bills.length).toBe(4);
+
+    // Counters that add balance see every transaction of the event, and can refund any charge.
+    const topupOnly = await staffCtx(["topup"], [B.topup]);
+    expect(await refusal(eventTransactions(stall, {}))).toMatchObject({ status: 403 });
+    expect(await refusal(eventTransactions(gate, {}))).toMatchObject({ status: 403 });
+    expect(await refusal(eventTransactions(topupOnly, { day: "25 Dec" }))).toMatchObject({ status: 400 });
+    const day3 = await eventTransactions(topupOnly, { day: "2026-12-25" });
+    // Four charges and two refunds that day; nothing was topped up.
+    expect(day3.rows.map((r) => r.type)).toEqual(["refund", "refund", "charge", "charge", "charge", "charge"]);
+    expect(day3).toMatchObject({ total: 6, page: 1, stats: { count: 6, collected: 0, loaded: 0, spent: 175, refunded: 95 } });
+    expect(day3.rows.find((r) => r.id === c3.id)).toMatchObject({ money: true, amount: -70, cardUid: b.uid, boothId: B.chai, boothName: "Chai Stall", refund: { note: "cold samosa" } });
+    expect(day3.rows.find((r) => r.id === c1.id)!.refund).toBeNull();
+    expect((await eventTransactions(topupOnly, { day: "2026-12-25", kind: "refund" })).rows.map((r) => r.amount)).toEqual([25, 70]);
+    expect((await eventTransactions(topupOnly, { day: "2026-12-25", kind: "charge", q: a.uid })).rows.map((r) => r.id)).toEqual([c2.id, c1.id]);
+    expect((await eventTransactions(topupOnly, { day: "2026-12-25", kind: "topup" })).total).toBe(0);
+    const tp1 = await eventTransactions(topupOnly, { day: "2026-12-25", pageSize: 4 });
+    const tp2 = await eventTransactions(topupOnly, { day: "2026-12-25", pageSize: 4, page: 2 });
+    expect([tp1.rows.length, tp2.rows.length, tp2.total]).toEqual([4, 2, 6]);
+    // Every day: the top-ups that loaded these two cards are there, with the money taken for them.
+    const loads = await eventTransactions(topupOnly, { kind: "topup", q: a.uid });
+    expect(loads.rows).toMatchObject([{ type: "topup", amount: 500, collected: 500, method: "cash", cardUid: a.uid }]);
+    expect(loads.stats.collected).toBeGreaterThanOrEqual(1000);
+    await refundEntry(topupOnly, c1.id, OpsRefundSchema.parse({ note: "guest left", idempotencyKey: key() }), at(8));
+    expect((await eventTransactions(topupOnly, { day: "2026-12-25" })).stats).toMatchObject({ count: 7, spent: 175, refunded: 135 });
   });
 });
