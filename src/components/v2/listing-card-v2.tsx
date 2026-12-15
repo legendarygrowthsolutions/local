@@ -76,7 +76,7 @@ export function ListingCardV2({ card, layout = "poster", priority }: { card: Car
       >
         <Cover media={card.media} tone={card.tone} icon={card.icon} alt="" sizes="72px" className="size-[72px] flex-none rounded-xl border border-(--v2-line-strong)" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="truncate text-[15px] font-semibold">
+          <span data-card-title className="truncate text-[15px] font-semibold">
             {card.title}
             {venue && card.areaName && !card.title.includes(card.areaName) ? ` · ${card.areaName}` : ""}
           </span>
@@ -107,7 +107,7 @@ export function ListingCardV2({ card, layout = "poster", priority }: { card: Car
         </span>
         <span className="flex flex-1 flex-col gap-1.5 p-4">
           <span className="text-xs font-semibold text-(--v2-accent)">{venue ? label : card.whenLabel}</span>
-          <span className="line-clamp-2 text-[18px] font-semibold leading-snug">{card.title}</span>
+          <span data-card-title className="line-clamp-2 text-[18px] font-semibold leading-snug">{card.title}</span>
           <span className="truncate text-[13px] text-(--v2-muted)">
             {venue ? `${card.areaName} · ${card.whenLabel}` : [card.venueName, card.areaName].filter(Boolean).join(", ")}
           </span>
@@ -138,7 +138,7 @@ export function ListingCardV2({ card, layout = "poster", priority }: { card: Car
       </span>
       <span className="flex flex-1 flex-col gap-1.5 p-3.5">
         <span className="truncate text-xs font-semibold text-(--v2-accent)">{label}</span>
-        <span className="line-clamp-2 text-[15px] font-semibold leading-snug md:text-base">{card.title}</span>
+        <span data-card-title className="line-clamp-2 text-[15px] font-semibold leading-snug md:text-base">{card.title}</span>
         <span className="truncate text-sm text-(--v2-muted)">{venue ? card.areaName : card.whenLabel}</span>
         <Rating card={card} />
       </span>

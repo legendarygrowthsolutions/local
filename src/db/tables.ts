@@ -68,6 +68,10 @@ export interface TicketTypesTable {
   gstRate?: number;
   /** See 0017_festival. `counterPrice` is paise; `includes` is JSON PassIncludes. */
   kind: string; itemKey: string | null; counterPrice: number | null; channel: string; includes: Json | null;
+  /** See 0038_ticket_featured. */
+  featured?: number;
+  /** See 0039_ticket_section. */
+  section?: string | null;
 }
 export interface VenuesTable {
   id: string; hostId: string; cityId: string; areaId: string; templateId: string; slug: string; name: string; summary: string;

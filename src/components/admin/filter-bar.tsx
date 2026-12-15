@@ -40,7 +40,7 @@ export function FilterBar({
     const params = new URLSearchParams();
     for (const [k, v] of new FormData(form.current)) if (typeof v === "string" && v.trim()) params.set(k, v.trim());
     const url = `${action}${params.size ? `?${params}` : ""}`;
-    if (url !== window.location.pathname.replace(/^\/v2/, "") + window.location.search) start(() => router.replace(url, { scroll: false }));
+    if (url !== window.location.pathname + window.location.search) start(() => router.replace(url, { scroll: false }));
   };
   const applyRef = useRef(apply);
   useEffect(() => {

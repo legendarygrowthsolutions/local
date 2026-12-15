@@ -1,7 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { usePagePath } from "@/lib/use-page-path";
 import { Bell } from "lucide-react";
 import { useInboxUnread } from "@/lib/api/hooks";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ export const unreadLabel = (n: number) => (n > 9 ? "9+" : String(n));
 
 /** The header bell: opens the inbox, with the unread count. Only rendered for signed-in users. */
 export function InboxBell({ className }: { className?: string }) {
-  const pathname = usePagePath();
+  const pathname = usePathname();
   const { data: unread = 0 } = useInboxUnread(true);
   const active = pathname.startsWith("/me/inbox");
   return (

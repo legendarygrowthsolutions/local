@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { usePagePath } from "@/lib/use-page-path";
+import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Bell, Heart, Inbox, LogOut, Ticket, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -23,7 +22,7 @@ const ROW = "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-me
 export function ProfileMenu({ name, avatar }: { name?: string | null; avatar?: string | null }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const pathname = usePagePath();
+  const pathname = usePathname();
   const router = useRouter();
   const logout = useLogout();
 

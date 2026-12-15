@@ -13,6 +13,7 @@ import { formatINR } from "@/lib/pricing";
 import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { UnlockForm } from "./unlock-form";
+import { TicketList } from "@/components/listing/ticket-list";
 
 // Never indexed, and the title never names the event: the link may be previewed by people who weren't invited.
 export const metadata: Metadata = { title: "Private event", robots: { index: false, follow: false } };
@@ -81,17 +82,7 @@ export default async function PrivateEventPage({ params }: { params: Promise<{ t
 
             {ticketTypes.length > 0 && !rsvp && (
               <Section title="Tickets">
-                <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
-                  {ticketTypes.map((t) => (
-                    <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
-                      <div className="min-w-0">
-                        <p className="text-[15px] font-semibold">{t.name}</p>
-                        {t.description && <p className="text-[13px] text-muted">{t.description}</p>}
-                      </div>
-                      <span className={cn("shrink-0 font-semibold", t.remaining === 0 && "text-subtle line-through")}>{formatINR(t.price, { free: "Free" })}</span>
-                    </li>
-                  ))}
-                </ul>
+                <TicketList tickets={ticketTypes} days={Object.fromEntries(sessions.map((x) => [x.id, x.label ?? ""]))} />
               </Section>
             )}
 

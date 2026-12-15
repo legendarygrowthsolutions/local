@@ -327,6 +327,8 @@ export const ticketToRow = (t: Omit<TicketType, "kind" | "itemKey" | "counterPri
   counterPrice: t.counterPrice == null ? null : toPaise(t.counterPrice),
   channel: t.channel ?? "both",
   includes: t.includes ? j(t.includes) : null,
+  featured: t.featured ? 1 : 0,
+  section: t.section?.trim() || null,
 });
 /** Partial ticket (+ optional `sort`) → partial row; `id` and `listingId` are never patched. */
 export const ticketPatch = (p: Partial<TicketType> & { sort?: number }): Partial<T.TicketTypesTable> => {
@@ -359,6 +361,8 @@ export const ticketFromRow = (r: T.TicketTypesTable): TicketType => ({
   counterPrice: r.counterPrice == null ? null : fromPaise(r.counterPrice),
   channel: (r.channel ?? "both") as TicketType["channel"],
   includes: r.includes ? pj<PassIncludes | null>(r.includes, null) : null,
+  ...(num(r.featured ?? 0) ? { featured: true } : {}),
+  ...(r.section ? { section: r.section } : {}),
 });
 
 // ---------- venues ----------

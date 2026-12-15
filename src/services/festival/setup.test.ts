@@ -80,6 +80,37 @@ describe("getFestivalSetup", () => {
 });
 
 describe("saveFestivalSetup", () => {
+  it("marks an item and a pass as featured, on every day of the item, and takes the mark off again", async () => {
+    const before = await getFestivalSetup(owner, L);
+    expect(before.passes.every((p) => !p.featured) && before.items.every((i) => !i.featured)).toBe(true);
+    const input = toInput(before);
+    input.passes[1].featured = true;
+    input.items.find((i) => i.itemKey === "movie-night")!.featured = true;
+    const after = await saveFestivalSetup(owner, L, input);
+    expect(after.passes.map((p) => !!p.featured)).toEqual([false, true]);
+    expect(after.items.filter((i) => i.featured).map((i) => i.itemKey)).toEqual(["movie-night"]);
+    expect((await festivalTickets()).filter((t) => t.featured).map((t) => t.id).sort()).toEqual([...T.movie, T.passTier2].sort());
+    expect(await repo.listings.ticketTypeById(T.entry[0])).not.toHaveProperty("featured");
+
+    // A section name is kept per item (every day of it) and per pass, and blank clears it.
+    const filed = toInput(after);
+    filed.items.find((i) => i.itemKey === "go-karting")!.section = " Rides ";
+    filed.passes[0].section = "Passes";
+    const named = await saveFestivalSetup(owner, L, filed);
+    expect(named.items.find((i) => i.itemKey === "go-karting")!.section).toBe("Rides");
+    expect((await festivalTickets()).filter((t) => t.section).map((t) => [t.itemKey, t.section])).toEqual([...T.kart.map(() => ["go-karting", "Rides"]), ["season-pass", "Passes"]]);
+    const cleared = toInput(named);
+    cleared.passes[0].section = "";
+    await saveFestivalSetup(owner, L, cleared);
+    expect((await repo.listings.ticketTypeById(T.passTier1))!.section ?? null).toBeNull();
+
+    const off = toInput(after);
+    off.passes[1].featured = false;
+    off.items.find((i) => i.itemKey === "movie-night")!.featured = false;
+    await saveFestivalSetup(owner, L, off);
+    expect((await festivalTickets()).some((t) => t.featured)).toBe(false);
+  });
+
   it("a changed price updates the same ticket row, bumps the ops version and leaves an audit row", async () => {
     const before = await getFestivalSetup(owner, L);
     const ids = (await festivalTickets()).map((t) => t.id);

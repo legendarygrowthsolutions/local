@@ -2,8 +2,7 @@
 
 import { Select } from "@/components/ui/select";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { usePagePath } from "@/lib/use-page-path";
+import { useRouter, usePathname } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { confirmLeave } from "@/lib/unsaved-changes";
 import { cn } from "@/lib/utils";
@@ -15,7 +14,7 @@ const PORTABLE = ["/bookings", "/checkin", "/reports", "/discounts", "/edit", "/
 
 /** The event workspace header: back to all listings, the event switcher and the tabs. */
 export function EventWorkspaceNav({ data }: { data: EventWorkspace }) {
-  const pathname = usePagePath();
+  const pathname = usePathname();
   const router = useRouter();
   const base = `/host/listings/${data.event.id}`;
   const suffix = pathname.startsWith(base) ? pathname.slice(base.length) : "";

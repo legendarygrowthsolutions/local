@@ -805,6 +805,10 @@ export const FestivalItemInputSchema = z.object({
   description: z.string().trim().max(200).default(""),
   kind: z.enum(["entry", "addon"]),
   channel: SalesChannelSchema,
+  /** Shown first and highlighted to guests (every day of the item). */
+  featured: z.boolean().optional(),
+  /** The heading guests see this under in the ticket list ("Rides"). Blank = not in a section. */
+  section: z.string().trim().max(40).optional(),
   /** One price cell per day. A day left out means the item isn't offered that day. */
   days: z.array(z.object({ sessionId: z.string().max(60), price: z.number().min(0).max(1_000_000), counterPrice: z.number().min(0).max(1_000_000).nullable(), qty: z.number().int().min(0).max(9999), perOrderMax: z.number().int().min(1).max(50) })).max(31),
 });
@@ -825,6 +829,10 @@ export const FestivalPassInputSchema = z.object({
   /** How many of this tier exist; the next tier (by order) goes on sale when this one sells out. */
   qty: z.number().int().min(0).max(9999),
   perOrderMax: z.number().int().min(1).max(50),
+  /** Shown first and highlighted to guests. */
+  featured: z.boolean().optional(),
+  /** The heading guests see this under in the ticket list ("Rides"). Blank = not in a section. */
+  section: z.string().trim().max(40).optional(),
   channel: SalesChannelSchema,
   includes: PassIncludesSchema,
 });

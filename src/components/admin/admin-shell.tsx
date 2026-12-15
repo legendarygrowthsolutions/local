@@ -1,7 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { usePagePath } from "@/lib/use-page-path";
 import { useState } from "react";
 import { m } from "motion/react";
 import { BookOpenCheck, ExternalLink, Menu } from "lucide-react";
@@ -67,7 +67,7 @@ function AdminNav({ badges, pathname, onNav }: { badges: Badges; pathname: strin
 }
 
 export function AdminShell({ badges, userName, children }: { badges: Badges; userName: string; children: React.ReactNode }) {
-  const pathname = usePagePath();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   return (
     <div className="min-h-dvh bg-ground md:grid md:grid-cols-[250px_1fr]">

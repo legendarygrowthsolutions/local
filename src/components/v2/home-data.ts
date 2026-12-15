@@ -3,7 +3,7 @@ import type { City, User } from "@/contracts";
 import { getCategories } from "@/services/catalog";
 import { cityPageCounts, getHome } from "@/services/discover";
 
-/** Everything the v2 home page shows, from the same data as the classic home. */
+/** Everything the home page shows. */
 export async function getHomeV2Props(city: City, user: User | null) {
   const [home, { counts, entries }, allCats] = await Promise.all([getHome(city.slug, user), cityPageCounts(city), getCategories()]);
   const seen = new Set<string>();

@@ -133,7 +133,7 @@
   --color-skeleton-b: #672052;
 }
 
-/* ───────── Design v2 (lib/design.ts): flat, bold, sticker-style. Set as data-design on <html>. ─────────
+/* ───────── The site design: flat, bold, sticker-style. data-design="v2" is always set on <html>. ─────────
    Light v2 is cream paper with plum ink and hard plum outlines; dark v2 is a deeper plum night.
    The --v2-* names are what the v2 components (src/components/v2) draw with. */
 [data-design="v2"]:not([data-theme="dark"]) {
@@ -199,7 +199,7 @@
   --v2-track: #f4d06f;
 }
 [data-design="v2"] {
-  /* Bodoni is classic-only: every serif and hero line (including responsive lg:font-display-hero) uses DM Sans. */
+  /* No Bodoni: every serif and hero line (including responsive lg:font-display-hero) uses DM Sans. */
   --font-serif: var(--font-sans);
   --radius-card: 18px;
   --shadow-soft: 0 0 0 transparent;
@@ -400,108 +400,6 @@
 }
 
 /* ---------- Brand motion ---------- */
-
-/* First-visit intro (IntroSplash): lamp on, beam down, beam reveals the wordmark, then the page.
-   One pass, no loop and no glare (playbook slide 16). Reduced motion ends it at once (rule above). */
-.intro {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  background: var(--color-plum);
-  animation: intro-out 380ms ease-in-out 3350ms both;
-}
-.intro-mark {
-  position: relative;
-  width: min(62vw, 400px);
-  aspect-ratio: 1196 / 356;
-}
-.intro-word {
-  position: absolute;
-  inset: 0;
-  background: var(--color-tangerine);
-  /* starts as just the i, then opens outward to the whole word. Once it is open, the i's column is cut
-     out of this layer (intro-word-notch) and handed to .intro-i, so the other letters never change
-     while the i takes its turns. */
-  animation: intro-word 620ms var(--ease-out-soft) 640ms both, intro-word-notch 1ms linear 1320ms forwards;
-}
-/* Just the i of the wordmark. It takes over from the word at 1320ms (same pixels, so nothing shows),
-   fades out for the doodles and fades back in at the end. */
-.intro-i {
-  position: absolute;
-  inset: 0;
-  background: var(--color-tangerine);
-  clip-path: inset(0 35.5% 0 56%);
-  opacity: 0;
-  will-change: opacity;
-  animation: intro-i 1780ms ease-in-out 1320ms forwards;
-}
-/* The i takes a turn as each category doodle (racquet, spoon, microphone), then settles back to the
-   spotlight. Each doodle is the whole wordmark with a different i, laid over the steady letters, and
-   each one fades in exactly as the one before fades out, so only the i ever changes. */
-.intro-swap {
-  position: absolute;
-  inset: 0;
-  background: var(--color-tangerine);
-  opacity: 0;
-  will-change: opacity;
-  animation: intro-swap 740ms ease-in-out both;
-}
-.intro-swap:nth-of-type(3) { animation-delay: 1320ms; }
-.intro-swap:nth-of-type(4) { animation-delay: 1840ms; }
-.intro-swap:nth-of-type(5) { animation-delay: 2360ms; }
-@keyframes intro-swap {
-  0%, 100% { opacity: 0; }
-  30%, 70% { opacity: 1; }
-}
-@keyframes intro-i {
-  0%, 100% { opacity: 1; }
-  12.4%, 87.6% { opacity: 0; }
-}
-@keyframes intro-word-notch {
-  to { clip-path: polygon(0 0, 56% 0, 56% 100%, 64.5% 100%, 64.5% 0, 100% 0, 100% 100%, 0 100%); }
-}
-.intro-lamp {
-  position: absolute;
-  top: 0;
-  left: 56.52%;
-  width: 7.39%;
-  height: 97.68%;
-  background: var(--color-cream);
-  transform-origin: 50% 10%;
-  animation: intro-lamp 640ms var(--ease-out-soft) both, intro-lamp-settle 300ms ease-out 1100ms forwards;
-}
-.intro-tagline {
-  color: var(--color-cream);
-  font-size: clamp(18px, 4.6vw, 24px);
-  animation: intro-rise 420ms var(--ease-out-soft) 1150ms both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .intro { display: none; }
-}
-@keyframes intro-lamp {
-  0% { opacity: 0; transform: scale(0.4); clip-path: inset(0 0 78% 0); }
-  35% { opacity: 1; transform: scale(1); clip-path: inset(0 0 78% 0); }
-  100% { opacity: 1; transform: scale(1); clip-path: inset(0 0 0 0); }
-}
-@keyframes intro-lamp-settle {
-  to { opacity: 0; }
-}
-@keyframes intro-word {
-  from { clip-path: inset(0 36% 0 56%); opacity: 0; }
-  15% { opacity: 1; }
-  to { clip-path: inset(0 0 0 0); opacity: 1; }
-}
-@keyframes intro-rise {
-  from { opacity: 0; transform: translateY(8px); }
-}
-@keyframes intro-out {
-  to { opacity: 0; visibility: hidden; }
-}
 
 /* Logo hover: the lamp in the i switches on. The i is its own layer (the base art has no i), so it is drawn
    in the text colour and only changes colour on hover. Offsets are the i's box in the 1196x356 wordmark. */

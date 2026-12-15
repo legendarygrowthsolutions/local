@@ -119,7 +119,7 @@ async function buildSetup(listing: Listing): Promise<FestivalSetup> {
     if ((t.kind !== "entry" && t.kind !== "addon") || !t.itemKey || !t.sessionId || !dayIndex.has(t.sessionId)) continue;
     let item = items.find((x) => x.itemKey === t.itemKey);
     if (!item) {
-      item = { itemKey: t.itemKey, name: t.name, description: t.description, kind: t.kind, channel: t.channel, days: [], sold: {} };
+      item = { itemKey: t.itemKey, name: t.name, description: t.description, kind: t.kind, channel: t.channel, featured: !!t.featured, section: t.section ?? "", days: [], sold: {} };
       items.push(item);
     }
     if (item.days.some((d) => d.sessionId === t.sessionId)) continue;
@@ -135,6 +135,8 @@ async function buildSetup(listing: Listing): Promise<FestivalSetup> {
     .map((t) => ({
       id: t.id, group: t.itemKey ?? PASS_ITEM_KEY, name: t.name, description: t.description, price: t.price, counterPrice: t.counterPrice, qty: t.qty, perOrderMax: t.perOrderMax, channel: t.channel,
       includes: t.includes ?? { entryAllDays: true, credits: [] },
+      featured: !!t.featured,
+      section: t.section ?? "",
       sold: sold.get(t.id) ?? 0,
     }));
 
@@ -163,13 +165,13 @@ const fresh = async (listingId: string) => buildSetup((await repo.listings.byId(
 // Prices, passes, wallet, on / off
 // ---------------------------------------------------------------------------
 
-type Priced = Pick<TicketType, "name" | "description" | "price" | "counterPrice" | "qty" | "perOrderMax" | "channel" | "kind" | "itemKey" | "sessionId" | "includes" | "isPass">;
+type Priced = Pick<TicketType, "name" | "description" | "price" | "counterPrice" | "qty" | "perOrderMax" | "channel" | "kind" | "itemKey" | "sessionId" | "includes" | "isPass"> & { featured: boolean; section: string | null };
 const pricedOf = (t: TicketType): Priced => ({
   name: t.name, description: t.description, price: t.price, counterPrice: t.counterPrice, qty: t.qty, perOrderMax: t.perOrderMax, channel: t.channel,
-  kind: t.kind, itemKey: t.itemKey, sessionId: t.sessionId, includes: t.includes, isPass: t.isPass,
+  kind: t.kind, itemKey: t.itemKey, sessionId: t.sessionId, includes: t.includes, isPass: t.isPass, featured: !!t.featured, section: t.section ?? null,
 });
 /** The fields worth showing in the audit trail. */
-const brief = (p: Priced) => ({ name: p.name, price: p.price, counterPrice: p.counterPrice, qty: p.qty, channel: p.channel, ...(p.kind === "pass" ? { group: p.itemKey } : {}), ...(p.includes ? { includes: p.includes } : {}) });
+const brief = (p: Priced) => ({ name: p.name, price: p.price, counterPrice: p.counterPrice, qty: p.qty, channel: p.channel, ...(p.kind === "pass" ? { group: p.itemKey } : {}), ...(p.includes ? { includes: p.includes } : {}), ...(p.featured ? { featured: true } : {}), ...(p.section ? { section: p.section } : {}) });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -254,7 +256,7 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
       for (const d of cells)
         wanted.push({
           prev: cellOf(item.itemKey, d.sessionId),
-          next: { name: item.name, description: item.description, price: d.price, counterPrice: d.counterPrice, qty: d.qty, perOrderMax: d.perOrderMax, channel: item.channel, kind: item.kind, itemKey: item.itemKey, sessionId: d.sessionId, includes: null, isPass: false },
+          next: { name: item.name, description: item.description, price: d.price, counterPrice: d.counterPrice, qty: d.qty, perOrderMax: d.perOrderMax, channel: item.channel, kind: item.kind, itemKey: item.itemKey, sessionId: d.sessionId, includes: null, isPass: false, featured: !!item.featured, section: item.section || null },
         });
     }
     // Tiers of one product sit together (so `sort` runs through each group in turn), in the order sent.
@@ -263,7 +265,7 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
       if (p.id && !prev) throw badRequest(`“${p.name}” isn't one of this event's passes. Reload and try again.`);
       wanted.push({
         prev,
-        next: { name: p.name, description: p.description, price: p.price, counterPrice: p.counterPrice, qty: p.qty, perOrderMax: p.perOrderMax, channel: p.channel, kind: "pass", itemKey: groupOf(p), sessionId: null, includes: p.includes, isPass: true },
+        next: { name: p.name, description: p.description, price: p.price, counterPrice: p.counterPrice, qty: p.qty, perOrderMax: p.perOrderMax, channel: p.channel, kind: "pass", itemKey: groupOf(p), sessionId: null, includes: p.includes, isPass: true, featured: !!p.featured, section: p.section || null },
       });
     }
     if (new Set(wanted.filter((x) => x.prev).map((x) => x.prev!.id)).size !== wanted.filter((x) => x.prev).length) throw badRequest("The same pass is listed twice");

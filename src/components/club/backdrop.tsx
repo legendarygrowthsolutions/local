@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 /**
  * Quiet decoration behind /join: a warm glow, a faint dot grid that fades out, and a few line doodles
  * (sparkles, a ticket, a squiggle, rings) in the margins. Colours come from theme tokens, so it reads
- * in classic and v2, light and dark. Purely decorative: hidden from assistive tech, never clickable.
+ * in light and dark. Purely decorative: hidden from assistive tech, never clickable.
  */
 export function JoinBackdrop() {
   return (

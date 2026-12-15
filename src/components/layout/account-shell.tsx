@@ -1,7 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { usePagePath } from "@/lib/use-page-path";
 import { Bell, ChevronRight, Heart, Inbox, Store, Ticket, UserRound } from "lucide-react";
 import { UnreadBadge } from "@/components/inbox/inbox-bell";
 import { useInboxUnread } from "@/lib/api/hooks";
@@ -23,7 +23,7 @@ const NAV = [
  * from 1024 px a sticky sidebar holds identity + sections and pages fill the content column.
  */
 export function AccountShell({ user, host, children }: { user: { name: string; phone: string; avatar?: string | null }; host: { href: string; label: string }; children: React.ReactNode }) {
-  const pathname = usePagePath();
+  const pathname = usePathname();
   const { data: unread = 0 } = useInboxUnread(true);
   return (
     <div className="mx-auto max-w-[1240px] lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-10 lg:px-8 lg:pt-10">

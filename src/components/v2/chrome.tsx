@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { m } from "motion/react";
@@ -9,8 +10,6 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ProfileMenu } from "@/components/layout/profile-menu";
 import { InboxBell } from "@/components/inbox/inbox-bell";
 import { useMe } from "@/lib/api/hooks";
-import { DEFAULT_DESIGN } from "@/lib/design";
-import { usePagePath } from "@/lib/use-page-path";
 import { EVENTS_SLUG, SHOWN_UNDER_EVENTS } from "@/lib/event-groups";
 import { cn, SITE_NAME } from "@/lib/utils";
 import s from "./v2.module.css";
@@ -22,10 +21,10 @@ const ANNOUNCEMENT = { text: "Now live in {city}: gigs, comedy, workshops and co
 
 /**
  * v2 site header, with the announcement bar above it. On phones both show only on the home page: other pages
- * draw their own phone top bar (back button, title) and the bottom tabs, as in the classic design.
+ * draw their own phone top bar (back button, title) and the bottom tabs.
  */
 export function HeaderV2({ city, cityName, home, pickCity, categories }: { city: string; cityName: string; home: string; pickCity: boolean; categories: NavCat[] }) {
-  const path = usePagePath();
+  const path = usePathname();
   const { data: me } = useMe();
   const [hover, setHover] = useState<string | null>(null);
   const onHome = path === home || path === `/${city}`;
@@ -182,12 +181,6 @@ export function FooterV2({ city, cityName, home, categories }: { city: string; c
             <ArrowUpRight aria-hidden className="size-3.5 transition-transform group-hover:-translate-y-px group-hover:translate-x-px" />
           </a>
           <div className="flex items-center gap-4 md:ml-auto">
-            {DEFAULT_DESIGN !== "v2" && (
-              // Leaving the preview: the proxy drops the preview cookie when it sees ?design=classic.
-              <a href={`${home}?design=classic`} className="underline-offset-4 transition-colors hover:text-(--v2-ink) hover:underline">
-                Back to the classic site
-              </a>
-            )}
             {/* The header has no theme switch (signed-in people have it in the profile menu), so everyone gets one here. */}
             <ThemeToggle withLabel className="h-9 border border-(--v2-line-strong) px-3 text-(--v2-ink) hover:bg-(--v2-ink)/10" />
           </div>

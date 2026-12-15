@@ -1,27 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { QUIET } from "@/components/ui/intro-splash";
-import { usePagePath } from "@/lib/use-page-path";
+import { useSearchParams, usePathname } from "next/navigation";
 import { V2_INTRO_COOKIE } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { ACTIVITIES } from "./activities";
 import s from "./v2.module.css";
+
+// Working screens and mid-task links open straight away: the preloader is for people arriving to browse.
+const QUIET = /^\/(?:admin|ops|host|book|me|x|login|onboarding|claim|organiser|legal)(?:\/|$)/;
 
 const WORD = "url(/brand/tonite-wordmark-plum.svg) center / contain no-repeat";
 const MIN_MS = 1600; // long enough to see a few activities
 const MAX_MS = 4500; // never hold a slow page hostage
 
 /**
- * v2 preloader: the mascot flips through things to do while a loop track fills, then the sheet lifts.
+ * Preloader: the mascot flips through things to do while a loop track fills, then the sheet lifts.
  * Plays on the first guest page of each visit (session cookie), so `firstVisit` comes from the server
  * and the sheet is in the first paint. It waits for the page to finish loading (min/max above).
  * ?debug=true replays it. Reduced motion skips the flipping and lifts straight away.
  */
 export function V2Preloader({ firstVisit }: { firstVisit: boolean }) {
   const debug = ["true", "1"].includes(useSearchParams().get("debug")?.toLowerCase() ?? "");
-  const quiet = QUIET.test(usePagePath());
+  const quiet = QUIET.test(usePathname());
   const active = debug || (firstVisit && !quiet);
   const [phase, setPhase] = useState<"loading" | "leaving" | "done">("loading");
   const [i, setI] = useState(0);

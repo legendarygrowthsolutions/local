@@ -9,7 +9,7 @@ import type { FestivalSetup, SalesChannel } from "@/contracts";
 import { tagKey, tagLabel } from "@/lib/discounts/engine";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/host/ops-ui";
-import { CHANNELS, NumInput, Note, PASS_GROUP, groupLabel, newItemKey, passGroups, selectCls, takenKeys, type Draft, type DraftPass } from "./shared";
+import { CHANNELS, NumInput, Note, PASS_GROUP, groupLabel, newItemKey, passGroups, selectCls, sectionsOf, takenKeys, SectionField, type Draft, type DraftPass } from "./shared";
 
 type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => Draft) => void; memberTags: string[] };
 
@@ -17,7 +17,7 @@ type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => 
 const MAX_PASSES = 6;
 const MAX_TAGS = 5;
 
-const newPass = (group: string, name: string): DraftPass => ({ key: `new-${Date.now()}`, group, name, description: "", price: null, counterPrice: null, qty: null, perOrderMax: 6, channel: "both", entryAllDays: true, credits: {}, tags: [] });
+const newPass = (group: string, name: string): DraftPass => ({ key: `new-${Date.now()}`, group, name, description: "", price: null, counterPrice: null, qty: null, perOrderMax: 6, channel: "both", featured: false, section: "", entryAllDays: true, credits: {}, tags: [] });
 
 /**
  * Passes, by product. Tiers of one product (same group) sell one at a time, in order; separate products sell
@@ -134,6 +134,9 @@ export function Passes({ setup, draft, setDraft, memberTags }: Props) {
                       </Select>
                     </label>
                   </div>
+
+                  <Toggle label="Featured" sub="Shown first and highlighted in the ticket list guests see" on={p.featured} set={(featured) => patch(p.key, { featured })} />
+                  <SectionField value={p.section} set={(section) => patch(p.key, { section })} known={sectionsOf(draft)} />
 
                   <div className="flex flex-col gap-1">
                     <p className="text-sm font-semibold">What it includes</p>

@@ -31,6 +31,9 @@ export interface DraftItem {
   description: string;
   kind: "entry" | "addon";
   channel: SalesChannel;
+  featured: boolean;
+  /** Heading in the guests' ticket list; blank = none. */
+  section: string;
   /** One per day of the event, keyed by session id. */
   cells: Record<string, DraftCell>;
 }
@@ -47,6 +50,8 @@ export interface DraftPass {
   qty: number | null;
   perOrderMax: number;
   channel: SalesChannel;
+  featured: boolean;
+  section: string;
   entryAllDays: boolean;
   /** Add-on item key → how many come with the pass. */
   credits: Record<string, number>;
@@ -76,6 +81,8 @@ export function draftFrom(s: FestivalSetup): Draft {
       description: i.description,
       kind: i.kind,
       channel: i.channel,
+      featured: !!i.featured,
+      section: i.section ?? "",
       cells: Object.fromEntries(
         s.sessions.map((day) => {
           const d = i.days.find((x) => x.sessionId === day.id);
@@ -94,6 +101,8 @@ export function draftFrom(s: FestivalSetup): Draft {
       qty: p.qty >= UNLIMITED ? null : p.qty,
       perOrderMax: p.perOrderMax,
       channel: p.channel,
+      featured: !!p.featured,
+      section: p.section ?? "",
       entryAllDays: p.includes.entryAllDays,
       credits: Object.fromEntries(p.includes.credits.map((c) => [c.itemKey, c.qty])),
       tags: p.includes.tags ?? [],
@@ -115,6 +124,8 @@ export function inputFrom(d: Draft, s: FestivalSetup): FestivalSetupInput {
       description: i.description,
       kind: i.kind,
       channel: i.channel,
+      featured: i.featured,
+      section: i.section.trim(),
       days: s.sessions
         .filter((day) => i.cells[day.id]?.on)
         .map((day) => {
@@ -132,6 +143,8 @@ export function inputFrom(d: Draft, s: FestivalSetup): FestivalSetupInput {
       qty: p.qty ?? UNLIMITED,
       perOrderMax: p.perOrderMax,
       channel: p.channel,
+      featured: p.featured,
+      section: p.section.trim(),
       includes: {
         entryAllDays: p.entryAllDays,
         credits: addons.filter((a) => (p.credits[a.itemKey] ?? 0) > 0).map((a) => ({ itemKey: a.itemKey, label: a.name.trim(), qty: p.credits[a.itemKey] })),
@@ -260,4 +273,25 @@ export const selectCls = "h-10 rounded-lg border border-line-strong bg-surface p
 /** A short explanation box at the top of a tab. */
 export function Note({ children, tone = "info" }: { children: React.ReactNode; tone?: "info" | "warn" }) {
   return <p className={cn("rounded-xl px-3.5 py-3 text-sm", tone === "warn" ? "bg-warn-tint text-warn" : "bg-tint text-brand-ink")}>{children}</p>;
+}
+
+/** Section names already in use on this event, for the "pick one" chips. */
+export const sectionsOf = (d: Draft) => [...new Set([...d.items.map((i) => i.section.trim()), ...d.passes.map((p) => p.section.trim())].filter(Boolean))];
+
+/** "Section" on an item or a pass: free text, with the event's other sections one tap away. */
+export function SectionField({ value, set, known }: { value: string; set: (v: string) => void; known: string[] }) {
+  const others = known.filter((k) => k !== value.trim());
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs text-muted">Section in the ticket list (optional)</span>
+      <input value={value} onChange={(e) => set(e.target.value.slice(0, 40))} placeholder="e.g. Rides" className="h-10 w-full rounded-lg border border-line-strong bg-surface px-2.5 text-sm outline-none focus:border-brand" />
+      {others.length > 0 && (
+        <span className="flex flex-wrap gap-1.5 pt-0.5">
+          {others.map((k) => (
+            <button key={k} type="button" onClick={() => set(k)} className="min-h-7 rounded-full border border-line-strong px-2.5 text-xs font-medium hover:bg-field">{k}</button>
+          ))}
+        </span>
+      )}
+    </label>
+  );
 }

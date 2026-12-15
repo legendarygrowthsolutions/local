@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
-import { CHANNELS, NumInput, Note, Switch, blankCell, newItemKey, selectCls, takenKeys, type Draft, type DraftCell, type DraftItem } from "./shared";
+import { CHANNELS, NumInput, Note, Switch, blankCell, newItemKey, selectCls, sectionsOf, takenKeys, SectionField, type Draft, type DraftCell, type DraftItem } from "./shared";
 
 type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => Draft) => void };
 
@@ -60,7 +60,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
     if (!clean) return toast.error("Give the add-on a name first, like “Movie Night”");
     setDraft((d) => {
       const itemKey = kind === "entry" && !d.items.some((i) => i.itemKey === "entry") ? "entry" : newItemKey(clean, takenKeys(d));
-      const item: DraftItem = { itemKey, name: clean, description: "", kind, channel: "both", cells: Object.fromEntries(days.map((day) => [day.id, blankCell(true)])) };
+      const item: DraftItem = { itemKey, name: clean, description: "", kind, channel: "both", featured: false, section: "", cells: Object.fromEntries(days.map((day) => [day.id, blankCell(true)])) };
       // Entry rows stay above add-ons.
       const entries = d.items.filter((i) => i.kind === "entry");
       const addons = d.items.filter((i) => i.kind === "addon");
@@ -121,7 +121,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
               {draft.items.map((item) => (
                 <tr key={item.itemKey} className="border-b border-line align-top last:border-0">
                   <td className="sticky left-0 z-10 bg-surface px-5 py-4">
-                    <ItemHead item={item} sold={totalSold(item.itemKey)} firstDay={days[0].label} multiDay={days.length > 1} onPatch={(p) => patchItem(item.itemKey, p)} onCopy={() => copyFirst(item)} onRemove={() => remove(item)} />
+                    <ItemHead item={item} sections={sectionsOf(draft)} sold={totalSold(item.itemKey)} firstDay={days[0].label} multiDay={days.length > 1} onPatch={(p) => patchItem(item.itemKey, p)} onCopy={() => copyFirst(item)} onRemove={() => remove(item)} />
                   </td>
                   {days.map((d) => (
                     <td key={d.id} className="px-3 py-4">
@@ -140,7 +140,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
         {draft.items.map((item) => (
           <section key={item.itemKey} className="rounded-[20px] border border-line bg-surface">
             <div className="border-b border-line p-4">
-              <ItemHead item={item} sold={totalSold(item.itemKey)} firstDay={days[0].label} multiDay={days.length > 1} onPatch={(p) => patchItem(item.itemKey, p)} onCopy={() => copyFirst(item)} onRemove={() => remove(item)} />
+              <ItemHead item={item} sections={sectionsOf(draft)} sold={totalSold(item.itemKey)} firstDay={days[0].label} multiDay={days.length > 1} onPatch={(p) => patchItem(item.itemKey, p)} onCopy={() => copyFirst(item)} onRemove={() => remove(item)} />
             </div>
             <ul className="divide-y divide-line">
               {days.map((d) => (
@@ -180,7 +180,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
   );
 }
 
-function ItemHead({ item, sold, firstDay, multiDay, onPatch, onCopy, onRemove }: { item: DraftItem; sold: number; firstDay: string; multiDay: boolean; onPatch: (p: Partial<DraftItem>) => void; onCopy: () => void; onRemove: () => void }) {
+function ItemHead({ item, sections, sold, firstDay, multiDay, onPatch, onCopy, onRemove }: { item: DraftItem; sections: string[]; sold: number; firstDay: string; multiDay: boolean; onPatch: (p: Partial<DraftItem>) => void; onCopy: () => void; onRemove: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
@@ -195,6 +195,11 @@ function ItemHead({ item, sold, firstDay, multiDay, onPatch, onCopy, onRemove }:
             <option key={v} value={v}>{l}</option>
           ))}
         </Select>
+      </label>
+      <SectionField value={item.section} set={(section) => onPatch({ section })} known={sections} />
+      <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-medium">
+        <input type="checkbox" checked={item.featured} onChange={(e) => onPatch({ featured: e.target.checked })} className="size-4 accent-[var(--color-brand)]" />
+        Featured: shown first and highlighted
       </label>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
         {multiDay && (

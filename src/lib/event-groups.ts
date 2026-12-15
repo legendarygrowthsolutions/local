@@ -5,7 +5,7 @@
  * still works. What changes is how the site presents them: the header has one "Events" link, the
  * Events page lists them along with gigs and shows, and each gets a chip there next to Comedy, Music
  * and the rest. To give one its own section again, take it out of this list and add it back to the
- * header links in src/components/layout/site-header.tsx.
+ * header links in src/components/v2/chrome.tsx.
  */
 export const EVENTS_SLUG = "events";
 export const SHOWN_UNDER_EVENTS: readonly string[] = ["meetups", "activities"];

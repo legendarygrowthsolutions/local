@@ -11,6 +11,7 @@ import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { tagKey, tagLabel } from "@/lib/discounts/engine";
 import { dayTitle, saleReason, type FestivalDayPick, type FestivalPick } from "./festival-format";
+import { featuredFirst } from "@/components/listing/ticket-list";
 
 type Patch = (p: Partial<Draft>) => void;
 
@@ -92,7 +93,7 @@ export function FestivalSelect({
       {/* One card per pass product on sale (the open tier of each): a Season Pass and an Event Membership sit side by side. */}
       {pick.passes.length > 0 && (
         <div className={cn("grid gap-3", pick.passes.length > 1 && "xl:grid-cols-2")}>
-          {pick.passes.map((p) => (
+          {featuredFirst(pick.passes.map((p) => ({ ...p, featured: p.ticket.featured }))).map((p) => (
             <PassCard key={p.ticket.id} item={p} days={pick.days.length} qty={qtyOf(p.ticket.id)} max={Math.max(0, Math.min(p.ticket.perOrderMax, cap, p.remaining))} onChange={(q) => setPass(p.ticket.id, q)} issue={issueFor(p.ticket.id)} dayEntryTotal={pick.days.reduce((s, x) => s + (x.entry?.available ? x.entry.price : 0), 0)} />
           ))}
         </div>
@@ -207,7 +208,7 @@ function PassCard({ item, days, qty, max, onChange, issue, dayEntryTotal }: { it
       <div className="flex flex-col gap-3 p-[20px]">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-brand-soft">{admits && days > 1 ? `Pass · all ${days} days` : "Pass"}</p>
+            <p className="text-[11px] font-semibold text-brand-soft">{t.featured ? "Featured · " : ""}{admits && days > 1 ? `Pass · all ${days} days` : "Pass"}</p>
             <h2 id={`fs-pass-${t.id}`} className="mt-0.5 font-display text-[21px] font-medium leading-[1.15]">
               {t.name}
             </h2>

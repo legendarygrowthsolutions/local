@@ -28,6 +28,10 @@ export const TicketTypeSchema = z.object({
   isPass: z.boolean(),
   /** GST added on top of `price` at checkout, in percent; missing or 0 = no GST. Listing pages show `price` without it. */
   gstPct: z.number().optional(),
+  /** Marked by the organiser: shown first and highlighted in the event's ticket list. */
+  featured: z.boolean().optional(),
+  /** The heading this ticket is filed under in the event's ticket list; left out = not in a section. */
+  section: z.string().nullable().optional(),
   // Festival fields (contracts/festival): kind, itemKey, counterPrice, channel, includes. All default, so plain tickets are `standard`.
   ...TicketFestivalFieldsSchema.shape,
 });

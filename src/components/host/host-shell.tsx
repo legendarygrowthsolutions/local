@@ -3,8 +3,7 @@
 import { leaveHostViewAction } from "@/app/admin/host-view-actions";
 import { Select } from "@/components/ui/select";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { usePagePath } from "@/lib/use-page-path";
+import { useRouter, usePathname } from "next/navigation";
 import { Fragment, useState } from "react";
 import { m } from "motion/react";
 import {
@@ -64,7 +63,7 @@ const NAV: NavItem[] = [
 ];
 
 export function HostShell({ host, role, roleName, perms, scoped, hasVenues, memberships, userName, citySlug, adminView, navCollapsed, children }: ShellProps) {
-  const pathname = usePagePath();
+  const pathname = usePathname();
   const router = useRouter();
   const [more, setMore] = useState(false);
   const [collapsed, setCollapsed] = useState(!!navCollapsed);

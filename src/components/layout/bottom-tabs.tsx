@@ -1,14 +1,14 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { usePagePath } from "@/lib/use-page-path";
 import { m } from "motion/react";
 import { Compass, House, Ticket, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useInboxUnread, useMe } from "@/lib/api/hooks";
 
 export function BottomTabs({ city, home }: { city: string; /** "/" while one city is live, else the city's page. */ home: string }) {
-  const pathname = usePagePath();
+  const pathname = usePathname();
   const { data: me } = useMe();
   const { data: unread = 0 } = useInboxUnread(!!me);
   // Detail pages have their own sticky CTA bar.

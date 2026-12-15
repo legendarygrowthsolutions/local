@@ -23,6 +23,7 @@ import { cn, SITE_NAME } from "@/lib/utils";
 import { RichText } from "@/components/ui/rich-text";
 import { richTextIsEmpty } from "@/contracts";
 import { festivalOf } from "@/services/festival/config";
+import { TicketList } from "@/components/listing/ticket-list";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -160,17 +161,7 @@ export default async function EventPage({ params }: { params: Params }) {
 
             {d.ticketTypes.length > 0 && template.bookingMode !== "rsvp" && (
               <Section title={template.bookingMode === "registration" ? "Divisions" : multiPlatform && primaryPlatform ? `Tickets on ${primaryPlatform}` : "Tickets"}>
-                <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
-                  {d.ticketTypes.map((t) => (
-                    <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
-                      <div className="min-w-0">
-                        <p className="text-[15px] font-semibold">{t.name}</p>
-                        {t.description && <p className="text-[13px] text-muted">{t.description}</p>}
-                      </div>
-                      <span className={cn("shrink-0 font-semibold", t.remaining === 0 && "text-subtle line-through")}>{formatINR(t.price, { free: "Free" })}</span>
-                    </li>
-                  ))}
-                </ul>
+                <TicketList tickets={d.ticketTypes} days={Object.fromEntries(sessions.map((x) => [x.id, x.label ?? ""]))} />
               </Section>
             )}
 

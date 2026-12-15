@@ -22,7 +22,5 @@ export const THEME_EVENT = "tonite:theme";
  */
 export const FOLLOW_DEVICE_SCRIPT = `(function(){var m=matchMedia("(prefers-color-scheme: dark)"),d=document.documentElement;function a(){if(/(?:^|; )${THEME_COOKIE}=/.test(document.cookie))return;d.dataset.theme=m.matches?"dark":"light";window.dispatchEvent(new Event("${THEME_EVENT}"))}a();m.addEventListener("change",a)})()`;
 
-/** Set once the first-visit intro has played, so it is shown once per browser. */
-export const INTRO_COOKIE = "tonite_intro";
-/** v2 preloader: a session cookie, so it plays on the first page of each visit. */
+/** Preloader: a session cookie, so it plays on the first page of each visit. */
 export const V2_INTRO_COOKIE = "tonite_v2_intro";
