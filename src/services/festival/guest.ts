@@ -1,12 +1,33 @@
 import "server-only";
 import { tagLabelsFor } from "./tags";
-import { CASH_PURSE, type Booking, type OpsBookingView, type OpsCardSummary, type OpsEntitlementView, type Session } from "@/contracts";
+import { CASH_PURSE, type Booking, type OpsBookingView, type OpsCardSummary, type OpsEntitlementView, type OpsTicketLine, type Session, type TicketType } from "@/contracts";
+import { tagLabel } from "@/lib/discounts/engine";
 import { repo } from "@/repositories";
 import { isSharedWalkIn, todaySession } from "./config";
 import { ensureEntitlements, guestBookings } from "./entitlements";
 import type { OpsContext } from "./ops-context";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * What these bookings bought, ticket by ticket, as it reads on the ticket: passes and memberships are
+ * named (their entry and credits are separate entitlements), with the member tags each one gives.
+ * Passes first, then by day.
+ */
+export function ticketLines(bookings: Pick<Booking, "code" | "items">[], tickets: TicketType[], sessions: Session[]): OpsTicketLine[] {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const lines: (OpsTicketLine & { at: string })[] = [];
+  for (const b of bookings)
+    for (const it of b.items) {
+      const t = it.ticketTypeId ? tickets.find((x) => x.id === it.ticketTypeId) : undefined;
+      const session = byId.get(it.sessionId ?? t?.sessionId ?? "");
+      const kind = t?.kind ?? "standard";
+      const same = lines.find((l) => l.bookingCode === b.code && l.name === (t?.name ?? it.label) && l.dayLabel === (session?.label ?? null));
+      if (same) same.qty += it.qty;
+      else lines.push({ name: t?.name ?? it.label, kind, dayLabel: kind === "pass" ? null : session?.label ?? null, qty: it.qty, tags: (t?.includes?.tags ?? []).map(tagLabel), bookingCode: b.code, at: kind === "pass" ? "" : session?.startsAt ?? "~" });
+    }
+  return lines.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map(({ at: _at, ...l }) => l);
+}
 
 /**
  * A guest at this event, as the staff portal shows them: "guests, not bookings".
@@ -45,7 +66,7 @@ export async function guestView(ctx: OpsContext, ref: { bookingId: string } | { 
   const primary = scanned ?? bookings[0];
   if (!primary) return null;
 
-  const sessions = await repo.listings.sessions([listingId]);
+  const [sessions, ticketTypes] = await Promise.all([repo.listings.sessions([listingId]), repo.listings.ticketTypes([listingId])]);
   const today = todaySession(sessions, now);
   const byId = new Map<string, Session>(sessions.map((s) => [s.id, s]));
   // Dated first, by day; undated (pass credits) last. Plain code-unit comparison: localeCompare would put "~" first.
@@ -79,5 +100,6 @@ export async function guestView(ctx: OpsContext, ref: { bookingId: string } | { 
     entries,
     addons: views.filter((v) => v.kind === "addon"),
     cards: cardViews,
+    tickets: ticketLines(bookings, ticketTypes, sessions),
   };
 }

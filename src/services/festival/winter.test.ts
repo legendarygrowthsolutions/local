@@ -15,7 +15,7 @@ import { opsState } from "./state";
 import { blockCard, chargeCard, getCard, issueCard, loadCredits, setCardTag, useCredit } from "./wallet";
 
 /**
- * The Winter Carnival as it really runs (`setup: "winter"`): entry is a credit on the tap card, the box office
+ * The tap-card event (`setup: "card"`, how the Winter Carnival ran before it dropped cards): entry is a credit on the tap card, the box office
  * puts what was booked onto the card, the gate and the event stalls take credits and never sell on the tap, and
  * an Event Membership makes its holder a VIP (50% off at every food stall).
  */
@@ -107,7 +107,7 @@ async function staffCtx(permissions: OpsPermission[], boothIds: string[] | null)
 }
 
 beforeAll(async () => {
-  await seedFestivalDemo(rootDb(), { setup: "winter" });
+  await seedFestivalDemo(rootDb(), { setup: "card" });
   owner = (await resolveOpsContext((await repo.users.byId(D.ownerUserId))!, L))!;
   gate = (await resolveOpsContext(await makeUser({ phone: D.staff.gate.phone, name: "Gita" }), L))!;
   desk = (await resolveOpsContext(await makeUser({ phone: D.staff.desk.phone, name: "Dev" }), L))!;

@@ -260,13 +260,14 @@ const HOUR_ORDER = (h: number) => (h + 18) % 24; // an event evening reads 6 AM 
 export async function festivalStats(listingId: string, opts: { day?: string | null } = {}, now: Date = new Date()): Promise<FestivalStatsResult> {
   const day = parseDay(opts.day);
   const base = await loadBase(listingId);
-  const [allBookings, entRows, redemptions, ledger, cards, saleEvents] = await Promise.all([
+  const [allBookings, entRows, redemptions, ledger, cards, saleEvents, foodBills] = await Promise.all([
     repo.bookings.listForTargets([listingId], []),
     repo.festival.entitlements.byListing(listingId),
     repo.festival.redemptions.listByListing(listingId),
     repo.festival.ledger.listByListing(listingId),
     repo.festival.cards.listByListing(listingId),
     repo.festival.opsEvents.listByListing(listingId, { kind: "sale" }),
+    repo.festival.foodBills.listByListing(listingId),
   ]);
   const counted = allBookings.filter((b) => ENTITLED.includes(b.status));
   const units = entitlementUnits(base, counted, entRows);
@@ -383,11 +384,11 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   const loadMethods = new Map<string, { p: number; count: number }>();
   const walletDay = new Map<string, { loadedP: number; spentP: number }>();
   const credits = new Map<string, { used: number; left: number }>();
-  interface Hand { operatorId: string; boothId: string | null; cashP: number; upiP: number; cardP: number; compP: number; salesP: number; count: number }
+  interface Hand { operatorId: string; boothId: string | null; cashP: number; upiP: number; cardP: number; compP: number; salesP: number; foodP: number; count: number }
   const hands = new Map<string, Hand>();
   const hand = (operatorId: string, boothId: string | null) => {
     const key = `${operatorId}|${boothId ?? ""}`;
-    if (!hands.has(key)) hands.set(key, { operatorId, boothId, cashP: 0, upiP: 0, cardP: 0, compP: 0, salesP: 0, count: 0 });
+    if (!hands.has(key)) hands.set(key, { operatorId, boothId, cashP: 0, upiP: 0, cardP: 0, compP: 0, salesP: 0, foodP: 0, count: 0 });
     return hands.get(key)!;
   };
   /** Money taken from a guest. A missing method is treated as cash: the organiser should ask for it rather than miss it. */
@@ -542,6 +543,49 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     collect(h, method, paise);
   }
 
+  // ---- Food billing counter ------------------------------------------------
+  // A bill counts on the day it was made: the money with the operator who took it (at the counter), each
+  // part with the stall that cooked it. A cancelled bill is taken back out on the day it was cancelled,
+  // from the operator who handed the money back.
+  const fc = { bills: 0, cancelled: 0, revenueP: 0, gstP: 0, discountP: 0, methods: new Map<string, { p: number; count: number }>() };
+  const foodFold = (bill: (typeof foodBills)[number], sign: 1 | -1, operatorId: string) => {
+    const totalP = P(bill.total);
+    const h = hand(operatorId, bill.boothId);
+    if (sign === 1) h.count++;
+    h.foodP += sign * totalP;
+    collect(h, bill.method, sign * totalP);
+    const m = fc.methods.get(bill.method) ?? { p: 0, count: 0 };
+    m.p += sign * totalP;
+    if (sign === 1) m.count++;
+    fc.methods.set(bill.method, m);
+    fc.revenueP += sign * totalP;
+    for (const part of bill.parts) {
+      const b = boothOf(part.boothId);
+      if (sign === 1) b.charges++;
+      b.revenueP += sign * P(part.total);
+      b.gstP += sign * P(part.tax?.gst ?? 0);
+      b.discountP += sign * P(part.discount?.amount ?? 0);
+      fc.gstP += sign * P(part.tax?.gst ?? 0);
+      fc.discountP += sign * P(part.discount?.amount ?? 0);
+      for (const it of part.items) {
+        const cur = b.items.get(it.name) ?? { qty: 0, p: 0 };
+        cur.qty += sign * it.qty;
+        cur.p += sign * P(it.unitPrice * it.qty);
+        b.items.set(it.name, cur);
+      }
+    }
+  };
+  for (const bill of foodBills) {
+    if (inDay(bill.day)) {
+      fc.bills++;
+      foodFold(bill, 1, bill.operatorId);
+    }
+    if (bill.refund && inDay(bill.refund.day)) {
+      fc.cancelled++;
+      foodFold(bill, -1, bill.refund.operatorId);
+    }
+  }
+
   // ---- Gate series (QR admits and card taps are both in by now) -------------
   const cardEntry = tappedByDay.size > 0 || loadedByDay.size > 0;
   const gateByDay: FestivalStats["gate"]["byDay"] = days.map((d) => ({
@@ -558,7 +602,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   const names = await operatorNames(base, [...hands.values()].map((h) => h.operatorId));
   const boothById = new Map(base.booths.map((b) => [b.id, b]));
   const operators: OpsHandoverRow[] = [...hands.values()]
-    .filter((h) => h.cashP || h.upiP || h.cardP || h.compP || h.salesP)
+    .filter((h) => h.cashP || h.upiP || h.cardP || h.compP || h.salesP || h.foodP)
     .map((h) => ({
       operatorId: h.operatorId,
       operatorName: names.get(h.operatorId) ?? null,
@@ -569,6 +613,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
       card: R(h.cardP),
       complimentary: R(h.compP),
       counterSales: R(h.salesP),
+      ...(h.foodP ? { foodSales: R(h.foodP) } : {}),
       count: h.count,
     }))
     .sort((a, b) => (a.operatorName ?? "~").localeCompare(b.operatorName ?? "~") || a.operatorId.localeCompare(b.operatorId) || (a.boothName ?? "").localeCompare(b.boothName ?? ""));
@@ -630,6 +675,18 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
         .sort((a, b) => methodRank(a.method) - methodRank(b.method) || a.method.localeCompare(b.method)),
       byDay: days.map((d) => ({ day: d.day, label: dayLabel(d.day), loaded: R(walletDay.get(d.day)?.loadedP ?? 0), spent: R(walletDay.get(d.day)?.spentP ?? 0) })),
     },
+    ...(foodBills.length || base.booths.some((b) => b.type === "billing")
+      ? {
+          foodCounter: {
+            bills: fc.bills,
+            cancelled: fc.cancelled,
+            revenue: R(fc.revenueP),
+            gst: R(fc.gstP),
+            discounts: R(fc.discountP),
+            byMethod: [...fc.methods].map(([method, m]) => ({ method, amount: R(m.p), count: m.count })).sort((a, b) => methodRank(a.method) - methodRank(b.method)),
+          },
+        }
+      : {}),
     booths,
     operators,
     extras: {
@@ -668,7 +725,8 @@ export function hideMoney(s: FestivalStatsResult): FestivalStatsResult {
       byDay: s.wallet.byDay.map((d) => ({ ...d, loaded: 0, spent: 0 })),
     },
     booths: s.booths.map((b) => ({ ...b, revenue: 0, gst: 0, discounts: 0, topups: 0, topItems: b.topItems.map((i) => ({ ...i, revenue: 0 })) })),
-    operators: s.operators.map((o) => ({ ...o, cash: 0, upi: 0, card: 0, complimentary: 0, counterSales: 0 })),
+    ...(s.foodCounter ? { foodCounter: { ...s.foodCounter, revenue: 0, gst: 0, discounts: 0, byMethod: s.foodCounter.byMethod.map((m) => ({ ...m, amount: 0 })) } } : {}),
+    operators: s.operators.map((o) => ({ ...o, cash: 0, upi: 0, card: 0, complimentary: 0, counterSales: 0, ...(o.foodSales !== undefined ? { foodSales: 0 } : {}) })),
     extras: { ...s.extras, adjustments: 0 },
   };
 }
@@ -703,7 +761,7 @@ const ENTRY_KINDS: Partial<Record<LedgerType, string>> = { credit_use: "entry_ta
 export const AUDIT_GROUPS: Record<string, { label: string; match: (kind: string) => boolean }> = {
   topups: { label: "Top-ups", match: (k) => k === "topup" || k === "comp_topup" },
   charges: { label: "Charges", match: (k) => k === "charge" },
-  refunds: { label: "Refunds", match: (k) => k === "refund" },
+  refunds: { label: "Refunds", match: (k) => k === "refund" || k === "food_refund" },
   // Let in: by the ticket QR, or by tapping a card that holds today's entry.
   admissions: { label: "Admissions", match: (k) => k === "admit" || k === "entry_tap" },
   // Credits moved onto cards (entry included: "Entry put on card") and used from cards or the QR. Not gate taps: those are admissions.
@@ -797,6 +855,9 @@ function eventSummary(e: OpsEvent, money: boolean): string {
       return change(`${name}${where}`, b, a);
     }
   }
+  // Food-counter events carry rupee figures in their summary: people who see counts only get the line without them.
+  if (!money && e.kind === "food_discount") return `Discount by hand on food bill #${d.billNo ?? "?"}${str(d.note) ? ` · ${str(d.note)}` : ""}`;
+  if (!money && e.kind === "food_refund") return `Food bill #${d.billNo ?? "?"} cancelled${str(d.note) ? ` · ${str(d.note)}` : ""}`;
   if (str(d.summary)) return str(d.summary);
   const words = e.kind.replace(/^setup\./, "setup: ").replace(/[._]/g, " ").trim();
   return join(words.charAt(0).toUpperCase() + words.slice(1), str(d.label) || str(d.name) || str(d.uid));
@@ -1025,7 +1086,7 @@ function saleAuditRow(d: AuditData, b: Booking, boothId: string | null, money: b
 // CSV exports
 // ---------------------------------------------------------------------------
 
-export const FESTIVAL_EXPORTS = ["ledger", "admissions", "sales", "handover"] as const;
+export const FESTIVAL_EXPORTS = ["ledger", "admissions", "sales", "handover", "food"] as const;
 export type FestivalExport = (typeof FESTIVAL_EXPORTS)[number];
 
 /** Free text in a spreadsheet: a leading = + - @ would be run as a formula, so it is shown as text. */
@@ -1041,14 +1102,34 @@ const istStamp = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_00
 export async function festivalExportCsv(listingId: string, what: FestivalExport, opts: { day?: string | null; money?: boolean } = {}, now: Date = new Date()): Promise<string> {
   const day = parseDay(opts.day);
   const money = opts.money !== false;
-  if (!money && (what === "ledger" || what === "handover")) throw forbidden("Only the owner can export money reports");
+  if (!money && (what === "ledger" || what === "handover" || what === "food")) throw forbidden("Only the owner can export money reports");
+
+  // Food-counter bills, one row per stall on each bill: what a vendor is owed is the sum of their rows.
+  if (what === "food") {
+    const base = await loadBase(listingId);
+    const bills = (await repo.festival.foodBills.listByListing(listingId)).filter((b) => !day || b.day === day || b.refund?.day === day);
+    const names = await operatorNames(base, bills.flatMap((b) => [b.operatorId, ...(b.refund ? [b.refund.operatorId] : [])]));
+    const boothName = (id: string) => base.booths.find((b) => b.id === id)?.name ?? "Removed booth";
+    const head = ["Time (IST)", "Day", "Bill no.", "Counter", "Billed by", "Guest", "Mobile", "Paid by", "Stall", "Stall order no.", "Items", "Menu price", "Discount", "Discount name", "GST", "Stall total", "Status", "Cancelled at (IST)", "Cancelled by", "Reason", "Remark"];
+    const rows = bills.flatMap((b) =>
+      b.parts.map((p) => [
+        istStamp(b.createdAt), b.day, b.billNo, text(boothName(b.boothId)), text(names.get(b.operatorId) ?? b.operatorId), text(b.guestName ?? ""), b.phone ?? "", METHOD[b.method] ?? b.method,
+        text(p.boothName || boothName(p.boothId)), p.orderNo, text(itemsText(p.items)), p.listed, p.discount?.amount ?? 0, text(p.discount ? (b.manual ? `By hand: ${b.manual.note}` : p.discount.name) : ""), p.tax?.gst ?? 0, p.total,
+        b.refund ? "Cancelled" : "Paid", b.refund ? istStamp(b.refund.at) : "", b.refund ? text(names.get(b.refund.operatorId) ?? b.refund.operatorId) : "", text(b.refund?.note ?? ""), text(b.note ?? ""),
+      ]),
+    );
+    return csv([head, ...rows]);
+  }
 
   if (what === "handover") {
     const s = await festivalStats(listingId, { day }, now);
-    const head = ["Operator", "Booth", "Cash", "UPI", "Card", "Total to hand over", "Complimentary given", "Of which counter sales", "Transactions"];
-    const rows = s.operators.map((o) => [text(o.operatorName ?? o.operatorId), text(o.boothName ?? ""), o.cash, o.upi, o.card, R(P(o.cash) + P(o.upi) + P(o.card)), o.complimentary, o.counterSales, o.count]);
+    // The food-bills column appears only at an event that bills food at a counter.
+    const food = s.operators.some((o) => o.foodSales !== undefined);
+    const extra = <T,>(v: T) => (food ? [v] : []);
+    const head = ["Operator", "Booth", "Cash", "UPI", "Card", "Total to hand over", "Complimentary given", "Of which counter sales", ...extra("Of which food bills"), "Transactions"];
+    const rows = s.operators.map((o) => [text(o.operatorName ?? o.operatorId), text(o.boothName ?? ""), o.cash, o.upi, o.card, R(P(o.cash) + P(o.upi) + P(o.card)), o.complimentary, o.counterSales, ...extra(o.foodSales ?? 0), o.count]);
     const sum = (f: (o: OpsHandoverRow) => number) => R(s.operators.reduce((t, o) => t + P(f(o)), 0));
-    return csv([head, ...rows, ["Total", "", sum((o) => o.cash), sum((o) => o.upi), sum((o) => o.card), sum((o) => o.cash + o.upi + o.card), sum((o) => o.complimentary), sum((o) => o.counterSales), s.operators.reduce((t, o) => t + o.count, 0)]]);
+    return csv([head, ...rows, ["Total", "", sum((o) => o.cash), sum((o) => o.upi), sum((o) => o.card), sum((o) => o.cash + o.upi + o.card), sum((o) => o.complimentary), sum((o) => o.counterSales), ...extra(sum((o) => o.foodSales ?? 0)), s.operators.reduce((t, o) => t + o.count, 0)]]);
   }
 
   const base = await loadBase(listingId);

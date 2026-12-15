@@ -11,7 +11,7 @@ const guest = (o: Partial<OpsBookingView> = {}): OpsBookingView => ({
   id: "b1", code: "LCLABC123", bookingIds: ["b1"], name: "Asha", phone: "9876543210", status: "confirmed", memberTags: [], amountDue: 0, entryToday: null,
   entries: [ent({ id: "e1", kind: "entry" }), ent({ id: "e2", kind: "entry", sessionId: null, dayLabel: null, source: "pass", qty: 1, remaining: 1 })],
   addons: [ent({ id: "a1", kind: "addon" }), ent({ id: "a2", kind: "addon", qty: 1, used: 1, remaining: 0 })],
-  cards: [], ...o,
+  cards: [], tickets: [], ...o,
 });
 
 const cardView = (o: { id?: string; status?: "active" | "blocked" | "replaced"; bookingId?: string | null; userId?: string | null; booking?: Partial<OpsBookingView> | null; credits?: OpsCardView["credits"] } = {}): OpsCardView => ({

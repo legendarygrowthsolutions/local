@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import type { Booth, LedgerEntry } from "@/contracts/festival";
+import type { Booth, LedgerEntry, OpsFoodBill } from "@/contracts/festival";
 import { gstRateLabel } from "@/lib/festival/gst";
 import { rupees } from "./ui";
 
@@ -18,6 +18,31 @@ export interface KotJob {
   booth: Pick<Booth, "name" | "vendor" | "kotCopies">;
   eventTitle: string;
   staffName: string | null;
+  /** How it was paid, when not by tap card: "Paid · Cash" (and "Cancelled · cash back" on a void). Left out = by card. */
+  paidWords?: string;
+  /** A second line under the order number: the counter's bill it belongs to ("Bill #12 · Rahul"). */
+  ref?: string | null;
+}
+/** The customer's copy of a food-counter bill: every stall's part with its order number, then the money. */
+export interface FoodBillJob {
+  bill: OpsFoodBill;
+  eventTitle: string;
+  staffName: string | null;
+}
+type PrintJob = { kot: KotJob } | { bill: FoodBillJob };
+
+const METHOD_WORDS: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card" };
+
+/** One kitchen ticket per stall on a food-counter bill, each with that stall's own order number (and its own number of copies). */
+export function kotJobsOf(bill: OpsFoodBill, stalls: Pick<Booth, "id" | "name" | "vendor" | "kotCopies">[], eventTitle: string, staffName: string | null): KotJob[] {
+  return bill.parts.map((p) => ({
+    entry: { orderNo: p.orderNo, items: p.items, amount: p.total, tax: p.tax, discount: p.discount, note: bill.note, createdAt: bill.createdAt, type: bill.refund ? "refund" : "charge" },
+    booth: stalls.find((b) => b.id === p.boothId) ?? { name: p.boothName, vendor: null, kotCopies: 1 },
+    eventTitle,
+    staffName,
+    paidWords: bill.refund ? `Cancelled · ${METHOD_WORDS[bill.method] ?? bill.method} back` : `Paid · ${METHOD_WORDS[bill.method] ?? bill.method}`,
+    ref: `Bill #${bill.billNo}${bill.guestName ? ` · ${bill.guestName}` : ""}`,
+  }));
 }
 
 const when = (iso: string) =>
@@ -53,6 +78,7 @@ function Ticket({ job, copy }: { job: KotJob; copy: number }) {
       {t.voided && <p className="kot-c kot-big">*** VOID ***</p>}
       <p className="kot-c kot-s">{t.voided ? "Refunded order" : "Order"}</p>
       <p className="kot-c kot-no">#{job.entry.orderNo}</p>
+      {job.ref && <p className="kot-c kot-s">{job.ref}</p>}
       <p className="kot-c kot-s">{when(job.entry.createdAt)}{copies > 1 ? ` · ${copy === 1 ? "Kitchen" : copy === 2 ? "Customer" : `Copy ${copy}`}` : ""}</p>
       <hr />
       <table>
@@ -71,8 +97,51 @@ function Ticket({ job, copy }: { job: KotJob; copy: number }) {
       {(t.discount || t.gst) && <p className="kot-row"><span>Subtotal</span><span>{rupees(t.listed)}</span></p>}
       {t.discount && <p className="kot-row"><span>{t.discount.name}</span><span>−{rupees(t.discount.amount)}</span></p>}
       {t.gst && <p className="kot-row"><span>{t.gst.label}{t.gst.added ? "" : " (in total)"}</span><span>{t.gst.added ? "+" : ""}{rupees(t.gst.amount)}</span></p>}
-      <p className="kot-row kot-b kot-total"><span>{t.voided ? "Refunded to card" : "Paid by card"}</span><span>{rupees(t.total)}</span></p>
+      <p className="kot-row kot-b kot-total"><span>{job.paidWords ?? (t.voided ? "Refunded to card" : "Paid by card")}</span><span>{rupees(t.total)}</span></p>
       {job.staffName && <p className="kot-c kot-s">Served by {job.staffName}</p>}
+    </section>
+  );
+}
+
+function BillTicket({ job }: { job: FoodBillJob }) {
+  const { bill } = job;
+  const gst = Math.round(bill.parts.reduce((s, p) => s + (p.tax?.gst ?? 0), 0) * 100) / 100;
+  const added = bill.parts.some((p) => p.tax && p.tax.gst > 0 && !p.tax.inclusive);
+  const discounts = [...new Set(bill.parts.map((p) => p.discount?.name).filter(Boolean))];
+  return (
+    <section className="kot-ticket">
+      <p className="kot-c kot-b">{job.eventTitle}</p>
+      <p className="kot-c kot-s">{bill.boothName ?? "Food counter"} · customer copy</p>
+      <hr />
+      {bill.refund && <p className="kot-c kot-big">*** CANCELLED ***</p>}
+      <p className="kot-c kot-s">Bill</p>
+      <p className="kot-c kot-no">#{bill.billNo}</p>
+      <p className="kot-c kot-s">{when(bill.createdAt)}{bill.guestName ? ` · ${bill.guestName}` : ""}</p>
+      {bill.parts.map((p) => (
+        <div key={p.id}>
+          <hr />
+          <p className="kot-row kot-b"><span>{p.boothName}</span><span>Order #{p.orderNo}</span></p>
+          <table>
+            <tbody>
+              {p.items.map((i, n) => (
+                <tr key={n}>
+                  <td className="kot-qty">{i.qty} ×</td>
+                  <td>{i.name}</td>
+                  <td className="kot-r">{rupees(Math.round(i.qty * i.unitPrice * 100) / 100)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {bill.note && <p className="kot-b">Note: {bill.note}</p>}
+      <hr />
+      {(bill.discount > 0 || added) && <p className="kot-row"><span>Items</span><span>{rupees(bill.listed)}</span></p>}
+      {bill.discount > 0 && <p className="kot-row"><span>{discounts.length === 1 ? discounts[0] : "Discount"}</span><span>−{rupees(bill.discount)}</span></p>}
+      {gst > 0 && <p className="kot-row"><span>GST{added ? "" : " (in total)"}</span><span>{added ? "+" : ""}{rupees(gst)}</span></p>}
+      <p className="kot-row kot-b kot-total"><span>{bill.refund ? `Cancelled · ${METHOD_WORDS[bill.method] ?? bill.method} back` : `Paid · ${METHOD_WORDS[bill.method] ?? bill.method}`}</span><span>{rupees(bill.total)}</span></p>
+      <p className="kot-c kot-s">Collect each order from its stall with this bill.</p>
+      {job.staffName && <p className="kot-c kot-s">Billed by {job.staffName}</p>}
     </section>
   );
 }
@@ -103,22 +172,26 @@ const PRINT_CSS = `
 /**
  * `print(job)` renders the ticket(s) into a print-only node and opens the print dialog; `node` must be
  * rendered somewhere by the screen using it. Copies print as separate tickets (one cut each).
+ * `printAll` sends several tickets in ONE print job (a food-counter bill: the customer's copy, then a
+ * kitchen ticket per stall), because browsers drop print dialogs opened one after another.
  */
 export function useKotPrinter() {
-  const [job, setJob] = useState<KotJob | null>(null);
-  const print = useCallback((next: KotJob) => {
-    flushSync(() => setJob(next));
+  const [jobs, setJobs] = useState<PrintJob[] | null>(null);
+  const printAll = useCallback((next: PrintJob[]) => {
+    if (!next.length) return;
+    flushSync(() => setJobs(next));
     window.print();
   }, []);
+  const print = useCallback((next: KotJob) => printAll([{ kot: next }]), [printAll]);
   const node =
-    job && typeof document !== "undefined"
+    jobs && typeof document !== "undefined"
       ? createPortal(
           <div id="kot-print-root" aria-hidden>
             <style>{PRINT_CSS}</style>
-            {Array.from({ length: Math.max(1, job.booth.kotCopies) }, (_, i) => <Ticket key={i} job={job} copy={i + 1} />)}
+            {jobs.flatMap((j, n) => ("bill" in j ? [<BillTicket key={`b${n}`} job={j.bill} />] : Array.from({ length: Math.max(1, j.kot.booth.kotCopies) }, (_, i) => <Ticket key={`${n}-${i}`} job={j.kot} copy={i + 1} />)))}
           </div>,
           document.body,
         )
       : null;
-  return { print, node };
+  return { print, printAll, node };
 }

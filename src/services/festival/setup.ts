@@ -335,9 +335,9 @@ async function boothOf(listingId: string, boothId: string): Promise<Booth> {
 async function checkedBooth(listingId: string, b: Pick<Booth, "name" | "type" | "itemKey" | "allowCustomAmount" | "active"> & Partial<Pick<Booth, "gstRate" | "gstInclusive" | "kotMode" | "kotCopies" | "receiptMode" | "creditsPerTap" | "buyWhenShort">> & { vendor?: Parameters<typeof tidyVendor>[0] }, checkItem = true) {
   // GST only applies where money is taken: food and drinks booths.
   const fnb = b.type === "fnb";
-  const out = { ...b, itemKey: b.type === "activity" ? b.itemKey : null, allowCustomAmount: fnb ? b.allowCustomAmount : false, gstRate: fnb ? b.gstRate ?? 0 : 0, gstInclusive: fnb ? b.gstInclusive ?? true : true, vendor: fnb ? tidyVendor(b.vendor) : null, kotMode: fnb ? b.kotMode ?? "off" : "off", kotCopies: fnb ? b.kotCopies ?? 1 : 1,
+  const out = { ...b, itemKey: b.type === "activity" ? b.itemKey : null, allowCustomAmount: fnb ? b.allowCustomAmount : false, gstRate: fnb ? b.gstRate ?? 0 : 0, gstInclusive: fnb ? b.gstInclusive ?? true : true, vendor: fnb ? tidyVendor(b.vendor) : null, kotMode: fnb || b.type === "billing" ? b.kotMode ?? "off" : "off", kotCopies: fnb ? b.kotCopies ?? 1 : 1,
     // Receipts where money or tickets change hands; tap settings where a tap takes credits (gates and event stalls).
-    receiptMode: b.type === "topup" || b.type === "desk" ? b.receiptMode ?? "off" : "off",
+    receiptMode: b.type === "topup" || b.type === "desk" || b.type === "billing" ? b.receiptMode ?? "off" : "off",
     creditsPerTap: b.type === "gate" || b.type === "activity" ? b.creditsPerTap ?? 1 : 1,
     // A stall sells its own add-on on the tap unless told not to; a gate refuses unless told to sell.
     buyWhenShort: b.type === "activity" ? b.buyWhenShort ?? true : b.type === "gate" ? b.buyWhenShort ?? false : false,

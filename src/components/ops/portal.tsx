@@ -16,6 +16,8 @@ import { Kbd, KEYBOARD_ONLY, roveArrows, ShortcutProvider, useOpenShortcutHelp, 
 import { cn } from "@/lib/utils";
 import { OpsNavProvider, type OpsNav, type OpsView } from "./nav";
 import { BillsScreen } from "./screens/bills";
+import { FoodCounterScreen } from "./screens/food-counter";
+import { FoodOrdersScreen } from "./screens/food-orders";
 import { BoxOfficeScreen } from "./screens/box-office";
 import { ChargeScreen } from "./screens/charge";
 import { IssueScreen } from "./screens/issue";
@@ -27,11 +29,12 @@ import { ShiftScreen } from "./screens/shift";
 import { TopupScreen } from "./screens/topup";
 import { TransactionsScreen } from "./screens/transactions";
 import { UseCreditScreen } from "./screens/use-credit";
+import { RedeemScreen } from "./screens/redeem";
 import { OpsLogout } from "./logout";
 import { clock } from "./ui";
 
-const TAB_ICON: Record<OpsTab, LucideIcon> = { boxoffice: Store, tap: DoorOpen, scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, bills: ReceiptText, transactions: ArrowLeftRight, lookup: Search, shift: ClipboardList };
-const BOOTH_WORD: Record<BoothType, string> = { gate: "Entry gate", desk: "Box office", topup: "Recharge", fnb: "Food & drinks", activity: "Event stall" };
+const TAB_ICON: Record<OpsTab, LucideIcon> = { boxoffice: Store, tap: DoorOpen, scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, bills: ReceiptText, transactions: ArrowLeftRight, lookup: Search, shift: ClipboardList, bill: Utensils, orders: ReceiptText, redeem: Ticket };
+const BOOTH_WORD: Record<BoothType, string> = { gate: "Entry gate", desk: "Box office", topup: "Recharge", fnb: "Food & drinks", activity: "Event stall", billing: "Food billing" };
 
 export function OpsPortal({ listingId }: { listingId: string }) {
   return (
@@ -65,7 +68,10 @@ function LoadScreen({ load }: { load: OpsLoad }) {
 
 function Shell() {
   const { state, booth, setBooth, can, online, canPay, updatedAt, listingId, locked } = useOps();
-  const tabs = useMemo(() => tabsFor(booth?.type ?? null, state.me.permissions, state.wallet.enabled, state.entryMode), [booth?.type, state.me.permissions, state.wallet.enabled, state.entryMode]);
+  const tabs = useMemo(
+    () => tabsFor(booth?.type ?? null, state.me.permissions, { walletEnabled: state.wallet.enabled, entryMode: state.entryMode, cardsInUse: state.cardsInUse, foodCounter: state.hasFoodCounter }),
+    [booth?.type, state.me.permissions, state.wallet.enabled, state.entryMode, state.cardsInUse, state.hasFoodCounter],
+  );
   // `n` remounts the screen on every navigation, so it always starts clean with what it was opened with.
   const [at, setAt] = useState<{ view: OpsView | null; n: number; boothId: string | null }>({ view: null, n: 0, boothId: null });
   // A view chosen at another booth doesn't carry over when the booth is switched.
@@ -113,8 +119,8 @@ function Shell() {
     <CardReaderProvider
       fallback={{
         // A card read on a screen that doesn't take it: the gate's Entry screen where there is one, else Card lookup.
-        card: (uid) => (locked ? toast.warning(WAIT) : booth?.type === "gate" && tabs.includes("tap") ? go({ tab: "tap", uid }) : can("lookup") ? go({ tab: "lookup", uid }) : toast.error(need("lookup"))),
-        ticket: (code) => (locked ? toast.warning(WAIT) : can("scan") ? go({ tab: "scan", code }) : toast.error(need("scan"))),
+        card: (uid) => (locked ? toast.warning(WAIT) : !state.cardsInUse ? toast.message("Tap cards aren't used at this event") : booth?.type === "gate" && tabs.includes("tap") ? go({ tab: "tap", uid }) : can("lookup") ? go({ tab: "lookup", uid }) : toast.error(need("lookup"))),
+        ticket: (code) => (locked ? toast.warning(WAIT) : tabs.includes("redeem") ? go({ tab: "redeem", code }) : can("scan") ? go({ tab: "scan", code }) : toast.error(need("scan"))),
       }}
       onUnreadable={() => toast.error("Couldn't read that. Try again.")}
     >
@@ -229,6 +235,12 @@ function Screen({ view }: { view: OpsView }) {
       return <TransactionsScreen />;
     case "lookup":
       return <LookupScreen uid={view.uid} />;
+    case "redeem":
+      return <RedeemScreen code={view.code} />;
+    case "bill":
+      return <FoodCounterScreen />;
+    case "orders":
+      return <FoodOrdersScreen />;
     case "shift":
       return <ShiftScreen />;
   }

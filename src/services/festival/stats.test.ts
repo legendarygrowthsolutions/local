@@ -604,7 +604,7 @@ describe("entry on the card", () => {
   beforeAll(async () => {
     before = await festivalStats(L, {}, NOW);
     beforeAll3 = await festivalStats(L, { day: D3 }, NOW);
-    expect(await applyWinterCarnivalSetup(rootDb())).not.toHaveLength(0);
+    expect(await applyWinterCarnivalSetup(rootDb(), "card")).not.toHaveLength(0);
     const deskCtx = (await resolveOpsContext(desk, L))!;
     const gateCtx = (await resolveOpsContext(gate, L))!;
     const ownerCtx = (await resolveOpsContext(owner, L))!;

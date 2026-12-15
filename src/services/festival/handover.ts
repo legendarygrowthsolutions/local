@@ -33,9 +33,10 @@ export async function handover(ctx: OpsContext, day: string | null | undefined, 
   const date = day || opsDay(now);
   const listingId = ctx.listing.id;
   const own = ctx.permissions.includes("stats") ? undefined : ctx.user.id;
-  const [ledger, sales] = await Promise.all([
+  const [ledger, sales, foodBills] = await Promise.all([
     repo.festival.ledger.listByListing(listingId, { day: date, operatorId: own }),
     repo.festival.opsEvents.listByListing(listingId, { kind: "sale", operatorId: own }),
+    repo.festival.foodBills.listByListing(listingId, { day: date, operatorId: own }),
   ]);
   const rows = new Map<string, OpsHandoverRow>();
   const row = (operatorId: string, boothId: string | null) => {
@@ -64,6 +65,17 @@ export async function handover(ctx: OpsContext, day: string | null | undefined, 
     } else r.complimentary = r2(r.complimentary + num(s.data?.value));
     r.count++;
   }
+  // Food-counter bills: the money with whoever took it; a cancelled bill comes back out for whoever handed it back, on that day.
+  const food = (operatorId: string, boothId: string, method: Money, amount: number, made: boolean) => {
+    const r = row(operatorId, boothId);
+    r[method] = r2(r[method] + amount);
+    r.foodSales = r2((r.foodSales ?? 0) + amount);
+    if (made) r.count++;
+  };
+  for (const b of foodBills) {
+    if (b.day === date && (!own || b.operatorId === own)) food(b.operatorId, b.boothId, b.method, b.total, true);
+    if (b.refund && b.refund.day === date && (!own || b.refund.operatorId === own)) food(b.refund.operatorId, b.boothId, b.method, -b.total, false);
+  }
   const names = await opsNames(ctx, [...rows.values()].map((r) => r.operatorId));
   return [...rows.values()]
     .map((r) => ({ ...r, operatorName: names.operator(r.operatorId), boothName: names.booth(r.boothId) }))
@@ -74,7 +86,7 @@ const LEDGER_WORDS: Record<LedgerEntry["type"], string> = {
   card_fee: "Card fee", topup: "Top-up", comp_topup: "Complimentary top-up", charge: "Charge", credit_load: "Credit loaded", credit_use: "Credit used",
   refund: "Refund", transfer_in: "Moved from old card", transfer_out: "Moved to new card", adjust: "Adjustment",
 };
-const EVENT_WORDS: Record<string, string> = { card_issued: "Card issued", card_blocked: "Card blocked", card_unblocked: "Card unblocked", card_replaced: "Card replaced", sale: "Counter sale" };
+const EVENT_WORDS: Record<string, string> = { card_issued: "Card issued", card_blocked: "Card blocked", card_unblocked: "Card unblocked", card_replaced: "Card replaced", sale: "Counter sale", food_discount: "Discount by hand on a food bill", food_refund: "Food bill cancelled" };
 const itemList = (items: { name: string; qty: number }[] | null | undefined) => (items?.length ? items.map((i) => `${i.qty} × ${i.name}`).join(", ") : "");
 
 /**

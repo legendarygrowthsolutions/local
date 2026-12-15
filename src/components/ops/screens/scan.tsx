@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { describeOpsError, isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
+import { TicketsBought } from "../boxoffice/parts";
 import { classifyRead } from "@/lib/ops/reader";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
@@ -171,6 +172,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   const canTopup = can("topup") && state.wallet.enabled;
   const guestExtras = guest && (
     <>
+      <TicketsBought tickets={guest.tickets} />
       {(guest.addons.length > 0 || guest.entries.length > (entryOnCard(mode) ? 0 : 1)) && (
         <Card>
           <SectionTitle>Bought</SectionTitle>
@@ -180,14 +182,14 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
                 <span className={cn("min-w-0", !e.validToday && "text-muted")}>{e.qty} × {entitlementLine(e)}</span>
                 <span className="shrink-0 text-right text-sm font-semibold">
                   {e.remaining > 0 ? <span className="text-free">{e.remaining} unused</span> : <span className="text-muted">none left</span>}
-                  {e.used > 0 && <span className="block font-normal text-muted">{e.used} {e.kind === "entry" ? (byQr ? (entryOnCard(mode) ? "entered / on card" : "entered") : "on card") : "used / on card"}</span>}
+                  {e.used > 0 && <span className="block font-normal text-muted">{e.used} {e.kind === "entry" ? (byQr ? (entryOnCard(mode) ? "entered / on card" : "entered") : "on card") : state.cardsInUse ? "used / on card" : "used"}</span>}
                 </span>
               </li>
             ))}
           </ul>
         </Card>
       )}
-      {guest.cards.length > 0 ? (
+      {!state.cardsInUse ? null : guest.cards.length > 0 ? (
         <Card>
           <SectionTitle>Cards</SectionTitle>
           <ul className="flex flex-col gap-2">
@@ -321,7 +323,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
           <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">
             <ScanLine className="size-10 text-brand" aria-hidden />
             <p className="font-display text-2xl font-medium">Ready to scan</p>
-            <p className="text-base text-muted">{byQr ? "Scan a ticket QR or tap the guest's card" : "Scan a ticket QR to see what the guest holds. Entry is by tap card at this event."}</p>
+            <p className="text-base text-muted">{byQr ? (state.cardsInUse ? "Scan a ticket QR or tap the guest's card" : "Scan a ticket QR") : "Scan a ticket QR to see what the guest holds. Entry is by tap card at this event."}</p>
           </Card>
         )}
       </div>

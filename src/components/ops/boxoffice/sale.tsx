@@ -217,7 +217,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
           <Card className="flex flex-col gap-3">
             <SectionTitle>Walk-in</SectionTitle>
             <Field ref={nameBox} label="Name" value={name} onChange={(e) => onWalkIn({ name: e.target.value, phone })} maxLength={80} autoComplete="off" />
-            <Field ref={phoneBox} label="Mobile (needed for a card)" value={phone} onChange={(e) => onWalkIn({ name, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} inputMode="numeric" autoComplete="off" />
+            <Field ref={phoneBox} label={state.cardsInUse ? "Mobile (needed for a card)" : "Mobile (optional, for member discounts)"} value={phone} onChange={(e) => onWalkIn({ name, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} inputMode="numeric" autoComplete="off" />
           </Card>
         )}
         <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />

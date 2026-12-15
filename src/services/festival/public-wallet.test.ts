@@ -43,7 +43,7 @@ async function guestWithCard() {
 }
 
 beforeAll(async () => {
-  await seedFestivalDemo(rootDb(), { setup: "winter" });
+  await seedFestivalDemo(rootDb(), { setup: "card" });
   desk = (await resolveOpsContext(await makeUser({ phone: D.staff.desk.phone, name: "Dev" }), L))!;
 });
 

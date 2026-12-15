@@ -15,7 +15,9 @@ export type OpsView =
   | { tab: "sell"; guest?: OpsBookingView | null }
   | { tab: "topup"; uid?: string }
   | { tab: "lookup"; uid?: string }
-  | { tab: "charge" | "use" | "menu" | "bills" | "transactions" | "shift" };
+  /** An event stall at an event without tap cards; `code` = a ticket read before the screen was open. */
+  | { tab: "redeem"; code?: string }
+  | { tab: "charge" | "use" | "menu" | "bills" | "transactions" | "shift" | "bill" | "orders" };
 
 export interface OpsNav {
   view: OpsView;

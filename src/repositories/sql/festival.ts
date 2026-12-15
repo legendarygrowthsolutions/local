@@ -1,5 +1,5 @@
 import "server-only";
-import { normaliseCardUid, type FestivalConfig, type LedgerEntry, type Listing, type TicketType } from "@/contracts";
+import { normaliseCardUid, type FestivalConfig, type FoodBill, type LedgerEntry, type Listing, type TicketType } from "@/contracts";
 import { sql } from "kysely";
 import { db, dialectName, withTransaction } from "@/db/client";
 import * as M from "@/db/mappers";
@@ -426,6 +426,50 @@ export const festivalRepository: FestivalRepository = {
     },
   },
 
+  foodBills: {
+    insert: async (bill) => {
+      await db().insertInto("foodBills").values(M.foodBillToRow(bill)).execute();
+      if (bill.parts.length) await db().insertInto("foodBillParts").values(bill.parts.map((p) => M.foodBillPartToRow(p, bill))).execute();
+      return bill;
+    },
+    byId: async (id) => {
+      const r = await db().selectFrom("foodBills").selectAll().where("id", "=", id).executeTakeFirst();
+      return r ? (await withParts([r]))[0] : null;
+    },
+    refund: (id, r) =>
+      withTransaction(async () => {
+        // One conditional statement decides who cancels it: a second attempt updates nothing.
+        const res = await db().updateTable("foodBills").set({ refundedAt: r.at, refundNote: r.note, refundedBy: r.operatorId, refundDay: r.day }).where("id", "=", id).where("refundedAt", "is", null).executeTakeFirst();
+        if (Number(res.numUpdatedRows) === 0) return false;
+        await db().updateTable("foodBillParts").set({ refunded: 1 }).where("billId", "=", id).execute();
+        return true;
+      }),
+    listByListing: async (listingId, f = {}) => {
+      let q = db().selectFrom("foodBills").selectAll().where("listingId", "=", listingId);
+      if (f.day) q = q.where((eb) => eb.or([eb("day", "=", f.day!), eb("refundDay", "=", f.day!)]));
+      if (f.operatorId) q = q.where((eb) => eb.or([eb("operatorId", "=", f.operatorId!), eb("refundedBy", "=", f.operatorId!)]));
+      return withParts(await q.orderBy("createdAt").orderBy("id").execute());
+    },
+    page: async (listingId, f) => {
+      let q = db().selectFrom("foodBills").selectAll().where("listingId", "=", listingId);
+      if (f.counterId) q = q.where("boothId", "=", f.counterId);
+      if (f.stallId) q = q.where("id", "in", db().selectFrom("foodBillParts").select("billId").where("boothId", "=", f.stallId));
+      if (f.day) q = q.where("day", "=", f.day);
+      // One booth's bills for a day (or the event): small enough to search and page here, the same on every database.
+      const all = await withParts(await q.orderBy("createdAt", "desc").orderBy("billNo", "desc").orderBy("id").execute());
+      const mine = (b: FoodBill) => (f.stallId ? b.parts.filter((p) => p.boothId === f.stallId) : b.parts);
+      const text = (f.q ?? "").trim().toLowerCase();
+      const digits = /^\d+$/.test(text);
+      const hit = (b: FoodBill) => {
+        if (!text) return true;
+        if (digits) return String(b.billNo) === text || mine(b).some((p) => String(p.orderNo) === text) || (text.length >= 4 && (b.phone ?? "").includes(text));
+        return [b.guestName, b.note, b.manual?.note, ...mine(b).flatMap((p) => p.items.map((i) => i.name))].some((v) => (v ?? "").toLowerCase().includes(text));
+      };
+      const rows = all.filter((b) => hit(b) && (f.status === "paid" ? !b.refund : f.status === "refunded" ? !!b.refund : true));
+      return { bills: rows.slice(f.offset, f.offset + f.limit), total: rows.length, all };
+    },
+  },
+
   opsEvents: {
     insert: async (e) => {
       await db().insertInto("opsEvents").values(M.opsEventToRow(e)).execute();
@@ -441,6 +485,15 @@ export const festivalRepository: FestivalRepository = {
     },
   },
 };
+
+/** Bills with their parts attached (one extra read for the lot). */
+async function withParts(rows: Database["foodBills"][]): Promise<FoodBill[]> {
+  if (!rows.length) return [];
+  const parts: Database["foodBillParts"][] = [];
+  const ids = rows.map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 500) parts.push(...(await db().selectFrom("foodBillParts").selectAll().where("billId", "in", ids.slice(i, i + 500)).execute()));
+  return rows.map((r) => M.foodBillFromRow(r, parts));
+}
 
 type ListingExtras = Pick<Repository["listings"], "setFestival" | "opsVersion" | "bumpOpsVersion" | "ticketTypeById" | "insertTicketType" | "updateTicketType" | "removeTicketType">;
 

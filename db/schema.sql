@@ -42,6 +42,10 @@ CREATE TABLE "entitlements" ("id" varchar(255) primary key, "listing_id" varchar
 
 CREATE TABLE "event_staff" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "phone" varchar(255) not null, "user_id" varchar(255), "name" varchar(255), "booth_ids" text, "permissions" text not null, "status" varchar(255) not null, "created_at" varchar(255) not null);
 
+CREATE TABLE "food_bill_parts" ("id" varchar(255) primary key, "bill_id" varchar(255) not null, "listing_id" varchar(255) not null, "booth_id" varchar(255) not null, "booth_name" varchar(255) not null, "order_no" integer not null, "items" text not null, "listed" integer not null, "discount" text, "tax" text, "total" integer not null, "day" varchar(255) not null, "created_at" varchar(255) not null, "refunded" integer default 0 not null);
+
+CREATE TABLE "food_bills" ("id" varchar(255) primary key, "listing_id" varchar(255) not null, "bill_no" integer not null, "booth_id" varchar(255) not null, "operator_id" varchar(255) not null, "phone" varchar(255), "guest_name" varchar(255), "booking_id" varchar(255), "method" varchar(255) not null, "listed" integer not null, "discount" integer default 0 not null, "manual" text, "total" integer not null, "note" varchar(255), "day" varchar(255) not null, "request_id" varchar(255) not null, "created_at" varchar(255) not null, "refunded_at" varchar(255), "refund_note" varchar(255), "refunded_by" varchar(255), "refund_day" varchar(255));
+
 CREATE TABLE "google_place_cache" ("google_place_id" varchar(255) primary key, "fields" varchar(255) not null, "payload" text not null, "fetched_at" varchar(255) not null);
 
 CREATE TABLE "guide_items" ("id" varchar(255) primary key, "guide_id" varchar(255) not null, "position" integer not null, "kind" varchar(255) not null, "listing_id" varchar(255), "venue_id" varchar(255), "name" varchar(255), "area_id" varchar(255), "address" text, "lat" double precision, "lng" double precision, "maps_url" text, "blurb" text not null, "image_media_id" varchar(255), constraint "guide_items_guide_id_fk" foreign key ("guide_id") references "guides" ("id") on delete cascade);
@@ -189,6 +193,14 @@ CREATE UNIQUE INDEX "event_staff_listing_phone_uq" on "event_staff" ("listing_id
 CREATE INDEX "event_staff_phone_idx" on "event_staff" ("phone");
 
 CREATE INDEX "event_staff_user_idx" on "event_staff" ("user_id");
+
+CREATE INDEX "food_bill_parts_bill_idx" on "food_bill_parts" ("bill_id");
+
+CREATE INDEX "food_bill_parts_booth_idx" on "food_bill_parts" ("booth_id", "created_at");
+
+CREATE INDEX "food_bills_booth_idx" on "food_bills" ("booth_id", "created_at");
+
+CREATE INDEX "food_bills_listing_idx" on "food_bills" ("listing_id", "day");
 
 CREATE INDEX "google_place_cache_fetched_idx" on "google_place_cache" ("fetched_at");
 

@@ -1,0 +1,259 @@
+"use client";
+
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { Camera, CameraOff, ScanLine } from "lucide-react";
+import type { OpsAddonFindResult, OpsAddonGuest, OpsAddonUseResult } from "@/contracts/festival";
+import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
+import { describeOpsError, opsFetch } from "@/lib/ops/api";
+import { useOps } from "@/lib/ops/context";
+import { classifyRead } from "@/lib/ops/reader";
+import { useCardReader } from "@/lib/ops/use-card-reader";
+import { useShortcut } from "@/lib/ops/use-shortcuts";
+import { useOpsAction } from "@/lib/ops/use-ops-action";
+import { cn } from "@/lib/utils";
+import { BigStepper, Card, ErrorNote, KeyButton, ManualEntry, MemberTags, PanelButton, PayBlocked, ResultPanel, SectionTitle, signal, UnsureRetry } from "../ui";
+
+const CAMERA_HINT: Record<CameraState, string> = {
+  idle: "Use the handheld scanner, or start the camera",
+  starting: "Starting the camera…",
+  scanning: "Point the camera at the ticket QR",
+  unsupported: "This browser can't scan with the camera. Use the scanner or type the code.",
+  denied: "Camera access is blocked. Allow it in the browser settings, or type the code.",
+  error: "Couldn't start the camera. Use the scanner or type the code.",
+};
+const CAMERA_KEY = "ops:camera";
+const noSub = () => () => {};
+const cameraWanted = () => {
+  try {
+    return window.localStorage.getItem(CAMERA_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+/** How long a green result stays up before the screen is ready for the next guest on its own. */
+const CLEAR_OK_MS = 4_000;
+const TONE = { ok: "ok", used: "warn", none: "warn", unpaid: "bad", invalid: "bad" } as const;
+const TITLE: Record<OpsAddonGuest["verdict"], string> = { ok: "Can use it", used: "Already used", none: "Nothing to use here", unpaid: "Not paid", invalid: "Not valid" };
+
+/**
+ * An event stall (a movie hall, a ride) at an event without tap cards: scan the guest's ticket QR (or type the
+ * booking code or their mobile number), see how many of this stall's add-on they have left, and take them.
+ * A scan only shows; "Use" takes. `code` = a ticket read before the screen was open.
+ */
+export function RedeemScreen({ code }: { code?: string } = {}) {
+  const { booth } = useOps();
+  if (!booth || booth.type !== "activity") return <ErrorNote error={new Error("Pick an event stall at the top to use tickets.")} />;
+  if (!booth.itemKey) return <ErrorNote error={new Error(`${booth.name} has no item set up. Ask the event manager.`)} />;
+  // Keyed on the booth, so switching stalls starts clean.
+  return <Redeem key={booth.id} code={code} />;
+}
+
+function Redeem({ code: initialCode }: { code?: string }) {
+  const { booth: maybeBooth, path, canPay } = useOps();
+  const booth = maybeBooth!;
+  const perUse = Math.min(20, Math.max(1, booth.creditsPerTap ?? 1));
+  const [found, setFound] = useState<OpsAddonGuest[] | null>(null);
+  const [guest, setGuest] = useState<OpsAddonGuest | null>(null);
+  const [qty, setQty] = useState(perUse);
+  const [done, setDone] = useState<OpsAddonUseResult | null>(null);
+  const use = useOpsAction<OpsAddonUseResult>();
+  const { reset: resetUse } = use;
+
+  const clear = () => {
+    setFound(null);
+    setGuest(null);
+    setDone(null);
+    setQty(perUse);
+    use.reset();
+  };
+  const show = (g: OpsAddonGuest) => {
+    setGuest(g);
+    setQty(Math.max(1, Math.min(perUse, g.available)));
+    signal(TONE[g.verdict]);
+  };
+
+  const find = useMutation({
+    mutationFn: (query: string) => opsFetch<OpsAddonFindResult>(path("addon", "find"), { body: { boothId: booth.id, query } }),
+    onSuccess: (r) => {
+      setDone(null);
+      use.reset();
+      setFound(r.guests);
+      if (r.guests.length === 1) show(r.guests[0]);
+      else setGuest(null);
+    },
+    onError: () => {
+      setFound(null);
+      setGuest(null);
+      signal("bad");
+    },
+  });
+  const { mutate: runFind } = find;
+  const lookup = (query: string) => {
+    if (use.busy) return void toast.message("Finish this guest first");
+    runFind(query);
+  };
+
+  useCardReader({ ticket: lookup, card: () => toast.message("Tap cards aren't used at this event. Scan the ticket QR."), block: true });
+
+  const { videoRef, state: cameraState, start: startCamera, stop: stopCamera } = useQrCamera((value) => {
+    const c = bookingCodeFromQr(value);
+    if (c) lookup(c);
+    else toast.error("That QR code isn't a ticket for this app");
+  });
+  const live = cameraState === "scanning" || cameraState === "starting";
+  const autoStart = useSyncExternalStore(noSub, cameraWanted, () => false);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (initialCode) runFind(initialCode);
+    if (autoStart) void startCamera();
+  }, [initialCode, runFind, autoStart, startCamera]);
+  const setCamera = (on: boolean) => {
+    try {
+      window.localStorage.setItem(CAMERA_KEY, on ? "1" : "0");
+    } catch {}
+    if (on) void startCamera();
+    else stopCamera();
+  };
+
+  // Green clears itself for the next guest; the next scan clears it sooner.
+  useEffect(() => {
+    if (!done) return;
+    const t = window.setTimeout(() => {
+      setDone((d) => (d === done ? null : d));
+      setGuest(null);
+      setFound(null);
+      resetUse();
+    }, CLEAR_OK_MS);
+    return () => window.clearTimeout(t);
+  }, [done, resetUse]);
+
+  const max = guest?.verdict === "ok" ? Math.min(20, guest.available) : 0;
+  const n = Math.max(1, Math.min(qty, max));
+  const take = () => {
+    if (!guest || !max || !canPay) return;
+    use.run(
+      path("addon", "use"),
+      { boothId: booth.id, bookingId: guest.bookingId, qty: n },
+      {
+        onSuccess: (r) => {
+          signal("ok");
+          setDone(r);
+        },
+        onError: () => signal("bad"),
+      },
+    );
+  };
+
+  const counting = max > 1 && !use.busy && !done;
+  useShortcut({ keys: ["+", "ArrowUp"], label: "Use one more", enabled: counting, run: () => setQty((q) => Math.min(max, q + 1)) });
+  useShortcut({ keys: ["-", "ArrowDown"], label: "Use one fewer", enabled: counting, run: () => setQty((q) => Math.max(1, Math.min(max, q) - 1)) });
+
+  const who = (g: OpsAddonGuest) => (
+    <div>
+      <p className="font-display text-3xl font-medium leading-tight">{g.name}</p>
+      <p className="text-base opacity-95">{g.phone ? `${g.phone} · ` : ""}<span className="font-mono">{g.bookingCode}</span></p>
+      <MemberTags tags={g.memberTags} onDark className="mt-1.5" />
+    </div>
+  );
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2 md:items-start">
+      <div className={cn("flex flex-col gap-3", (guest || done) && "order-last md:order-none")}>
+        <div className={cn("relative overflow-hidden rounded-[28px] bg-feature", live ? "aspect-[4/3] max-h-[44dvh] w-full" : "h-40")}>
+          <video ref={videoRef} muted playsInline className={cn("absolute inset-0 size-full object-cover", live ? "opacity-100" : "opacity-0")} aria-hidden />
+          {!live && <ScanLine className="absolute left-1/2 top-6 size-12 -translate-x-1/2 text-white/25" aria-hidden />}
+          <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-4 text-center text-white">
+            <p className="text-base [text-shadow:0_1px_4px_rgba(0,0,0,.6)]" aria-live="polite">{find.isPending ? "Checking…" : CAMERA_HINT[cameraState]}</p>
+            <KeyButton variant="onDark" size="lg" className="h-12" shortcut="v" onClick={() => setCamera(!live)} disabled={cameraState === "unsupported"}>
+              {live ? <><CameraOff className="size-5" /> Stop camera</> : <><Camera className="size-5" /> Scan with camera</>}
+            </KeyButton>
+          </div>
+        </div>
+        <ManualEntry
+          label="Type booking code or mobile"
+          placeholder="Booking code (LCL…) or mobile number"
+          button="Find"
+          shortcut={["/", "b"]}
+          onSubmit={(v) => {
+            const read = classifyRead(v);
+            lookup(read?.kind === "ticket" ? read.code : v.replace(/^LOCAL:/i, ""));
+          }}
+        />
+        {find.error && <ErrorNote error={find.error} permission="charge" />}
+        <PayBlocked />
+      </div>
+
+      <div className="flex flex-col gap-3" aria-live="polite">
+        {done ? (
+          <ResultPanel tone="ok" title={`Used ${done.taken.qty}`} sub={done.guest.name} big={`${done.taken.qty} × ${done.taken.label}`}>
+            <MemberTags tags={done.guest.memberTags} onDark />
+            <p className="text-lg font-semibold">{done.guest.available > 0 ? `${done.guest.available} left on this ticket` : "None left on this ticket"}</p>
+            <PanelButton autoFocus shortcut={["Enter", "Escape"]} onClick={clear}>Next guest</PanelButton>
+          </ResultPanel>
+        ) : use.unsure || (use.state.status === "pending" && use.state.attempts > 1) ? (
+          <UnsureRetry action={use} what="the use" />
+        ) : guest ? (
+          <>
+            <ResultPanel tone={TONE[guest.verdict]} title={TITLE[guest.verdict]} sub={guest.message}>
+              {who(guest)}
+              {use.error && <p role="alert" className="rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">{describeOpsError(use.error, "charge")}</p>}
+              {max > 0 && (
+                <>
+                  {max > 1 && (
+                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface p-2 pl-4 text-ink">
+                      <span className="text-lg font-semibold">How many now?</span>
+                      <BigStepper value={n} min={1} max={max} onChange={setQty} label="to use" />
+                    </div>
+                  )}
+                  <PanelButton className="h-20 text-2xl font-semibold" autoFocus shortcut="Enter" loading={use.pending} disabled={!canPay} onClick={take}>
+                    Use {n} · {booth.name}
+                  </PanelButton>
+                </>
+              )}
+              <KeyButton size="lg" block variant="ghost" className="h-12 text-current hover:bg-white/15" shortcut="Escape" disabled={use.pending} onClick={clear}>
+                Next guest
+              </KeyButton>
+            </ResultPanel>
+            {guest.lines.length > 0 && (
+              <Card>
+                <SectionTitle>{booth.name} on this ticket</SectionTitle>
+                <ul className="flex flex-col divide-y divide-line text-base">
+                  {guest.lines.map((l, i) => (
+                    <li key={i} className="flex items-center justify-between gap-3 py-2">
+                      <span className={cn("min-w-0", !l.validToday && "text-muted")}>{l.qty} × {l.label} · {l.dayLabel ?? "any day"}</span>
+                      <span className="shrink-0 text-sm font-semibold">{l.remaining > 0 ? <span className={l.validToday ? "text-free" : "text-muted"}>{l.remaining} unused</span> : <span className="text-muted">none left</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </>
+        ) : found && found.length > 1 ? (
+          <Card>
+            <SectionTitle>{found.length} guests with that number. Pick one.</SectionTitle>
+            <ul className="flex flex-col gap-2">
+              {found.map((g) => (
+                <li key={g.bookingId}>
+                  <button type="button" onClick={() => show(g)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl bg-field px-3 py-2 text-left text-base">
+                    <span className="min-w-0"><span className="block truncate font-semibold">{g.name}</span><span className="font-mono text-sm text-muted">{g.bookingCode}</span></span>
+                    <span className={cn("shrink-0 text-sm font-semibold", g.verdict === "ok" ? "text-free" : "text-muted")}>{g.verdict === "ok" ? `${g.available} left` : TITLE[g.verdict]}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : (
+          <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">
+            <ScanLine className="size-10 text-brand" aria-hidden />
+            <p className="font-display text-2xl font-medium">Ready to scan</p>
+            <p className="text-base text-muted">Scan the guest&apos;s ticket QR to use their {booth.name}</p>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

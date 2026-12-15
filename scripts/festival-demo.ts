@@ -1,7 +1,8 @@
 /**
  * Add the demo festival ("Winter Carnival") to the development database.
  *   npm run festival:demo
- *   npm run festival:winter                      (also switches an already-loaded carnival to how the event runs now)
+ *   npm run festival:winter                      (also switches an already-loaded carnival to how the event runs now: no tap cards)
+ *   npm run festival:demo -- --apply-setup=card  (switches it to the tap-card setup instead)
  *   npm run festival:demo -- --first-day=today   (a rehearsal: Day 1 is today; use a separate DATABASE_URL)
  *
  * Safe on a database that already has data: applies pending migrations, then inserts only the demo
@@ -31,14 +32,15 @@ async function main() {
     const added = await seedFestivalDemo(db, { setup: "winter", firstDay });
     const total = Object.values(added).reduce((s, n) => s + n, 0);
     console.log(total ? `added: ${Object.entries(added).filter(([, n]) => n).map(([t, n]) => `${n} ${t}`).join(", ")}` : "demo festival already loaded; nothing to add");
-    // `--apply-setup`: also switch a carnival loaded earlier over to how the event runs now (entry on the card,
-    // wallet page, gates and stalls that refuse rather than sell, receipts). Only those settings change.
-    if (process.argv.includes("--apply-setup")) {
-      const changed = await applyWinterCarnivalSetup(db);
+    // `--apply-setup`: also switch a carnival loaded earlier over to how the event runs now (no tap cards, QR entry,
+    // a food billing counter). `--apply-setup=card` switches it to the tap-card setup instead. Only settings change.
+    const apply = process.argv.find((x) => x === "--apply-setup" || x.startsWith("--apply-setup="));
+    if (apply) {
+      const changed = await applyWinterCarnivalSetup(db, apply.endsWith("=card") ? "card" : "winter");
       console.log(changed.length ? `setup applied:\n  - ${changed.join("\n  - ")}` : "setup already as the event runs; nothing to change");
     }
     console.log(`Winter Carnival: listing ${FESTIVAL_DEMO.listingId}, /nagpur/e/${FESTIVAL_DEMO.slug}, ${firstDay ? `4 days from ${firstDay} (rows already there keep their dates)` : "23-26 Dec 2026"}`);
-    console.log(`sign in (dev login codes) as: manager ${FESTIVAL_DEMO.ownerPhone} · gate ${FESTIVAL_DEMO.staff.gate.phone} · desk ${FESTIVAL_DEMO.staff.desk.phone} · food & activities ${FESTIVAL_DEMO.staff.booth.phone}`);
+    console.log(`sign in (dev login codes) as: manager ${FESTIVAL_DEMO.ownerPhone} · gate ${FESTIVAL_DEMO.staff.gate.phone} · desk ${FESTIVAL_DEMO.staff.desk.phone} · food stalls ${FESTIVAL_DEMO.staff.booth.phone} · food billing counter ${FESTIVAL_DEMO.staff.billing.phone}`);
   } finally {
     await db.destroy();
   }

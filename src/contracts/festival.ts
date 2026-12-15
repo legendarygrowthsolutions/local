@@ -163,9 +163,11 @@ export type Redemption = z.infer<typeof RedemptionSchema>;
  * - `topup`: the recharge counter. Adds money to cards; can print a receipt for each addition (`receiptMode`).
  * - `fnb`: charges money from cards for menu items (or a typed amount when `allowCustomAmount`).
  * - `activity`: an event stall. A tap takes `creditsPerTap` credits of `itemKey` (Movie Night, Go-Karting) from the card, or refuses.
+ * - `billing`: the central food billing counter. Takes one order across every food stall's menu, takes the money
+ *   (cash / UPI / card machine), and prints one kitchen ticket per stall. Needs no tap cards.
  * Types describe the default screen; what an operator may actually do is set by their permissions.
  */
-export const BoothTypeSchema = z.enum(["gate", "desk", "topup", "fnb", "activity"]);
+export const BoothTypeSchema = z.enum(["gate", "desk", "topup", "fnb", "activity", "billing"]);
 export type BoothType = z.infer<typeof BoothTypeSchema>;
 
 const text = (max: number) => z.string().trim().max(max).nullable();
@@ -207,7 +209,7 @@ export const BoothSchema = z.object({
   kotMode: KotModeSchema,
   /** `fnb` booths: tickets per print (1–3), e.g. one for the kitchen and one for the customer. */
   kotCopies: z.number().int().min(1).max(3),
-  /** `topup` and `desk` booths: a receipt for each top-up / sale. Off, a Print button after each one, or print straight away. */
+  /** `topup`, `desk` and `billing` booths: a receipt for each top-up / sale. Off, a Print button after each one, or print straight away. */
   receiptMode: KotModeSchema,
   /** `gate` and `activity` booths: how many credits one tap takes by default (the operator can change it before the tap). */
   creditsPerTap: z.number().int().min(1).max(20),
@@ -232,7 +234,7 @@ export const BoothItemSchema = z.object({
 });
 export type BoothItem = z.infer<typeof BoothItemSchema>;
 
-export const OPS_PERMISSIONS = ["scan", "issue_card", "sell", "topup", "comp_topup", "charge", "menu", "refund", "lookup", "stats"] as const;
+export const OPS_PERMISSIONS = ["scan", "issue_card", "sell", "topup", "comp_topup", "charge", "bill", "discount", "menu", "refund", "lookup", "stats"] as const;
 export const OpsPermissionSchema = z.enum(OPS_PERMISSIONS);
 export type OpsPermission = z.infer<typeof OpsPermissionSchema>;
 export const OPS_PERMISSION_LABELS: Record<OpsPermission, string> = {
@@ -242,6 +244,8 @@ export const OPS_PERMISSION_LABELS: Record<OpsPermission, string> = {
   topup: "Top up cards",
   comp_topup: "Give complimentary top-ups",
   charge: "Charge cards",
+  bill: "Bill food orders at the billing counter",
+  discount: "Give a discount by hand on a food bill",
   menu: "Add and edit menu items at their booth",
   refund: "Refund a charge at any booth",
   lookup: "Look up card balance and history",
@@ -453,7 +457,19 @@ export interface OpsState {
   entryMode: EntryMode;
   /** Item keys that are admission (the event's entry tickets): their dated purses are what a gate takes. */
   entryItemKeys: string[];
+  /**
+   * Tap cards are part of this event right now: the event's wallet switch is on.
+   * False = an event run without cards: no card screens anywhere, and nothing is "put on a card". Cards issued
+   * before it was switched off stay stored with their balances, and every card screen returns when it is switched back on.
+   */
+  cardsInUse: boolean;
+  /** The event has an active billing counter: food stalls get the orders it takes for them. */
+  hasFoodCounter: boolean;
+  /** For operators who bill food orders (`bill`): every active food stall with its active menu, whichever booths they are assigned to. Empty otherwise. */
+  foodStalls: FoodStall[];
 }
+/** A food stall as the billing counter needs it: what it sells, its GST and how its kitchen tickets print. */
+export type FoodStall = Pick<Booth, "id" | "name" | "gstRate" | "gstInclusive" | "vendor" | "kotMode" | "kotCopies"> & { items: BoothItem[] };
 
 export const OpsScanSchema = z.object({ code: z.string().trim().min(3).max(80), boothId: z.string().max(60).nullable().optional() });
 
@@ -475,6 +491,17 @@ export interface OpsFindGuestResult {
 /** Give (`on`) or remove a member tag for a guest by their booking (no card needed). */
 export const OpsGuestTagSchema = z.object({ tag: z.string().trim().min(2).max(30), on: z.boolean() });
 
+/** One ticket line of a guest's bookings, as bought: "1 × Event Membership", "2 × Entry · Day 1". */
+export interface OpsTicketLine {
+  name: string;
+  kind: TicketKind;
+  /** The day it is for; null = every day (a pass). */
+  dayLabel: string | null;
+  qty: number;
+  /** Member tags this ticket gives its buyer, as shown ("VIP"). */
+  tags: string[];
+  bookingCode: string;
+}
 export interface OpsEntitlementView extends Entitlement { remaining: number; dayLabel: string | null; validToday: boolean }
 export interface OpsCardSummary { id: string; uid: string; status: WalletCard["status"]; holderName: string | null; cash: number }
 /** A guest at this event: the scanned booking plus everything from their other bookings for it. */
@@ -496,6 +523,8 @@ export interface OpsBookingView {
   entries: OpsEntitlementView[];
   addons: OpsEntitlementView[];
   cards: OpsCardSummary[];
+  /** What the guest bought, ticket by ticket (passes and memberships included), across their confirmed bookings. */
+  tickets: OpsTicketLine[];
 }
 export interface OpsScanResult {
   /** ok = can admit now; used = everyone already in today; no_entry_today; invalid = cancelled / not paid / not this event. */
@@ -566,6 +595,31 @@ export const OpsUseCreditSchema = z.object({ boothId: z.string().max(60), qty: z
 /** A credit use; `bought` = credits the card was short of, bought on the same tap with its money (else null). `taken` = what this tap took in all, and how many of that item are left for today. */
 export type OpsUseCreditResult = OpsCardView & { bought: { qty: number; unitPrice: number; amount: number } | null; taken?: { qty: number; label: string; leftToday: number } };
 
+/**
+ * An event stall at an event without tap cards: the guest shows their ticket QR (or says the booking code or their
+ * mobile number) and the stall takes units of its add-on straight from what they bought. Finding the guest changes
+ * nothing; `OpsAddonUseSchema` takes the units, exactly once per request.
+ */
+export const OpsAddonFindSchema = z.object({ boothId: z.string().max(60), query: z.string().trim().min(3).max(80) });
+export const OpsAddonUseSchema = z.object({ boothId: z.string().max(60), bookingId: z.string().max(60), qty: z.number().int().min(1).max(20), idempotencyKey: Idem });
+/** One guest at an event stall: only what the stall needs (no money, no cards). */
+export interface OpsAddonGuest {
+  bookingId: string;
+  bookingCode: string;
+  name: string;
+  phone: string;
+  memberTags: string[];
+  /** ok = units can be taken now; used = they had some for today and all are used; none = nothing of this stall's item for today; unpaid / invalid = see `message`. */
+  verdict: "ok" | "used" | "none" | "unpaid" | "invalid";
+  message: string;
+  /** Units of this stall's item that can be taken right now (today's, plus any-day ones from a pass or membership). */
+  available: number;
+  /** What they hold of this stall's item, every day, soonest first. */
+  lines: { label: string; dayLabel: string | null; qty: number; remaining: number; validToday: boolean }[];
+}
+export interface OpsAddonFindResult { item: string; guests: OpsAddonGuest[] }
+export interface OpsAddonUseResult { taken: { qty: number; label: string }; guest: OpsAddonGuest }
+
 export const OpsRefundSchema = z.object({ note: z.string().trim().min(2).max(200), idempotencyKey: Idem });
 export const OpsBlockCardSchema = z.object({ blocked: z.boolean(), note: Note });
 export const OpsReplaceCardSchema = z.object({ newUid: CardUidSchema, note: Note, idempotencyKey: Idem });
@@ -607,8 +661,122 @@ export const OpsCardHolderSchema = z.object({ phone: z.string().regex(/^[6-9]\d{
 export interface OpsChargeResult { entry: LedgerEntry; card: OpsCardView }
 export interface OpsSellResult { bookingId: string; code: string; total: number; card: OpsCardView | null; booking: OpsBookingView }
 
+// ---------------------------------------------------------------------------
+// Central food billing counter  (/api/ops/[listingId]/food/...)
+// ---------------------------------------------------------------------------
+
+/**
+ * One counter takes the order for every food stall and the money for it; each stall gets its own kitchen
+ * ticket (KOT) with its own order number. Nothing here touches a tap card: a bill is paid in real money.
+ *
+ * - A bill is split into one PART per stall: that stall's lines, its share of the discount, its GST and
+ *   its order number. Stall revenue, GST and discounts in the stats are the sum of its parts (and its card charges).
+ * - Discounts: the event's stall rules apply per stall exactly as at the stall itself. Member rules (VIP)
+ *   apply when the bill names a guest (mobile number or booking); the SERVER reads that guest's tags.
+ *   A discount typed by hand (`manual`) needs the `discount` permission and a reason, and replaces the rules.
+ * - Cancelling a bill (`refund`) voids all its parts; the counter hands the money back the way it was paid.
+ */
+export const FOOD_PAY_METHODS = ["cash", "upi", "card"] as const;
+export const FoodPayMethodSchema = z.enum(FOOD_PAY_METHODS);
+export type FoodPayMethod = z.infer<typeof FoodPayMethodSchema>;
+
+export const ManualDiscountSchema = z.object({
+  kind: z.enum(DISCOUNT_KINDS),
+  /** Percent (up to 100) or rupees off the whole bill. */
+  value: z.number().positive().max(100_000),
+  /** Why: shown on the bill and in the reports. */
+  note: z.string().trim().min(2, "Say why the discount is given").max(120),
+}).refine((d) => d.kind !== "pct" || d.value <= 100, "A percentage can't be more than 100");
+export type ManualDiscount = z.infer<typeof ManualDiscountSchema>;
+
+/** Who the bill is for, as said at the counter: a booking code (typed or scanned) or a 10-digit mobile number. Read-only. */
+export const OpsFoodGuestSchema = z.object({ query: z.string().trim().min(3).max(80) });
+export interface OpsFoodGuest {
+  by: "code" | "phone";
+  phone: string | null;
+  name: string | null;
+  /** Their booking for this event, when one was found. */
+  bookingId: string | null;
+  bookingCode: string | null;
+  /** Member tags with the organiser: keys (for pricing on the screen) and as shown. The server reads them again when billing. */
+  tagKeys: string[];
+  memberTags: string[];
+  /** What they bought for this event (empty when no booking). */
+  tickets: OpsTicketLine[];
+}
+
+export const OpsFoodBillSchema = z.object({
+  /** The billing counter taking the order. */
+  boothId: z.string().max(60),
+  items: z.array(z.object({ itemId: z.string().max(60), qty: z.number().int().min(1).max(99) })).min(1).max(80),
+  /** The guest, for member discounts: their number and/or booking. */
+  phone: z.string().regex(/^[6-9]\d{9}$/).optional(),
+  bookingId: z.string().max(60).optional(),
+  guestName: z.string().trim().max(80).optional(),
+  manual: ManualDiscountSchema.optional(),
+  method: FoodPayMethodSchema,
+  expectedTotal: z.number().min(0),
+  version: Version,
+  note: Note,
+  idempotencyKey: Idem,
+});
+
+export interface FoodBillPart {
+  id: string;
+  billId: string;
+  /** The stall that cooks it. */
+  boothId: string;
+  boothName: string;
+  /** The stall's own order number (the number on its kitchen ticket). */
+  orderNo: number;
+  items: LedgerLine[];
+  /** Lines at menu prices. */
+  listed: number;
+  discount: z.infer<typeof AppliedDiscountSchema> | null;
+  tax: LedgerTax | null;
+  total: number;
+}
+export interface FoodBill {
+  id: string;
+  listingId: string;
+  /** The counter's running bill number. */
+  billNo: number;
+  /** The billing counter. */
+  boothId: string;
+  operatorId: string;
+  phone: string | null;
+  guestName: string | null;
+  bookingId: string | null;
+  method: FoodPayMethod;
+  listed: number;
+  /** Everything taken off, across the parts. */
+  discount: number;
+  manual: ManualDiscount | null;
+  total: number;
+  note: string | null;
+  /** IST date. */
+  day: string;
+  requestId: string;
+  createdAt: string;
+  refund: { at: string; note: string | null; operatorId: string; day: string } | null;
+  parts: FoodBillPart[];
+}
+/** A bill as the staff screens show it. At a stall only that stall's part is included. */
+export type OpsFoodBill = Omit<FoodBill, "refund"> & {
+  boothName: string | null;
+  operatorName: string | null;
+  bookingCode: string | null;
+  memberTags: string[];
+  refund: { at: string; note: string | null; operatorName: string | null } | null;
+};
+export interface OpsFoodBillsPage {
+  bills: OpsFoodBill[]; total: number; page: number; pageSize: number;
+  /** The day's (or every day's) bills at this counter or stall, whatever the search: `sales` is net of cancelled bills. */
+  stats: { bills: number; gross: number; cancelledBills: number; cancelled: number; sales: number; byMethod: { method: FoodPayMethod; amount: number }[] };
+}
+
 /** What one operator should hand over for a day: money collected, by method. */
-export interface OpsHandoverRow { operatorId: string; operatorName: string | null; boothId: string | null; boothName: string | null; cash: number; upi: number; card: number; complimentary: number; counterSales: number; count: number }
+export interface OpsHandoverRow { operatorId: string; operatorName: string | null; boothId: string | null; boothName: string | null; cash: number; upi: number; card: number; complimentary: number; counterSales: number; /** Of the three money columns: food bills at a billing counter, net of bills this operator cancelled. */ foodSales?: number; count: number }
 
 // ---------------------------------------------------------------------------
 // Host setup API  (/api/host/festival/[listingId]/...)
@@ -724,6 +892,8 @@ export interface FestivalStats {
     byMethod: { method: string; amount: number; count: number }[];
     byDay: { day: string; label: string; loaded: number; spent: number }[];
   };
+  /** Food bills paid in money at a billing counter (never card charges). Net of cancelled bills. Left out when the event has none. */
+  foodCounter?: { bills: number; cancelled: number; revenue: number; gst: number; discounts: number; byMethod: { method: string; amount: number; count: number }[] };
   booths: { boothId: string; name: string; type: BoothType; /** The business running the stall and its GSTIN, when recorded. */ vendorName: string | null; gstin: string | null; charges: number; revenue: number; /** GST inside `revenue` (charges less refunds). */ gst: number; /** Discounts given (charges less refunds); `revenue` is already after them. */ discounts: number; topups: number; admits: number; topItems: { name: string; qty: number; revenue: number }[] }[];
   operators: OpsHandoverRow[];
 }

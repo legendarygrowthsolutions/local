@@ -4,6 +4,7 @@ import type {
   Area, Block, Booking, Category, City, EntityRating, Guide, GuideItem, Host, HostMember, JourneyTemplate, Listing, Place, PlaceClaim, RatingSummary, Resource, Review,
   ReviewTargetKind, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
+import type { FoodBill } from "@/contracts";
 import type {
   Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, LedgerEntry, LedgerType, OpsEvent, Redemption, WalletBalance, WalletCard,
 } from "@/contracts";
@@ -359,6 +360,7 @@ export interface FestivalRepository {
     byUser(userId: string, listingId?: string): Promise<WalletCard[]>;
     /** Oldest first. */
     listByListing(listingId: string): Promise<WalletCard[]>;
+    /** Has any card ever been issued for the event? One cheap read (staff devices ask on every refresh). */
     /** Throws on a duplicate (listing, uid): catch it outside the transaction. */
     insert(c: WalletCard): Promise<WalletCard>;
     update(id: string, patch: Partial<Omit<WalletCard, "id" | "listingId">>): Promise<WalletCard | null>;
@@ -418,6 +420,22 @@ export interface FestivalRepository {
     claim(r: { listingId: string; key: string; kind: string; operatorId: string; createdAt: string }): Promise<boolean>;
     /** Store what the request returned (JSON-serialisable). */
     saveResult(listingId: string, key: string, result: unknown): Promise<void>;
+  };
+  /** Bills paid in money at a central food counter (0037_food_bills). Each carries its parts, one per stall. */
+  foodBills: {
+    /** The bill and its parts, in one go. Call inside the request's transaction. */
+    insert(bill: FoodBill): Promise<FoodBill>;
+    byId(id: string): Promise<FoodBill | null>;
+    /** Mark a bill (and its parts) cancelled, once: false, changing nothing, when it already was. */
+    refund(id: string, r: NonNullable<FoodBill["refund"]>): Promise<boolean>;
+    /** Every bill of the event, oldest first (stats and exports). `day` also returns bills cancelled on that day. */
+    listByListing(listingId: string, filter?: { day?: string; operatorId?: string }): Promise<FoodBill[]>;
+    /**
+     * A page of bills, newest first: those made at a billing counter (`counterId`) or those with a part for a stall (`stallId`).
+     * `q`: digits match a bill number, a stall order number or part of a mobile number; words match the guest's name or the remark.
+     * `all` covers the booth and day whatever `q` and `status` are.
+     */
+    page(listingId: string, filter: { counterId?: string; stallId?: string; day?: string; q?: string; status?: "all" | "paid" | "refunded"; limit: number; offset: number }): Promise<{ bills: FoodBill[]; total: number; all: FoodBill[] }>;
   };
   opsEvents: {
     insert(e: OpsEvent): Promise<OpsEvent>;

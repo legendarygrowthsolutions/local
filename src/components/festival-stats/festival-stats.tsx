@@ -16,8 +16,8 @@ import { Empty, HBars, METHOD_LABEL, Meter, Section, SplitBar, Sub, Tile, VBars,
 type Stats = FestivalStatsResult;
 const REFRESH_MS = 15_000;
 const KIND_LABEL = { entry: "Entry", addon: "Add-on", pass: "Pass" } as const;
-const BOOTH_TYPE: Record<string, string> = { gate: "Gate", desk: "Desk", topup: "Top-up", fnb: "Food & drink", activity: "Activity" };
-const EXPORTS: [string, string][] = [["handover", "Staff handover"], ["sales", "Sales"], ["admissions", "Admissions"], ["ledger", "Wallet ledger"]];
+const BOOTH_TYPE: Record<string, string> = { gate: "Gate", desk: "Desk", topup: "Top-up", fnb: "Food & drink", activity: "Activity", billing: "Food billing" };
+const EXPORTS: [string, string][] = [["handover", "Staff handover"], ["sales", "Sales"], ["admissions", "Admissions"], ["ledger", "Wallet ledger"], ["food", "Food bills"]];
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false, timeZone: "Asia/Kolkata" });
 
 /**
@@ -42,7 +42,7 @@ export function FestivalStatsDashboard({ endpoint, exportBase, auditEndpoint }: 
   if (error && !data) return <ErrorState error={error} onRetry={() => refetch()} />;
   if (isPending || !data) return <Skeleton className="h-[520px] rounded-[20px]" />;
   const { stats: s, money } = data;
-  const quiet = s.sales.orders === 0 && s.gate.admitted === 0 && s.wallet.cardsIssued === 0;
+  const quiet = s.sales.orders === 0 && s.gate.admitted === 0 && s.wallet.cardsIssued === 0 && !s.foodCounter?.bills;
 
   return (
     <div className="flex flex-col gap-5">
@@ -66,7 +66,7 @@ export function FestivalStatsDashboard({ endpoint, exportBase, auditEndpoint }: 
           {error && <span className="font-semibold text-urgent">Couldn&apos;t refresh. Showing the last numbers.</span>}
           {exportBase && (
             <span className="flex flex-wrap items-center gap-2 md:ml-auto">
-              {EXPORTS.filter(([what]) => money || (what !== "ledger" && what !== "handover")).map(([what, label]) => (
+              {EXPORTS.filter(([what]) => money || (what !== "ledger" && what !== "handover" && what !== "food")).map(([what, label]) => (
                 <a key={what} download href={`${exportBase}${qs({ what, day })}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 font-semibold text-ink hover:border-ink/30">
                   <Download className="size-4" /> {label}
                 </a>
@@ -87,7 +87,8 @@ export function FestivalStatsDashboard({ endpoint, exportBase, auditEndpoint }: 
       <Sales s={s} money={money} />
       <Gate s={s} />
       <Addons s={s} />
-      {money && <Wallet s={s} />}
+      {money && s.foodCounter && <FoodCounter s={s} />}
+      {money && (walletUsed(s) || !s.foodCounter) && <Wallet s={s} />}
       <Booths s={s} money={money} />
       {money && <Handover s={s} />}
       {auditEndpoint && <FestivalActivityLog endpoint={auditEndpoint} day={day} days={s.days} />}
@@ -95,7 +96,51 @@ export function FestivalStatsDashboard({ endpoint, exportBase, auditEndpoint }: 
   );
 }
 
+/** Tap cards were used at this event (or in this day's figures). An event billing food at a counter with no cards shows no wallet figures. */
+const walletUsed = (s: Stats) => s.wallet.cardsIssued > 0 || s.wallet.loaded > 0 || s.wallet.complimentary > 0 || s.wallet.spent > 0 || s.wallet.unspent > 0;
+
+function FoodCounter({ s }: { s: Stats }) {
+  const f = s.foodCounter!;
+  const kept = f.bills - f.cancelled;
+  return (
+    <Section title="Food billing counter" sub="Food and drinks billed at the counter for every stall, paid in cash, UPI or card. Each stall's share is under Booths.">
+      {f.bills ? (
+        <div className="grid lg:grid-cols-2 lg:divide-x lg:divide-line">
+          <div>
+            <Sub>Collected, by how it was paid</Sub>
+            <table className="mt-2 w-full text-sm">
+              <tbody>
+                {f.byMethod.map((m) => (
+                  <tr key={m.method} className="border-t border-line first:border-0">
+                    <td className={td}>{METHOD_LABEL[m.method] ?? m.method}<span className="text-muted"> · {m.count} bill{m.count === 1 ? "" : "s"}</span></td>
+                    <td className={cn(td, num, "font-semibold")}>{inr(m.amount)}</td>
+                  </tr>
+                ))}
+                <tr className="border-t border-line-strong font-semibold">
+                  <td className={td}>Total, after cancelled bills</td>
+                  <td className={cn(td, num)}>{inr(f.revenue)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-4 text-sm md:px-5">
+            {([["Bills", String(f.bills)], ["Cancelled bills", String(f.cancelled)], ["Discounts given", inr(f.discounts)], ["GST in the total", inr(f.gst)], ["Average bill", kept > 0 ? inr(Math.round(f.revenue / kept)) : "–"]] as [string, string][]).map(([k, v]) => (
+              <div key={k}>
+                <dt className="text-muted">{k}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : (
+        <Empty>No food bills{s.day ? " on this day" : ""} yet.</Empty>
+      )}
+    </Section>
+  );
+}
+
 function Tiles({ s, money }: { s: Stats; money: boolean }) {
+  const wallet = walletUsed(s) || !s.foodCounter;
   // With "All days" picked during the event, the gate tile still answers "how many are in today".
   const today = s.day === null ? s.gate.byDay.find((d) => d.day === todayIST()) : undefined;
   const gate = today ?? s.gate;
@@ -105,10 +150,12 @@ function Tiles({ s, money }: { s: Stats; money: boolean }) {
       {money && <Tile dark label="Ticket revenue" value={inr(s.sales.revenue)} sub={`${inr(s.sales.online)} online · ${inr(s.sales.counter)} counter`} />}
       <Tile label={gateLabel} value={<>{gate.admitted}<span className="text-base font-medium text-muted"> / {gate.expected}</span></>} progress={pct(gate.admitted, gate.expected)} sub={gate.expected ? `${pct(gate.admitted, gate.expected)}% of those expected` : "No one expected yet"} />
       {!money && <Tile label="Orders" value={s.sales.orders} sub="Confirmed bookings" />}
-      {money && <Tile label="Wallet loaded" value={inr(s.wallet.loaded)} sub={s.wallet.complimentary ? `+ ${inr(s.wallet.complimentary)} complimentary` : "Paid top-ups"} />}
-      {money && <Tile label="Wallet spent" value={inr(s.wallet.spent - s.wallet.refunded)} sub={s.wallet.refunded ? `after ${inr(s.wallet.refunded)} refunded` : "At the stalls"} />}
-      {money && <Tile label="Unspent balance" value={inr(s.wallet.unspent)} sub={s.day ? "On cards at the end of this day · forfeited after the event" : "Forfeited after the event"} />}
-      <Tile label="Cards issued" value={s.wallet.cardsIssued} sub={money && s.wallet.cardFees ? `${inr(s.wallet.cardFees)} in card fees` : undefined} />
+      {money && s.foodCounter && <Tile label="Food counter sales" value={inr(s.foodCounter.revenue)} sub={`${s.foodCounter.bills - s.foodCounter.cancelled} bill${s.foodCounter.bills - s.foodCounter.cancelled === 1 ? "" : "s"}${s.foodCounter.discounts ? ` · ${inr(s.foodCounter.discounts)} discounts` : ""}`} />}
+      {!money && s.foodCounter && <Tile label="Food bills" value={s.foodCounter.bills - s.foodCounter.cancelled} sub="At the billing counter" />}
+      {money && wallet && <Tile label="Wallet loaded" value={inr(s.wallet.loaded)} sub={s.wallet.complimentary ? `+ ${inr(s.wallet.complimentary)} complimentary` : "Paid top-ups"} />}
+      {money && wallet && <Tile label="Wallet spent" value={inr(s.wallet.spent - s.wallet.refunded)} sub={s.wallet.refunded ? `after ${inr(s.wallet.refunded)} refunded` : "At the stalls"} />}
+      {money && wallet && <Tile label="Unspent balance" value={inr(s.wallet.unspent)} sub={s.day ? "On cards at the end of this day · forfeited after the event" : "Forfeited after the event"} />}
+      {wallet && <Tile label="Cards issued" value={s.wallet.cardsIssued} sub={money && s.wallet.cardFees ? `${inr(s.wallet.cardFees)} in card fees` : undefined} />}
     </div>
   );
 }
@@ -403,6 +450,7 @@ function BoothRows({ children, open, items, cols, money }: { children: React.Rea
 function Handover({ s }: { s: Stats }) {
   const rows = s.operators;
   const total = (f: (o: Stats["operators"][number]) => number) => Math.round(rows.reduce((n, o) => n + f(o) * 100, 0)) / 100;
+  const food = rows.some((o) => o.foodSales !== undefined);
   return (
     <Section title="Staff handover" sub={s.day ? "What each person collected on this day. Use it to count cash at shift end." : "What each person collected over the whole event. Pick a day to settle a shift."}>
       {rows.length ? (
@@ -417,6 +465,7 @@ function Handover({ s }: { s: Stats }) {
                 <th className={cn(th, "text-right")}>Total</th>
                 <th className={cn(th, "text-right")}>Complimentary</th>
                 <th className={cn(th, "text-right")}>Counter sales</th>
+                {food && <th className={cn(th, "text-right")}>Food bills</th>}
               </tr>
             </thead>
             <tbody>
@@ -432,6 +481,7 @@ function Handover({ s }: { s: Stats }) {
                   <td className={cn(td, num, "font-semibold")}>{inr(Math.round((o.cash + o.upi + o.card) * 100) / 100)}</td>
                   <td className={cn(td, num, "text-muted")}>{inr(o.complimentary)}</td>
                   <td className={cn(td, num, "text-muted")}>{inr(o.counterSales)}</td>
+                  {food && <td className={cn(td, num, "text-muted")}>{inr(o.foodSales ?? 0)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -444,10 +494,11 @@ function Handover({ s }: { s: Stats }) {
                 <td className={cn(td, num)}>{inr(total((o) => o.cash + o.upi + o.card))}</td>
                 <td className={cn(td, num)}>{inr(total((o) => o.complimentary))}</td>
                 <td className={cn(td, num)}>{inr(total((o) => o.counterSales))}</td>
+                {food && <td className={cn(td, num)}>{inr(total((o) => o.foodSales ?? 0))}</td>}
               </tr>
             </tfoot>
           </table>
-          <p className="px-4 py-3 text-xs text-muted md:px-5">Cash, UPI and card include top-ups, card fees and tickets sold at the counter. Counter sales shows how much of that was tickets. Complimentary top-ups and tickets given free are not money and are not in the total.</p>
+          <p className="px-4 py-3 text-xs text-muted md:px-5">Cash, UPI and card include top-ups, card fees and tickets sold at the counter. Counter sales shows how much of that was tickets.{food ? " Food bills shows how much was food billed at the billing counter, after cancelled bills." : ""} Complimentary top-ups and tickets given free are not money and are not in the total.</p>
         </div>
       ) : (
         <Empty>No money collected yet{s.day ? " on this day" : ""}. Each staff member&apos;s cash, UPI and card takings appear here, per booth, as they top up cards and sell at the counter.</Empty>

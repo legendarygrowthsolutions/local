@@ -52,7 +52,9 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
     if (receiptMode === "auto") window.setTimeout(() => receipts.print(job), 60);
   };
 
-  const canLink = can("issue_card");
+  /** Tap cards are switched on at this event. With them off there is no "Link card" step. */
+  const cards = state.cardsInUse;
+  const canLink = cards && can("issue_card");
   const linkWhy = `Linking a card needs the "${OPS_PERMISSION_LABELS.issue_card}" permission.`;
 
   const adopt = (g: OpsBookingView) => {
@@ -98,6 +100,7 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
     find.mutate(q);
   };
   const openLink = (uid?: string) => {
+    if (!cards) return void toast.message("Tap cards aren't used at this event");
     if (!canLink) return void toast.error(linkWhy);
     setLink((l) => ({ n: l.n + 1, uid }));
     setAt("link");
@@ -130,6 +133,7 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
     ticket: (code) => lookUp(code),
     card: (uid) => {
       if (locked) return void toast.warning("Wait: the last action isn't finished");
+      if (!cards) return void toast.message("Tap cards aren't used at this event. Scan the ticket QR or type their number.");
       if (at === "find") return byCard.mutate(uid);
       if (guest || walkIn) return openLink(uid);
     },
@@ -207,7 +211,7 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
       <p className="min-w-0 text-base font-semibold">
         Sold {sold.result.total > 0 ? `${rupees(sold.result.total)} · ${methodLabel(sold.method).toLowerCase()}` : "free"} · booking <span className="font-mono">{sold.result.code}</span>
       </p>
-      {at !== "linked" && printButton}
+      {at !== "linked" && cards && printButton}
     </div>
   );
   const strip = guest ? (
@@ -223,6 +227,7 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
     <div className="flex flex-col gap-4">
       {receipts.node}
       <StepBar
+        cards={cards}
         current={step}
         done={doneSteps}
         open={{ find: !locked && cart.isEmpty && !!who, guest: !locked && !!guest, add: !locked && !!who, link: !locked && !!who && canLink }}
@@ -230,22 +235,32 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
         badge={{ add: cart.count > 0 ? String(cart.count) : undefined }}
       />
 
-      {at === "find" && <FindStep key={round} busy={find.isPending || byCard.isPending} error={find.error} result={found} onFind={lookUp} onPick={adopt} onWalkIn={(w) => { setWalkIn(w); setGuest(null); setAt("add"); }} />}
+      {at === "find" && <FindStep key={round} cards={cards} busy={find.isPending || byCard.isPending} error={find.error} result={found} onFind={lookUp} onPick={adopt} onWalkIn={(w) => { setWalkIn(w); setGuest(null); setAt("add"); }} />}
 
       {at === "guest" && guest && (
         <div className="grid gap-4 lg:grid-cols-[1fr_380px] lg:items-start">
           <div className="flex min-w-0 flex-col gap-3">
             {soldBanner}
-            <GuestSummary guest={guest} entryMode={state.entryMode} allTags={state.memberTags} onTag={(t, on) => tag.mutate({ tag: t, on })} tagBusy={tag.isPending} tagError={tag.error} onNext={locked ? undefined : nextGuest} />
+            <GuestSummary cards={cards} guest={guest} entryMode={state.entryMode} allTags={state.memberTags} onTag={(t, on) => tag.mutate({ tag: t, on })} tagBusy={tag.isPending} tagError={tag.error} onNext={locked ? undefined : nextGuest} />
           </div>
           <div className="flex flex-col gap-3 lg:sticky lg:top-40">
             <KeyButton size="lg" block className="h-16 text-xl" shortcut="a" onClick={() => setAt("add")}>
               <ShoppingBag className="size-6" /> Add more
             </KeyButton>
-            <KeyButton size="lg" block variant={left > 0 ? "primary" : "secondary"} className="h-16 text-xl" shortcut="l" disabled={!canLink} onClick={() => openLink()}>
-              <CreditCard className="size-6" /> {left > 0 ? `Link a card (${left} to put on)` : "Link a card"}
-            </KeyButton>
-            <p className="text-base text-muted">{canLink ? "Or tap a card on the reader to link it straight away." : linkWhy}</p>
+            {cards ? (
+              <>
+                <KeyButton size="lg" block variant={left > 0 ? "primary" : "secondary"} className="h-16 text-xl" shortcut="l" disabled={!canLink} onClick={() => openLink()}>
+                  <CreditCard className="size-6" /> {left > 0 ? `Link a card (${left} to put on)` : "Link a card"}
+                </KeyButton>
+                <p className="text-base text-muted">{canLink ? "Or tap a card on the reader to link it straight away." : linkWhy}</p>
+              </>
+            ) : (
+              <>
+                {printButton}
+                <KeyButton size="lg" block variant="secondary" className="h-16 text-xl" shortcut="n" onClick={nextGuest}>Next guest</KeyButton>
+                <p className="text-base text-muted">Entry is by the ticket QR at the gate, and add-ons are used by showing the same QR at their stall.{state.hasFoodCounter ? " Member discounts on food apply at the food billing counter when their ticket is scanned there." : ""}</p>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -24,6 +24,11 @@ const CODE = /^LCL[A-Z0-9]{4,12}$/;
 
 export async function findGuest(ctx: OpsContext, input: z.infer<typeof OpsFindGuestSchema>, now = new Date()): Promise<OpsFindGuestResult> {
   assertAnyOps(ctx, [...LOOKUP_PERMISSIONS, "sell"]);
+  return searchGuests(ctx, input, now);
+}
+
+/** `findGuest` without its permission check, for callers that have made their own (an event stall finding whose add-on to use). */
+export async function searchGuests(ctx: OpsContext, input: z.infer<typeof OpsFindGuestSchema>, now = new Date()): Promise<OpsFindGuestResult> {
   const listingId = ctx.listing.id;
   const code = bookingCodeOf(input.query);
   if (CODE.test(code)) {

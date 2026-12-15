@@ -203,6 +203,7 @@ export const BOOTH_TYPES: { type: BoothType; label: string; plural: string; abou
   { type: "topup", label: "Recharge counter", plural: "Recharge counters", about: "Adds money to tap cards." },
   { type: "fnb", label: "Food & drinks", plural: "Food & drinks", about: "Takes payment from tap cards for items on its menu." },
   { type: "activity", label: "Event stall", plural: "Event stalls", about: "Takes credits of an add-on (a movie seat, a ride) from a card or ticket." },
+  { type: "billing", label: "Food billing counter", plural: "Food billing counters", about: "Takes the order for every food stall in one bill, paid by cash, UPI or card, and prints a kitchen ticket for each stall. Works without tap cards." },
 ];
 
 export const STAFF_PRESETS: { label: string; permissions: OpsPermission[] }[] = [
@@ -210,6 +211,8 @@ export const STAFF_PRESETS: { label: string; permissions: OpsPermission[] }[] = 
   { label: "Entry gate (scan only)", permissions: ["scan", "lookup"] },
   { label: "Box office", permissions: ["scan", "issue_card", "sell", "lookup"] },
   { label: "Recharge counter", permissions: ["topup", "lookup"] },
+  { label: "Food billing counter", permissions: ["bill"] },
+  { label: "Food billing counter (can give discounts)", permissions: ["bill", "discount", "refund"] },
   { label: "Food stall / event stall", permissions: ["charge", "lookup"] },
   { label: "Food vendor (own menu)", permissions: ["charge", "menu", "lookup"] },
   { label: "Supervisor", permissions: [...OPS_PERMISSIONS] },

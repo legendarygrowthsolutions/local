@@ -280,18 +280,30 @@ describe("festival rows", () => {
   });
 
   // Last: it switches the shared demo festival over to the winter setup.
-  it("switching a loaded carnival to the winter setup adds the membership and the VIP rule, once", async () => {
+  it("switching a loaded carnival to the tap-card setup adds the membership and the VIP rule, once", async () => {
     await seedFestivalDemo(rootDb());
-    const changed = await applyWinterCarnivalSetup(rootDb());
+    const changed = await applyWinterCarnivalSetup(rootDb(), "card");
     expect(changed).toEqual(expect.arrayContaining(["Event Membership pass added", "VIP food rule added"]));
-    expect(await applyWinterCarnivalSetup(rootDb())).toEqual([]);
+    expect(await applyWinterCarnivalSetup(rootDb(), "card")).toEqual([]);
     const listing = (await repo.listings.byId(L))!;
     expect(listing.festival).toMatchObject({ entryMode: "card", walletPage: { enabled: true, otp: true } });
     expect((await f.booths.byId(FESTIVAL_DEMO.booths.kart))!).toMatchObject({ buyWhenShort: false, creditsPerTap: 1 });
     expect((await f.booths.byId(FESTIVAL_DEMO.booths.topup))!).toMatchObject({ receiptMode: "manual", name: "Recharge Counter" });
     expect((await repo.listings.ticketTypes([L])).find((t) => t.id === FESTIVAL_DEMO.tickets.membership)).toMatchObject({ kind: "pass", itemKey: "event-membership", includes: { tags: ["vip"] } });
     expect((await repo.discounts.rules.byId(FESTIVAL_DEMO.vipFoodRuleId))).toMatchObject({ audience: "tag", tag: "vip", boothIds: null });
-    // Loading the demo again afterwards (winter) adds nothing either.
-    expect(Object.values(await seedFestivalDemo(rootDb(), { setup: "winter" })).every((x) => x === 0)).toBe(true);
+    // Loading the demo again afterwards adds nothing either.
+    expect(Object.values(await seedFestivalDemo(rootDb(), { setup: "card" })).every((x) => x === 0)).toBe(true);
+  });
+
+  it("then to the winter setup: tap cards off, QR entry, a food billing counter and its operator; nothing removed", async () => {
+    const changed = await applyWinterCarnivalSetup(rootDb());
+    expect(changed).toEqual(expect.arrayContaining(["Food Billing Counter added", "listing description (no tap cards)"]));
+    expect(await applyWinterCarnivalSetup(rootDb())).toEqual([]);
+    const listing = (await repo.listings.byId(L))!;
+    expect(listing.festival).toMatchObject({ enabled: true, entryMode: "qr", wallet: { enabled: false }, walletPage: { enabled: false } });
+    expect(listing.description).toContain("Food Billing Counter");
+    expect((await f.booths.byId(FESTIVAL_DEMO.booths.billing))!).toMatchObject({ type: "billing", kotMode: "manual", receiptMode: "manual", active: true });
+    expect((await f.booths.byId(FESTIVAL_DEMO.booths.topup))!).toMatchObject({ active: true, name: "Recharge Counter" });
+    expect((await f.staff.byListing(L)).find((s) => s.id === FESTIVAL_DEMO.staff.billing.id)).toMatchObject({ permissions: ["bill", "discount", "refund"], boothIds: [FESTIVAL_DEMO.booths.billing] });
   });
 });

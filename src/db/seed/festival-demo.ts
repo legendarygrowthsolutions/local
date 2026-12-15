@@ -39,11 +39,13 @@ export const FESTIVAL_DEMO = {
   /** The member tag the Event Membership gives, and the rule that makes it worth 50% at every food and drinks stall. */
   vipTag: "vip",
   vipFoodRuleId: "dr_wc_vip_fnb",
-  booths: { gate: "bt_wc_gate", desk: "bt_wc_desk", topup: "bt_wc_topup", food: "bt_wc_food1", chai: "bt_wc_chai", movie: "bt_wc_movie", kart: "bt_wc_kart" },
+  booths: { gate: "bt_wc_gate", desk: "bt_wc_desk", topup: "bt_wc_topup", food: "bt_wc_food1", chai: "bt_wc_chai", movie: "bt_wc_movie", kart: "bt_wc_kart", billing: "bt_wc_billing" },
   staff: {
     gate: { id: "es_wc_gate", phone: "9000000011" },
     desk: { id: "es_wc_desk", phone: "9000000012" },
     booth: { id: "es_wc_booth", phone: "9000000013" },
+    /** The food billing counter (winter setup only). */
+    billing: { id: "es_wc_billing", phone: "9000000014" },
   },
 } as const;
 
@@ -51,21 +53,38 @@ const D = FESTIVAL_DEMO;
 
 /**
  * How the Winter Carnival runs (all of it is per-event setup; another event can choose differently):
- * - Entry is a credit on the tap card, one per person per day. The box office puts what was booked on the
- *   card; the gate taps the card and takes today's credit, or refuses.
- * - Guests can check their balance at `/nagpur/e/winter-carnival/wallet` after proving their number with a login code.
+ * - No tap cards: the wallet is switched off, so nothing is issued, topped up or charged.
+ * - Entry is the ticket QR, scanned at the gate. The box office finds a guest and sees everything they bought
+ *   (the Event Membership / VIP ticket and add-ons included) and sells more.
+ * - Food is billed at one Food Billing Counter for every stall, paid in cash, UPI or card; each stall gets its
+ *   own kitchen ticket. VIPs get their discount when their ticket or number is given at the counter.
  */
-export const WINTER_CARNIVAL_SETTINGS = { entryMode: "card", walletPage: { enabled: true, otp: true } } as const satisfies Pick<FestivalConfig, "entryMode" | "walletPage">;
-/**
- * Its counters: the gate and the event stalls take the right credit or show an error (they never sell on the
- * tap: buying is the box office's job), and the recharge counter and box office offer a printed receipt each time.
- */
+export const WINTER_CARNIVAL_SETTINGS = { entryMode: "qr", walletPage: { enabled: false, otp: true } } as const satisfies Pick<FestivalConfig, "entryMode" | "walletPage">;
 export const WINTER_CARNIVAL_BOOTHS = {
+  desk: { receiptMode: "manual" },
+  /** Stalls can reprint the kitchen tickets the counter sent them. */
+  food: { kotMode: "manual" },
+  billing: { kotMode: "manual", receiptMode: "manual" },
+} as const satisfies Record<string, Partial<Booth>>;
+/**
+ * The tap-card way of running the same event (`setup: "card"`), kept whole: entry is a credit on the card, one
+ * per person per day (the box office puts what was booked on the card; the gate taps it), guests can check
+ * their balance on the public wallet page, the gate and event stalls take the right credit or show an error,
+ * and the recharge counter and box office offer a printed receipt.
+ */
+export const CARD_ENTRY_SETTINGS = { entryMode: "card", walletPage: { enabled: true, otp: true } } as const satisfies Pick<FestivalConfig, "entryMode" | "walletPage">;
+export const CARD_ENTRY_BOOTHS = {
   gate: { creditsPerTap: 1, buyWhenShort: false },
   stall: { creditsPerTap: 1, buyWhenShort: false },
   desk: { receiptMode: "manual" },
   topup: { receiptMode: "manual" },
 } as const satisfies Record<string, Partial<Booth>>;
+/** The listing's words for the winter setup (no tap cards). */
+const WINTER_COPY = {
+  description:
+    "Four evenings of music, food, movies under the sky and go-karting at the Carnival Grounds.\n\nBook entry for the days you want and add DJ on Track or Movie Night to any of them, or take a Season Pass for all four days. An Event Membership adds VIP status: half price on food and drinks. Show your ticket QR at the gate to enter. Order food at the Food Billing Counter and pay there by cash, UPI or card; members show their ticket for the discount.\n\nThis is a demo listing for development: nothing here is a real event.",
+  thingsToKnow: ["One QR for everything you book: show it at the gate", "Add-ons need entry for the same day, or a Season Pass", "Food and drinks are ordered and paid for at the Food Billing Counter", "Members: show your ticket at the counter for your discount", "Movie Night and go-karting: show your ticket QR at the stall", "Go-karting rides are sold at the venue"],
+};
 const DJ_PRICES = [150, 150, 200, 300];
 
 export interface FestivalDemoData {
@@ -78,24 +97,28 @@ export interface FestivalDemoData {
   discountRules: DiscountRule[];
 }
 
+export type FestivalDemoSetup = "classic" | "card" | "winter";
 export interface FestivalDemoOptions {
   /** YYYY-MM-DD, IST: moves the four days; tests use it to put the event around their clock. */
   firstDay?: string;
   /**
    * - `classic` (the default, and what the test suites are written against): the gate scans the ticket QR,
    *   stalls sell a missing credit on the tap, no membership.
-   * - `winter`: how the Winter Carnival really runs (`WINTER_CARNIVAL_SETTINGS`, `WINTER_CARNIVAL_BOOTHS`),
-   *   plus the Event Membership and the VIP food rule. The scripts load this one.
+   * - `card`: the tap-card event (`CARD_ENTRY_SETTINGS`, `CARD_ENTRY_BOOTHS`): entry on the card, public wallet
+   *   page, plus the Event Membership and the VIP food rule.
+   * - `winter`: how the Winter Carnival really runs (`WINTER_CARNIVAL_SETTINGS`, `WINTER_CARNIVAL_BOOTHS`): no
+   *   tap cards, QR entry, a food billing counter; with the Event Membership and the VIP food rule. The scripts load this one.
    */
-  setup?: "classic" | "winter";
+  setup?: FestivalDemoSetup;
 }
 
 /** The demo festival's rows. `firstDay` (YYYY-MM-DD, IST) moves the four days; tests use it to put the event around their clock. */
 export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoData {
   const firstDay = opts.firstDay ?? D.firstDay;
   const winter = opts.setup === "winter";
+  const card = opts.setup === "card";
   const createdAt = toISO(addDays(firstDay, -30), 10 * 60);
-  const festival: FestivalConfig = { enabled: true, wallet: { ...DEFAULT_WALLET, enabled: true, cardFee: 0 }, ...(winter ? WINTER_CARNIVAL_SETTINGS : {}) };
+  const festival: FestivalConfig = { enabled: true, wallet: { ...DEFAULT_WALLET, enabled: !winter, cardFee: 0 }, ...(winter ? WINTER_CARNIVAL_SETTINGS : card ? CARD_ENTRY_SETTINGS : {}) };
   const listing: Listing = {
     id: D.listingId,
     hostId: D.hostId,
@@ -107,7 +130,7 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
     slug: D.slug,
     title: "Winter Carnival",
     summary: "Four evenings of music, food, movies under the sky and go-karting. Demo event.",
-    description:
+    description: winter ? WINTER_COPY.description :
       "Four evenings of music, food, movies under the sky and go-karting at the Carnival Grounds.\n\nBook entry for the days you want and add DJ on Track or Movie Night to any of them, or take a Season Pass for all four days. An Event Membership adds VIP status: half price at every food and drinks stall. Show your booking at the Box Office to get your tap card with everything on it: tap at the gate to enter, at the stalls to pay, and add money at the recharge counter.\n\nThis is a demo listing for development: nothing here is a real event.",
     media: [],
     venueName: "Carnival Grounds",
@@ -117,7 +140,7 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
     ageLimit: "All ages",
     languages: ["Hindi", "English"],
     tags: ["festivals", "events", "paid", "demo"],
-    thingsToKnow: ["One QR for everything you book: show it at the Box Office to collect your tap card", "Entry is on the card: one credit per person per day", "Add-ons need entry for the same day, or a Season Pass", "Money left on a tap card after the last day is not refunded", "Go-karting rides are sold at the venue"],
+    thingsToKnow: winter ? WINTER_COPY.thingsToKnow : ["One QR for everything you book: show it at the Box Office to collect your tap card", "Entry is on the card: one credit per person per day", "Add-ons need entry for the same day, or a Season Pass", "Money left on a tap card after the last day is not refunded", "Go-karting rides are sold at the venue"],
     externalUrl: null,
     status: "live",
     featuredRank: null,
@@ -155,7 +178,7 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
     }),
     t(D.tickets.passTier2, { name: "Season Pass", description: "Entry on all 4 days", price: 500, perOrderMax: 6, kind: "pass", itemKey: "season-pass", includes: { entryAllDays: true, credits: [] } }),
     // Its own product (its own item key), sold alongside the Season Pass rather than as a tier of it.
-    ...(!winter ? [] : [t(D.tickets.membership, {
+    ...(!winter && !card ? [] : [t(D.tickets.membership, {
       name: "Event Membership", description: "VIP for all 4 days: entry every day, 1 Movie Night, 1 Go-Karting ride and 50% off food and drinks", price: 10_000, perOrderMax: 4, kind: "pass", itemKey: "event-membership",
       includes: { entryAllDays: true, credits: [{ itemKey: "movie-night", label: "Movie Night", qty: 1 }, { itemKey: "go-karting", label: "Go-Karting ride", qty: 1 }], tags: [D.vipTag] },
     })]),
@@ -163,13 +186,14 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
 
   const booth = (id: string, sort: number, name: string, type: Booth["type"], patch: Partial<Booth> = {}): Booth => ({ id, listingId: D.listingId, name, type, itemKey: null, allowCustomAmount: false, active: true, sort, gstRate: 0, gstInclusive: true, vendor: null, kotMode: "off", kotCopies: 1, receiptMode: "off", creditsPerTap: 1, buyWhenShort: type === "activity", ...patch });
   const booths: Booth[] = [
-    booth(D.booths.gate, 0, "Main Gate", "gate", winter ? WINTER_CARNIVAL_BOOTHS.gate : {}),
-    booth(D.booths.desk, 1, "Box Office", "desk", winter ? WINTER_CARNIVAL_BOOTHS.desk : {}),
-    booth(D.booths.topup, 2, "Recharge Counter", "topup", winter ? WINTER_CARNIVAL_BOOTHS.topup : {}),
-    booth(D.booths.food, 3, "Food Court 1", "fnb"),
-    booth(D.booths.chai, 4, "Chai Stall", "fnb", { allowCustomAmount: true }),
-    booth(D.booths.movie, 5, "Movie Hall", "activity", { itemKey: "movie-night", ...(winter ? WINTER_CARNIVAL_BOOTHS.stall : {}) }),
-    booth(D.booths.kart, 6, "Go-Kart Track", "activity", { itemKey: "go-karting", ...(winter ? WINTER_CARNIVAL_BOOTHS.stall : {}) }),
+    booth(D.booths.gate, 0, "Main Gate", "gate", card ? CARD_ENTRY_BOOTHS.gate : {}),
+    booth(D.booths.desk, 1, "Box Office", "desk", winter ? WINTER_CARNIVAL_BOOTHS.desk : card ? CARD_ENTRY_BOOTHS.desk : {}),
+    booth(D.booths.topup, 2, "Recharge Counter", "topup", card ? CARD_ENTRY_BOOTHS.topup : {}),
+    booth(D.booths.food, 3, "Food Court 1", "fnb", winter ? WINTER_CARNIVAL_BOOTHS.food : {}),
+    booth(D.booths.chai, 4, "Chai Stall", "fnb", { allowCustomAmount: true, ...(winter ? WINTER_CARNIVAL_BOOTHS.food : {}) }),
+    booth(D.booths.movie, 5, "Movie Hall", "activity", { itemKey: "movie-night", ...(card ? CARD_ENTRY_BOOTHS.stall : {}) }),
+    booth(D.booths.kart, 6, "Go-Kart Track", "activity", { itemKey: "go-karting", ...(card ? CARD_ENTRY_BOOTHS.stall : {}) }),
+    ...(winter ? [booth(D.booths.billing, 7, "Food Billing Counter", "billing", WINTER_CARNIVAL_BOOTHS.billing)] : []),
   ];
   const menu = (boothId: string, items: [string, number][]): BoothItem[] => items.map(([name, price], i) => ({ id: `bi_${boothId.slice(3)}_${i + 1}`, boothId, listingId: D.listingId, name, price, active: true, sort: i }));
   const boothItems: BoothItem[] = [
@@ -182,9 +206,10 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
     person(D.staff.gate, "Gate staff (demo)", [D.booths.gate], ["scan", "lookup"]),
     person(D.staff.desk, "Desk & top-up (demo)", [D.booths.desk, D.booths.topup], ["scan", "issue_card", "sell", "topup", "comp_topup", "refund", "lookup", "stats"]),
     person(D.staff.booth, "Food & activities (demo)", [D.booths.food, D.booths.chai, D.booths.movie, D.booths.kart], ["charge", "menu", "lookup"]),
+    ...(winter ? [person(D.staff.billing, "Food billing (demo)", [D.booths.billing], ["bill", "discount", "refund"])] : []),
   ];
   // VIPs (the Event Membership's tag, or anyone tagged by hand) pay half at every food and drinks stall of the event.
-  const discountRules: DiscountRule[] = !winter ? [] : [
+  const discountRules: DiscountRule[] = !winter && !card ? [] : [
     { id: D.vipFoodRuleId, hostId: D.hostId, listingId: D.listingId, name: "VIP: 50% off food & drinks", active: true, target: "stall", boothIds: null, kind: "pct", value: 50, maxDiscount: null, audience: "tag", tag: D.vipTag, createdAt },
   ];
   return { listing, sessions, tickets, booths, boothItems, staff, discountRules };
@@ -246,46 +271,70 @@ const ruleRow = (r: DiscountRule) => ({
 });
 
 /**
- * Switch an EXISTING Winter Carnival over to how the event runs now (`WINTER_CARNIVAL_SETTINGS`,
- * `WINTER_CARNIVAL_BOOTHS`): entry on the card, the public wallet page, gates and stalls that refuse
- * rather than sell, receipts at the recharge counter and box office, and the counters' new names.
- * `seedFestivalDemo` only ever inserts missing rows, so a carnival loaded before these settings existed
- * keeps its old ones until this runs. Changes only those settings, and adds the Event Membership and the
- * VIP food rule when they are missing (prices, stock, menus, staff, cards and balances are left alone).
- * Running it again changes nothing. Returns what it changed.
+ * Switch an EXISTING Winter Carnival over to a setup. `seedFestivalDemo` only ever inserts missing rows, so
+ * a carnival loaded earlier keeps its old settings until this runs.
+ * - `winter` (the default: how the event runs now): tap cards off, QR entry, the public wallet page off, the
+ *   Food Billing Counter and its demo operator added, the listing's words updated (only if nobody edited them).
+ *   Nothing is deleted: cards already issued, their balances and the recharge counter stay as they are, and
+ *   switching tap cards back on in the event setup brings every card screen back.
+ * - `card`: the tap-card event (entry on the card, wallet page, gates and stalls that refuse rather than sell,
+ *   receipts at the recharge counter and box office).
+ * Both add the Event Membership and the VIP food rule when missing. Prices, stock, menus, existing staff,
+ * cards and balances are left alone. Running it again changes nothing. Returns what it changed.
  */
-export async function applyWinterCarnivalSetup(db: Db): Promise<string[]> {
+export async function applyWinterCarnivalSetup(db: Db, setup: "winter" | "card" = "winter"): Promise<string[]> {
   if (process.env.NODE_ENV === "production") throw new Error("refusing to change the demo festival with NODE_ENV=production");
   const changed: string[] = [];
+  const winter = setup === "winter";
   await db.transaction().execute(async (trx) => {
-    const row = await trx.selectFrom("listings").select(["id", "festival"]).where("id", "=", D.listingId).executeTakeFirst();
+    const row = await trx.selectFrom("listings").select(["id", "festival", "description", "thingsToKnow"]).where("id", "=", D.listingId).executeTakeFirst();
     if (!row) throw new Error(`listing ${D.listingId} is missing: load the demo festival first (npm run festival:demo)`);
     const stored = (row.festival ? JSON.parse(row.festival) : {}) as Partial<FestivalConfig>;
-    const next = { ...stored, enabled: true, wallet: { ...DEFAULT_WALLET, ...(stored.wallet ?? {}), enabled: true }, ...WINTER_CARNIVAL_SETTINGS };
+    const next = { ...stored, enabled: true, wallet: { ...DEFAULT_WALLET, ...(stored.wallet ?? {}), enabled: !winter }, ...(winter ? WINTER_CARNIVAL_SETTINGS : CARD_ENTRY_SETTINGS) };
     if (JSON.stringify(stored) !== JSON.stringify(next)) {
       await trx.updateTable("listings").set({ festival: JSON.stringify(next) }).where("id", "=", D.listingId).execute();
-      changed.push(`event settings (entry: ${next.entryMode}, wallet page: ${next.walletPage.enabled ? `on, login code ${next.walletPage.otp ? "on" : "off"}` : "off"})`);
+      changed.push(`event settings (tap cards: ${next.wallet.enabled ? "on" : "off"}, entry: ${next.entryMode}, wallet page: ${next.walletPage.enabled ? `on, login code ${next.walletPage.otp ? "on" : "off"}` : "off"})`);
     }
-    const want: [string, { name?: string; receiptMode?: string; creditsPerTap?: number; buyWhenShort?: number }][] = [
-      [D.booths.gate, { creditsPerTap: 1, buyWhenShort: 0 }],
-      [D.booths.desk, { name: "Box Office", receiptMode: "manual" }],
-      [D.booths.topup, { name: "Recharge Counter", receiptMode: "manual" }],
-      [D.booths.movie, { creditsPerTap: 1, buyWhenShort: 0 }],
-      [D.booths.kart, { creditsPerTap: 1, buyWhenShort: 0 }],
-    ];
+    const data = festivalDemoData({ setup });
+    if (winter) {
+      // The public page's words, when they are still the tap-card ones this seed wrote.
+      const old = M.listingToRow(festivalDemoData({ setup: "card" }).listing);
+      const now = M.listingToRow(data.listing);
+      if (row.description === old.description && row.thingsToKnow === old.thingsToKnow) {
+        await trx.updateTable("listings").set({ description: now.description, thingsToKnow: now.thingsToKnow }).where("id", "=", D.listingId).execute();
+        changed.push("listing description (no tap cards)");
+      }
+    }
+    const want: [string, { name?: string; receiptMode?: string; kotMode?: string; creditsPerTap?: number; buyWhenShort?: number }][] = winter
+      ? [
+          [D.booths.desk, { name: "Box Office", receiptMode: "manual" }],
+          [D.booths.food, { kotMode: "manual" }],
+          [D.booths.chai, { kotMode: "manual" }],
+        ]
+      : [
+          [D.booths.gate, { creditsPerTap: 1, buyWhenShort: 0 }],
+          [D.booths.desk, { name: "Box Office", receiptMode: "manual" }],
+          [D.booths.topup, { name: "Recharge Counter", receiptMode: "manual" }],
+          [D.booths.movie, { creditsPerTap: 1, buyWhenShort: 0 }],
+          [D.booths.kart, { creditsPerTap: 1, buyWhenShort: 0 }],
+        ];
     for (const [id, patch] of want) {
       const b = await trx.selectFrom("booths").selectAll().where("id", "=", id).executeTakeFirst();
       if (!b) continue;
-      const diff = Object.entries(patch).filter(([k, v]) => (b as unknown as Record<string, unknown>)[k] !== v);
+      // A stall that already prints its tickets by itself keeps doing so.
+      const diff = Object.entries(patch).filter(([k, v]) => (b as unknown as Record<string, unknown>)[k] !== v && !(k === "kotMode" && b.kotMode !== "off"));
       if (!diff.length) continue;
       await trx.updateTable("booths").set(Object.fromEntries(diff)).where("id", "=", id).execute();
       changed.push(`${patch.name ?? b.name}: ${diff.map(([k, v]) => `${k} = ${v}`).join(", ")}`);
     }
+    if (winter) {
+      if (await insertMissing(trx, "booths", data.booths.filter((b) => b.id === D.booths.billing).map(M.boothToRow))) changed.push("Food Billing Counter added");
+      if (await insertMissing(trx, "eventStaff", data.staff.filter((p) => p.id === D.staff.billing.id).map(M.staffToRow))) changed.push(`food billing operator added (${D.staff.billing.phone})`);
+    }
     // The Event Membership and its VIP food rule, when the carnival was loaded before they existed (inserted only if missing).
-    const winter = festivalDemoData({ setup: "winter" });
-    const sort = winter.tickets.findIndex((t) => t.id === D.tickets.membership);
-    if (await insertMissing(trx, "ticketTypes", [M.ticketToRow(winter.tickets[sort], sort)])) changed.push("Event Membership pass added");
-    if (await insertMissing(trx, "discountRules", winter.discountRules.map(ruleRow))) changed.push("VIP food rule added");
+    const sort = data.tickets.findIndex((t) => t.id === D.tickets.membership);
+    if (await insertMissing(trx, "ticketTypes", [M.ticketToRow(data.tickets[sort], sort)])) changed.push("Event Membership pass added");
+    if (await insertMissing(trx, "discountRules", data.discountRules.map(ruleRow))) changed.push("VIP food rule added");
     // Staff devices re-read the setup within seconds.
     if (changed.length) await trx.updateTable("listings").set((eb) => ({ opsVersion: eb("opsVersion", "+", 1) })).where("id", "=", D.listingId).execute();
   });

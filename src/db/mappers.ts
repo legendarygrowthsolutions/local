@@ -2,7 +2,7 @@ import type {
   Area, Block, Booking, BookingItem, Category, City, Host, HostDocument, HostMember, JourneyTemplate, Listing, Resource, Session, SlotRule, TicketType, User, Venue,
 } from "@/contracts";
 import type { Guide, GuideItem, Place } from "@/contracts";
-import type { Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, LedgerEntry, LedgerLine, LedgerTax, OpsEvent, OpsPermission, PassIncludes, Redemption, WalletBalance, WalletCard } from "@/contracts";
+import type { Booth, BoothItem, Entitlement, EventStaff, FestivalConfig, FoodBill, FoodBillPart, LedgerEntry, LedgerLine, LedgerTax, OpsEvent, OpsPermission, PassIncludes, Redemption, WalletBalance, WalletCard } from "@/contracts";
 import { CASH_PURSE, DEFAULT_RESCHEDULE, HOST_PERMISSIONS, KOT_MODES } from "@/contracts";
 import type { HostPermission, TeamRole } from "@/contracts";
 import type { Coupon } from "@/lib/pricing";
@@ -868,6 +868,27 @@ export const ledgerFromRow = (r: T.WalletLedgerTable): LedgerEntry => ({
   day: r.day, requestId: r.requestId, createdAt: r.createdAt, tax: r.tax ? pj<LedgerTax | null>(r.tax, null) : null,
   discount: r.discount ? pj<LedgerEntry["discount"]>(r.discount, null) : null,
   orderNo: r.orderNo == null ? null : num(r.orderNo),
+});
+
+export const foodBillToRow = (x: FoodBill): T.FoodBillsTable => ({
+  id: x.id, listingId: x.listingId, billNo: x.billNo, boothId: x.boothId, operatorId: x.operatorId, phone: x.phone, guestName: x.guestName, bookingId: x.bookingId,
+  method: x.method, listed: toPaise(x.listed), discount: toPaise(x.discount), manual: x.manual ? j(x.manual) : null, total: toPaise(x.total), note: x.note, day: x.day,
+  requestId: x.requestId, createdAt: utc(x.createdAt), refundedAt: x.refund ? utc(x.refund.at) : null, refundNote: x.refund?.note ?? null, refundedBy: x.refund?.operatorId ?? null, refundDay: x.refund?.day ?? null,
+});
+export const foodBillPartToRow = (x: FoodBillPart, bill: Pick<FoodBill, "listingId" | "day" | "createdAt" | "refund">): T.FoodBillPartsTable => ({
+  id: x.id, billId: x.billId, listingId: bill.listingId, boothId: x.boothId, boothName: x.boothName, orderNo: x.orderNo, items: j(x.items), listed: toPaise(x.listed),
+  discount: x.discount ? j(x.discount) : null, tax: x.tax ? j(x.tax) : null, total: toPaise(x.total), day: bill.day, createdAt: utc(bill.createdAt), refunded: b(!!bill.refund),
+});
+export const foodBillPartFromRow = (r: T.FoodBillPartsTable): FoodBillPart => ({
+  id: r.id, billId: r.billId, boothId: r.boothId, boothName: r.boothName, orderNo: num(r.orderNo), items: pj<LedgerLine[]>(r.items, []), listed: fromPaise(r.listed),
+  discount: r.discount ? pj<FoodBillPart["discount"]>(r.discount, null) : null, tax: r.tax ? pj<LedgerTax | null>(r.tax, null) : null, total: fromPaise(r.total),
+});
+export const foodBillFromRow = (r: T.FoodBillsTable, parts: T.FoodBillPartsTable[]): FoodBill => ({
+  id: r.id, listingId: r.listingId, billNo: num(r.billNo), boothId: r.boothId, operatorId: r.operatorId, phone: r.phone ?? null, guestName: r.guestName ?? null, bookingId: r.bookingId ?? null,
+  method: r.method as FoodBill["method"], listed: fromPaise(r.listed), discount: fromPaise(r.discount), manual: r.manual ? pj<FoodBill["manual"]>(r.manual, null) : null, total: fromPaise(r.total),
+  note: r.note ?? null, day: r.day, requestId: r.requestId, createdAt: r.createdAt,
+  refund: r.refundedAt ? { at: r.refundedAt, note: r.refundNote ?? null, operatorId: r.refundedBy ?? "", day: r.refundDay ?? r.day } : null,
+  parts: parts.filter((p) => p.billId === r.id).sort((a, c) => (a.id < c.id ? -1 : 1)).map(foodBillPartFromRow),
 });
 
 export const opsEventToRow = (e: OpsEvent): T.OpsEventsTable => ({

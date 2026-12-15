@@ -25,4 +25,27 @@ describe("tabsFor", () => {
     expect(tabsFor("topup", all, false)).toEqual(["transactions", "lookup", "shift"]);
     expect(tabsFor("fnb", all, false)).toEqual(["charge", "menu", "bills", "lookup"]);
   });
+  it("with no tap cards at the event, shows no card screens anywhere", () => {
+    const off = { walletEnabled: false, entryMode: "qr" as const, cardsInUse: false, foodCounter: true };
+    expect(tabsFor("gate", all, off)).toEqual(["scan", "shift"]);
+    // A gate set to card entry still scans: there is no card to tap.
+    expect(tabsFor("gate", all, { ...off, entryMode: "card" })).toEqual(["scan", "shift"]);
+    expect(tabsFor("desk", all, off)).toEqual(["boxoffice", "scan", "sell", "shift"]);
+    expect(tabsFor("fnb", all, off)).toEqual(["orders", "menu"]);
+    expect(tabsFor("activity", all, off)).toEqual(["redeem", "shift"]);
+  });
+  it("the billing counter bills and lists its bills; stalls get counter orders only when there is a counter", () => {
+    expect(tabsFor("billing", ["bill"], { walletEnabled: false, cardsInUse: false, foodCounter: true })).toEqual(["bill", "orders", "shift"]);
+    expect(tabsFor("billing", ["charge", "refund"], { walletEnabled: true, foodCounter: true })).toEqual(["shift"]);
+    expect(tabsFor("fnb", all, { walletEnabled: true, foodCounter: true })).toEqual(["charge", "orders", "menu", "bills", "lookup"]);
+    expect(tabsFor("fnb", all, { walletEnabled: true })).toEqual(["charge", "menu", "bills", "lookup"]);
+  });
+});
+
+describe("event stalls without tap cards", () => {
+  it("use tickets by QR only when cards are off", () => {
+    expect(tabsFor("activity", ["charge", "lookup"], { walletEnabled: false, cardsInUse: false })).toEqual(["redeem", "shift"]);
+    expect(tabsFor("activity", ["charge", "lookup"], { walletEnabled: true, cardsInUse: true })).toEqual(["use", "lookup", "shift"]);
+    expect(tabsFor("activity", ["menu"], { walletEnabled: false, cardsInUse: false })).toEqual(["shift"]);
+  });
 });

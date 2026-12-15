@@ -101,6 +101,7 @@ export async function opsState(ctx: OpsContext, now: Date): Promise<OpsState> {
   const listingId = ctx.listing.id;
   // Read fresh: `ctx.listing` was loaded before whatever transaction we may be in.
   const listing = (await repo.listings.byId(listingId)) ?? ctx.listing;
+  const wallet = festivalOf(listing)?.wallet ?? ctx.festival.wallet;
   const [version, inv, booths, items, rules, memberTags] = await Promise.all([
     repo.listings.opsVersion(listingId),
     loadInventory([listing], now),
@@ -121,7 +122,14 @@ export async function opsState(ctx: OpsContext, now: Date): Promise<OpsState> {
     listing: { id: listing.id, title: listing.title, venueName: listing.venueName ?? "" },
     sessions: ordered.map((s) => ({ id: s.id, label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, day: sessionDay(s) })),
     todaySessionId: todaySession(ordered, now)?.id ?? null,
-    wallet: festivalOf(listing)?.wallet ?? ctx.festival.wallet,
+    wallet,
+    // The tap-card switch of the event decides: off = no card screens on any device. Cards and balances stay stored, and come back with the switch.
+    cardsInUse: wallet.enabled,
+    hasFoodCounter: booths.some((b) => b.type === "billing"),
+    // The billing counter sells for every food stall, whichever booths its operator is assigned to.
+    foodStalls: ctx.permissions.includes("bill")
+      ? booths.filter((b) => b.type === "fnb").map((b) => ({ id: b.id, name: b.name, gstRate: b.gstRate, gstInclusive: b.gstInclusive, vendor: publicVendor(b.vendor), kotMode: b.kotMode, kotCopies: b.kotCopies, items: items.filter((i) => i.boothId === b.id) }))
+      : [],
     entryMode: (festivalOf(listing) ?? ctx.festival).entryMode,
     entryItemKeys: entryItemKeys(tickets),
     me: { userId: ctx.user.id, name: ctx.staff?.name ?? ctx.user.name ?? null, isManager: ctx.isManager, permissions: ctx.permissions, boothIds: ctx.boothIds },

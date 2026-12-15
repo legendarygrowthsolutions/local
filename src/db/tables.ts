@@ -234,6 +234,18 @@ export interface OpsEventsTable {
   id: string; listingId: string; kind: string; boothId: string | null; operatorId: string; cardId: string | null; bookingId: string | null; data: Json | null; createdAt: string;
 }
 
+/** 0037_food_bills: bills paid in money at a central food counter. Money columns are paise. */
+export interface FoodBillsTable {
+  id: string; listingId: string; billNo: number; boothId: string; operatorId: string; phone: string | null; guestName: string | null; bookingId: string | null;
+  method: string; listed: number; discount: number; manual: Json | null; total: number; note: string | null; day: string; requestId: string; createdAt: string;
+  refundedAt: string | null; refundNote: string | null; refundedBy: string | null; refundDay: string | null;
+}
+/** One row per stall on a bill. `method`, `day` and `refunded` are copied from the bill so a stall's rows read on their own. */
+export interface FoodBillPartsTable {
+  id: string; billId: string; listingId: string; boothId: string; boothName: string; orderNo: number; items: Json; listed: number; discount: Json | null; tax: Json | null;
+  total: number; day: string; createdAt: string; refunded: Bool;
+}
+
 // ---------- open games (0021_play_sessions). `totalCost` is paise; times are UTC ISO strings. ----------
 export interface PlaySessionsTable {
   id: string; cityId: string; sport: string; venueId: string; hostUserId: string; startsAt: string; endsAt: string;
@@ -314,6 +326,8 @@ export interface Database {
   walletLedger: WalletLedgerTable;
   opsRequests: OpsRequestsTable;
   opsEvents: OpsEventsTable;
+  foodBills: FoodBillsTable;
+  foodBillParts: FoodBillPartsTable;
   playSessions: PlaySessionsTable;
   playSessionPlayers: PlaySessionPlayersTable;
 }

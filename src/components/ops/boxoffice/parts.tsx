@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { BadgeCheck, Check, CreditCard, Search, UserPlus } from "lucide-react";
-import type { EntryMode, OpsBookingView, OpsCardSummary, OpsCardView, OpsFindGuestResult } from "@/contracts/festival";
+import type { EntryMode, OpsBookingView, OpsCardSummary, OpsCardView, OpsFindGuestResult, OpsTicketLine } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { tagLabel } from "@/lib/discounts/engine";
 import { cardCredits, hasTag, holdings, isPhone, readQuery, type Holding } from "@/lib/ops/boxoffice";
@@ -19,11 +19,12 @@ const STEPS: { key: Step; label: string }[] = [
 ];
 
 /** Find → Guest → Add → Link card, at a glance. Steps that can be opened now are buttons. */
-export function StepBar({ current, done, open, onGo, badge }: { current: Step; done: Step[]; open: Partial<Record<Step, boolean>>; onGo: (s: Step) => void; badge?: Partial<Record<Step, string>> }) {
+export function StepBar({ current, done, open, onGo, badge, cards = true }: { current: Step; done: Step[]; open: Partial<Record<Step, boolean>>; onGo: (s: Step) => void; badge?: Partial<Record<Step, string>>; /** False at an event without tap cards: there is no "Link card" step. */ cards?: boolean }) {
+  const steps = cards ? STEPS : STEPS.filter((s) => s.key !== "link");
   return (
     <nav aria-label="Box office steps" onKeyDown={roveArrows}>
-      <ol className="grid grid-cols-4 gap-1.5">
-        {STEPS.map((s, i) => {
+      <ol className={cn("grid gap-1.5", cards ? "grid-cols-4" : "grid-cols-3")}>
+        {steps.map((s, i) => {
           const on = s.key === current;
           const finished = done.includes(s.key) && !on;
           const can = !on && !!open[s.key];
@@ -53,7 +54,7 @@ export function StepBar({ current, done, open, onGo, badge }: { current: Step; d
 }
 
 /** Step 1: what the guest says at the counter (code or number), the matches, or a walk-in. */
-export function FindStep({ busy, error, result, onFind, onPick, onWalkIn }: { busy: boolean; error: unknown; result: OpsFindGuestResult | null; onFind: (q: string) => void; onPick: (g: OpsBookingView) => void; onWalkIn: (w: { name: string; phone: string }) => void }) {
+export function FindStep({ busy, error, result, onFind, onPick, onWalkIn, cards = true }: { busy: boolean; error: unknown; result: OpsFindGuestResult | null; onFind: (q: string) => void; onPick: (g: OpsBookingView) => void; onWalkIn: (w: { name: string; phone: string }) => void; cards?: boolean }) {
   const [q, setQ] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -114,7 +115,7 @@ export function FindStep({ busy, error, result, onFind, onPick, onWalkIn }: { bu
                       <span className="font-mono text-sm text-muted">{g.code}</span>
                       <MemberTags tags={g.memberTags} className="mt-1" />
                     </span>
-                    <span className="shrink-0 text-right text-sm font-semibold">{waiting > 0 ? `${waiting} unused` : "Nothing unused"}{g.cards.length > 0 && <span className="block font-normal text-muted">{g.cards.length} card{g.cards.length === 1 ? "" : "s"}</span>}</span>
+                    <span className="shrink-0 text-right text-sm font-semibold">{waiting > 0 ? `${waiting} unused` : "Nothing unused"}{cards && g.cards.length > 0 && <span className="block font-normal text-muted">{g.cards.length} card{g.cards.length === 1 ? "" : "s"}</span>}</span>
                   </button>
                 </li>
               );
@@ -128,15 +129,15 @@ export function FindStep({ busy, error, result, onFind, onPick, onWalkIn }: { bu
           {result.by === "code" ? "No booking with that code for this event." : `No booking for ${result.phone}. Sell to them as a walk-in.`}
         </p>
       )}
-      {result && result.cards.length > 0 && <CardList title="Cards already issued to this number" cards={result.cards} />}
+      {cards && result && result.cards.length > 0 && <CardList title="Cards already issued to this number" cards={result.cards} />}
 
       {showWalkIn ? (
         <Card className="flex flex-col gap-3">
           <SectionTitle>New walk-in</SectionTitle>
           <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" autoFocus={walkIn} />
-          <Field label="Mobile (needed for a card)" value={shownPhone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
+          <Field label={cards ? "Mobile (needed for a card)" : "Mobile (optional, for member discounts)"} value={shownPhone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
           {shownPhone && !isPhone(shownPhone) && <p className="text-sm font-semibold text-danger">Enter a 10-digit mobile number, or leave it empty.</p>}
-          {!shownPhone && <p className="text-sm text-muted">No number is fine for a sale. A tap card needs one: every card belongs to a person.</p>}
+          {!shownPhone && <p className="text-sm text-muted">{cards ? "No number is fine for a sale. A tap card needs one: every card belongs to a person." : "No number is fine for a sale. Member discounts and tags need one."}</p>}
           <KeyButton size="lg" block className="h-14" shortcut="Enter" disabled={!!shownPhone && !isPhone(shownPhone)} onClick={() => onWalkIn({ name: name.trim(), phone: shownPhone })}>
             <UserPlus className="size-5" /> Start walk-in sale
           </KeyButton>
@@ -170,14 +171,36 @@ export function CardList({ title, cards }: { title: string; cards: OpsCardSummar
   );
 }
 
-const STATE_NOTE: Record<Holding["state"], (h: Holding) => React.ReactNode> = {
-  to_card: (h) => <span className="rounded-lg bg-spark px-2 py-0.5 text-spark-ink">{h.remaining} not on a card yet</span>,
+/** What the guest bought, ticket by ticket: the VIP ticket, passes and add-ons by name, with the tags each one gives. */
+export function TicketsBought({ tickets }: { tickets: OpsTicketLine[] }) {
+  if (tickets.length === 0) return null;
+  const KIND: Record<OpsTicketLine["kind"], string> = { standard: "Ticket", entry: "Entry", addon: "Add-on", pass: "Pass" };
+  return (
+    <Card>
+      <SectionTitle>Tickets bought</SectionTitle>
+      <ul className="flex flex-col divide-y divide-line text-base">
+        {tickets.map((t, i) => (
+          <li key={i} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0">
+              <b className="block [overflow-wrap:anywhere]">{t.qty} × {t.name}</b>
+              <span className="text-sm text-muted">{KIND[t.kind] ?? "Ticket"} · {t.dayLabel ?? "every day"} · <span className="font-mono">{t.bookingCode}</span></span>
+            </span>
+            <MemberTags tags={t.tags} className="shrink-0" />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+const STATE_NOTE: Record<Holding["state"], (h: Holding, cards: boolean) => React.ReactNode> = {
+  to_card: (h, cards) => (cards ? <span className="rounded-lg bg-spark px-2 py-0.5 text-spark-ink">{h.remaining} not on a card yet</span> : <span className="rounded-lg bg-spark px-2 py-0.5 text-spark-ink">{h.remaining} unused</span>),
   on_qr: (h) => <span className="rounded-lg bg-field px-2 py-0.5 text-ink-2">{h.remaining} on the ticket QR</span>,
-  done: () => <span className="text-muted">Used or on a card</span>,
+  done: (_h, cards) => <span className="text-muted">{cards ? "Used or on a card" : "Used"}</span>,
 };
 
 /** Step 2: everything the guest holds, their cards, and VIP tags. */
-export function GuestSummary({ guest, entryMode, allTags, onTag, tagBusy, tagError, onNext }: { guest: OpsBookingView; entryMode: EntryMode; allTags: string[]; onTag?: (tag: string, on: boolean) => void; tagBusy?: boolean; tagError?: unknown; onNext?: () => void }) {
+export function GuestSummary({ guest, entryMode, allTags, onTag, tagBusy, tagError, onNext, cards = true }: { guest: OpsBookingView; entryMode: EntryMode; allTags: string[]; onTag?: (tag: string, on: boolean) => void; tagBusy?: boolean; tagError?: unknown; onNext?: () => void; /** False at an event without tap cards. */ cards?: boolean }) {
   const list = holdings(guest, entryMode);
   const waiting = list.filter((h) => h.state === "to_card").reduce((s, h) => s + h.remaining, 0);
   const qrEntry = list.some((h) => h.kind === "entry" && h.state === "on_qr");
@@ -195,12 +218,14 @@ export function GuestSummary({ guest, entryMode, allTags, onTag, tagBusy, tagErr
             <KeyButton variant="onDark" className="h-12 shrink-0" shortcut="Escape" shortcutLabel="Next guest" onClick={onNext}>Next guest</KeyButton>
           )}
         </div>
-        {waiting > 0 && <p className="mt-3 text-lg font-semibold">{waiting} bought, not on a card yet</p>}
-        {guest.amountDue > 0 && <p className="mt-3 rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">{rupees(guest.amountDue)} still to pay on a booking. Nothing from that booking can go on a card until it is paid.</p>}
+        {waiting > 0 && cards && <p className="mt-3 text-lg font-semibold">{waiting} bought, not on a card yet</p>}
+        {guest.amountDue > 0 && <p className="mt-3 rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">{rupees(guest.amountDue)} still to pay on a booking. {cards ? "Nothing from that booking can go on a card until it is paid." : "That booking can't be used until it is paid."}</p>}
       </div>
 
+      <TicketsBought tickets={guest.tickets} />
+
       <Card>
-        <SectionTitle>Bought</SectionTitle>
+        <SectionTitle>{guest.tickets.length > 0 ? "What that gives them" : "Bought"}</SectionTitle>
         {list.length === 0 ? <p className="text-base text-muted">Nothing yet.</p> : (
           <ul className="flex flex-col divide-y divide-line text-base">
             {list.map((h) => (
@@ -209,7 +234,7 @@ export function GuestSummary({ guest, entryMode, allTags, onTag, tagBusy, tagErr
                   <b className="block [overflow-wrap:anywhere]">{h.qty} × {h.label}</b>
                   <span className="text-sm text-muted">{h.kind === "entry" ? "Entry" : "Add-on"} · {h.dayLabel ?? "any day"}{h.validToday ? " · today" : ""}</span>
                 </span>
-                <span className="shrink-0 text-right text-sm font-semibold">{STATE_NOTE[h.state](h)}</span>
+                <span className="shrink-0 text-right text-sm font-semibold">{STATE_NOTE[h.state](h, cards)}</span>
               </li>
             ))}
           </ul>
@@ -217,7 +242,7 @@ export function GuestSummary({ guest, entryMode, allTags, onTag, tagBusy, tagErr
         {qrEntry && <p className="mt-2 text-sm text-muted">{entryMode === "qr" ? "Entry stays on the ticket QR: the gate scans it. It doesn't go on a card." : "A pass's entry stays on the ticket QR: the gate scans it."}</p>}
       </Card>
 
-      {guest.cards.length > 0 ? <CardList title="Cards" cards={guest.cards} /> : <p className="rounded-2xl bg-field px-4 py-3 text-base font-semibold">No card yet.</p>}
+      {!cards ? null : guest.cards.length > 0 ? <CardList title="Cards" cards={guest.cards} /> : <p className="rounded-2xl bg-field px-4 py-3 text-base font-semibold">No card yet.</p>}
 
       {allTags.length > 0 && (
         <Card>
@@ -239,7 +264,7 @@ export function GuestSummary({ guest, entryMode, allTags, onTag, tagBusy, tagErr
               );
             })}
           </div>
-          <p className="mt-2 text-sm text-muted">{tagsOff ? "This booking has no mobile number. A tag belongs to a person: sell or link a card with their number first." : "A tag follows their number: member discounts apply at every stall and booking."}</p>
+          <p className="mt-2 text-sm text-muted">{tagsOff ? cards ? "This booking has no mobile number. A tag belongs to a person: sell or link a card with their number first." : "This booking has no mobile number. A tag belongs to a person: sell to them with their number first." : "A tag follows their number: member discounts apply at every stall and booking."}</p>
           {tagError ? <ErrorNote error={tagError} /> : null}
         </Card>
       )}
