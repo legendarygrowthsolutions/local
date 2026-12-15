@@ -617,7 +617,24 @@ export interface OpsAddonGuest {
   /** What they hold of this stall's item, every day, soonest first. */
   lines: { label: string; dayLabel: string | null; qty: number; remaining: number; validToday: boolean }[];
 }
-export interface OpsAddonFindResult { item: string; guests: OpsAddonGuest[] }
+/** `phone`: the mobile number that was searched, when nobody with a booking was found under it (the stall can sell to it). */
+export interface OpsAddonFindResult { item: string; guests: OpsAddonGuest[]; phone?: string | null }
+/**
+ * Sell the stall's add-on for today and use it at once: to a guest already found (`bookingId`), or to a new person by
+ * mobile number. The server picks the ticket (the stall's item, today) and its counter price; `expectedTotal` is the money
+ * the operator collected. All `qty` units sold are used in the same request.
+ */
+export const OpsAddonSellSchema = z.object({
+  boothId: z.string().max(60),
+  bookingId: z.string().max(60).nullable().optional(),
+  customer: z.object({ name: z.string().trim().max(80), phone: z.string().regex(/^[6-9]\d{9}$/) }).optional(),
+  qty: z.number().int().min(1).max(20),
+  method: WalletMethodSchema,
+  expectedTotal: z.number().min(0),
+  version: Version,
+  idempotencyKey: Idem,
+}).refine((v) => !!v.bookingId || !!v.customer, "Pick a guest or enter a mobile number");
+export interface OpsAddonSellResult extends OpsAddonUseResult { sale: { code: string; total: number; method: WalletMethod } }
 export interface OpsAddonUseResult { taken: { qty: number; label: string }; guest: OpsAddonGuest }
 
 export const OpsRefundSchema = z.object({ note: z.string().trim().min(2).max(200), idempotencyKey: Idem });

@@ -205,7 +205,7 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
   const staff: EventStaff[] = [
     person(D.staff.gate, "Gate staff (demo)", [D.booths.gate], ["scan", "lookup"]),
     person(D.staff.desk, "Desk & top-up (demo)", [D.booths.desk, D.booths.topup], ["scan", "issue_card", "sell", "topup", "comp_topup", "refund", "lookup", "stats"]),
-    person(D.staff.booth, "Food & activities (demo)", [D.booths.food, D.booths.chai, D.booths.movie, D.booths.kart], ["charge", "menu", "lookup"]),
+    person(D.staff.booth, "Food & activities (demo)", [D.booths.food, D.booths.chai, D.booths.movie, D.booths.kart], winter ? ["charge", "menu", "lookup", "sell"] : ["charge", "menu", "lookup"]),
     ...(winter ? [person(D.staff.billing, "Food billing (demo)", [D.booths.billing], ["bill", "discount", "refund"])] : []),
   ];
   // VIPs (the Event Membership's tag, or anyone tagged by hand) pay half at every food and drinks stall of the event.

@@ -4,16 +4,16 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Camera, CameraOff, ScanLine } from "lucide-react";
-import type { OpsAddonFindResult, OpsAddonGuest, OpsAddonUseResult } from "@/contracts/festival";
+import type { OpsAddonFindResult, OpsAddonGuest, OpsAddonSellResult, OpsAddonUseResult, WalletMethod } from "@/contracts/festival";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
-import { describeOpsError, opsFetch } from "@/lib/ops/api";
+import { describeOpsError, opsFetch, type OpsApiError } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
 import { classifyRead } from "@/lib/ops/reader";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { cn } from "@/lib/utils";
-import { BigStepper, Card, ErrorNote, KeyButton, ManualEntry, MemberTags, PanelButton, PayBlocked, ResultPanel, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, KeyButton, ManualEntry, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
 const CAMERA_HINT: Record<CameraState, string> = {
   idle: "Use the handheld scanner, or start the camera",
@@ -41,6 +41,8 @@ const TITLE: Record<OpsAddonGuest["verdict"], string> = { ok: "Can use it", used
  * An event stall (a movie hall, a ride) at an event without tap cards: scan the guest's ticket QR (or type the
  * booking code or their mobile number), see how many of this stall's add-on they have left, and take them.
  * A scan only shows; "Use" takes. `code` = a ticket read before the screen was open.
+ * Staff who may also sell here (`sell`) can sell today's add-on to someone who has none (a guest just found, or a new
+ * person by mobile number), take the money and use it in one step.
  */
 export function RedeemScreen({ code }: { code?: string } = {}) {
   const { booth } = useOps();
@@ -51,13 +53,17 @@ export function RedeemScreen({ code }: { code?: string } = {}) {
 }
 
 function Redeem({ code: initialCode }: { code?: string }) {
-  const { booth: maybeBooth, path, canPay } = useOps();
+  const { booth: maybeBooth, path, canPay, can, state } = useOps();
   const booth = maybeBooth!;
+  /** Today's ticket for this stall's item at the counter price, when this operator may sell it. */
+  const onSale = can("sell") ? state.saleItems.find((i) => i.kind === "addon" && i.itemKey === booth.itemKey && i.sessionId === state.todaySessionId) ?? null : null;
+  const [sellTo, setSellTo] = useState<SellTo | null>(null);
+  const [noBooking, setNoBooking] = useState<string | null>(null);
   const perUse = Math.min(20, Math.max(1, booth.creditsPerTap ?? 1));
   const [found, setFound] = useState<OpsAddonGuest[] | null>(null);
   const [guest, setGuest] = useState<OpsAddonGuest | null>(null);
   const [qty, setQty] = useState(perUse);
-  const [done, setDone] = useState<OpsAddonUseResult | null>(null);
+  const [done, setDone] = useState<OpsAddonUseResult | OpsAddonSellResult | null>(null);
   const use = useOpsAction<OpsAddonUseResult>();
   const { reset: resetUse } = use;
 
@@ -65,6 +71,8 @@ function Redeem({ code: initialCode }: { code?: string }) {
     setFound(null);
     setGuest(null);
     setDone(null);
+    setSellTo(null);
+    setNoBooking(null);
     setQty(perUse);
     use.reset();
   };
@@ -80,12 +88,17 @@ function Redeem({ code: initialCode }: { code?: string }) {
       setDone(null);
       use.reset();
       setFound(r.guests);
+      setSellTo(null);
+      setNoBooking(r.guests.length ? null : r.phone ?? null);
       if (r.guests.length === 1) show(r.guests[0]);
       else setGuest(null);
+      if (!r.guests.length) signal("warn");
     },
     onError: () => {
       setFound(null);
       setGuest(null);
+      setSellTo(null);
+      setNoBooking(null);
       signal("bad");
     },
   });
@@ -126,6 +139,8 @@ function Redeem({ code: initialCode }: { code?: string }) {
       setDone((d) => (d === done ? null : d));
       setGuest(null);
       setFound(null);
+      setSellTo(null);
+      setNoBooking(null);
       resetUse();
     }, CLEAR_OK_MS);
     return () => window.clearTimeout(t);
@@ -191,11 +206,31 @@ function Redeem({ code: initialCode }: { code?: string }) {
         {done ? (
           <ResultPanel tone="ok" title={`Used ${done.taken.qty}`} sub={done.guest.name} big={`${done.taken.qty} × ${done.taken.label}`}>
             <MemberTags tags={done.guest.memberTags} onDark />
+            {"sale" in done && <p className="text-lg font-semibold">Sold for {rupees(done.sale.total)} · {methodLabel(done.sale.method)} · booking <span className="font-mono">{done.sale.code}</span></p>}
             <p className="text-lg font-semibold">{done.guest.available > 0 ? `${done.guest.available} left on this ticket` : "None left on this ticket"}</p>
             <PanelButton autoFocus shortcut={["Enter", "Escape"]} onClick={clear}>Next guest</PanelButton>
           </ResultPanel>
         ) : use.unsure || (use.state.status === "pending" && use.state.attempts > 1) ? (
           <UnsureRetry action={use} what="the use" />
+        ) : sellTo && onSale ? (
+          <SellPanel
+            to={sellTo}
+            item={onSale}
+            onCancel={() => setSellTo(null)}
+            onSold={(r) => {
+              setSellTo(null);
+              setDone(r);
+            }}
+          />
+        ) : noBooking ? (
+          <ResultPanel tone="warn" title="No booking with that number" sub={onSale ? `Nothing on record for ${noBooking}. You can sell ${booth.name} here.` : `Nothing on record for ${noBooking}. Send them to the box office to buy ${booth.name}.`}>
+            {onSale && (
+              <PanelButton autoFocus shortcut="Enter" onClick={() => setSellTo({ phone: noBooking })}>
+                Sell {booth.name} · {rupees(onSale.price)}
+              </PanelButton>
+            )}
+            <KeyButton size="lg" block variant="ghost" className="h-12 text-current hover:bg-white/15" shortcut="Escape" onClick={clear}>Next guest</KeyButton>
+          </ResultPanel>
         ) : guest ? (
           <>
             <ResultPanel tone={TONE[guest.verdict]} title={TITLE[guest.verdict]} sub={guest.message}>
@@ -213,6 +248,11 @@ function Redeem({ code: initialCode }: { code?: string }) {
                     Use {n} · {booth.name}
                   </PanelButton>
                 </>
+              )}
+              {onSale && (guest.verdict === "used" || guest.verdict === "none") && (
+                <PanelButton autoFocus shortcut="Enter" onClick={() => setSellTo({ bookingId: guest.bookingId, name: guest.name })}>
+                  Sell {booth.name} · {rupees(onSale.price)}
+                </PanelButton>
               )}
               <KeyButton size="lg" block variant="ghost" className="h-12 text-current hover:bg-white/15" shortcut="Escape" disabled={use.pending} onClick={clear}>
                 Next guest
@@ -255,5 +295,70 @@ function Redeem({ code: initialCode }: { code?: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+type SellTo = { bookingId: string; name: string } | { phone: string };
+
+/** Sell today's add-on at the stall and use it at once: how many, how it was paid, then one confirm. */
+function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: string; price: number; remaining: number }; onCancel: () => void; onSold: (r: OpsAddonSellResult) => void }) {
+  const { booth: maybeBooth, path, canPay, can, state } = useOps();
+  const booth = maybeBooth!;
+  const [name, setName] = useState("");
+  const [qty, setQty] = useState(1);
+  const [method, setMethod] = useState<WalletMethod>("cash");
+  /** A member discount the server found for this buyer: the lower total, confirmed by pressing the button again. */
+  const [offer, setOffer] = useState<{ qty: number; name: string; total: number } | null>(null);
+  const sell = useOpsAction<OpsAddonSellResult>();
+  const max = Math.max(1, Math.min(20, item.remaining));
+  const listed = Math.round(item.price * qty * 100) / 100;
+  const total = offer && offer.qty === qty ? offer.total : listed;
+  const collect = method === "complimentary" ? 0 : total;
+  const isNew = "phone" in to;
+
+  const confirm = () => {
+    if (!canPay) return;
+    sell.run(
+      path("addon", "sell"),
+      { boothId: booth.id, ...(isNew ? { customer: { name: name.trim(), phone: to.phone } } : { bookingId: to.bookingId }), qty, method, expectedTotal: collect, version: state.version },
+      {
+        onSuccess: (r) => {
+          signal("ok");
+          onSold(r);
+        },
+        onError: (e: OpsApiError) => {
+          signal("bad");
+          if (e.code === "discount_applies") {
+            const d = (e.extra.discount ?? {}) as { name?: string };
+            setOffer({ qty, name: d.name ?? "Member discount", total: Number(e.extra.total ?? listed) });
+            sell.reset();
+          } else if (e.code === "stale_catalog") toast.warning("Prices were just updated. Check the new total and confirm again.");
+        },
+      },
+    );
+  };
+
+  if (sell.unsure || (sell.state.status === "pending" && sell.state.attempts > 1)) return <UnsureRetry action={sell} what={`the ${rupees(collect)} sale`} />;
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <div>
+        <p className="font-display text-2xl font-medium leading-tight">Sell {booth.name}</p>
+        <p className="text-base text-muted">{isNew ? `New guest · ${to.phone}` : to.name} · {item.name} · {rupees(item.price)} each · used straight away</p>
+      </div>
+      {isNew && <Field label="Name (optional)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Guest name" />}
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-field p-2 pl-4">
+        <span className="text-lg font-semibold">How many?</span>
+        <BigStepper value={qty} min={1} max={max} onChange={setQty} label="to sell" />
+      </div>
+      <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
+      {offer && offer.qty === qty && method !== "complimentary" && <p role="status" className="rounded-xl bg-free-tint px-3 py-2 text-base font-semibold text-free">{offer.name}: {rupees(listed)} becomes {rupees(offer.total)}. Confirm again.</p>}
+      {sell.error && sell.error.code !== "stale_catalog" && sell.error.code !== "discount_applies" && <ErrorNote error={sell.error} permission="sell" />}
+      <PayBlocked />
+      <KeyButton size="lg" block className="h-16 min-w-0 whitespace-normal text-lg font-semibold" shortcut="Enter" loading={sell.pending} disabled={!canPay} onClick={confirm}>
+        {collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} · sell and use ${qty}` : `Give ${qty} free and use`}
+      </KeyButton>
+      <KeyButton size="lg" block variant="ghost" className="h-12" shortcut="Escape" disabled={sell.pending} onClick={onCancel}>Back</KeyButton>
+    </Card>
   );
 }

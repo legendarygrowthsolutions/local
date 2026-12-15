@@ -1,6 +1,6 @@
 import "server-only";
 import type { z } from "zod";
-import type { Booth, OpsAddonFindResult, OpsAddonFindSchema, OpsAddonGuest, OpsAddonUseResult, OpsAddonUseSchema, OpsBookingView, OpsEntitlementView } from "@/contracts";
+import type { Booth, OpsAddonFindResult, OpsAddonFindSchema, OpsAddonGuest, OpsAddonSellResult, OpsAddonSellSchema, OpsAddonUseResult, OpsAddonUseSchema, OpsBookingView, OpsEntitlementView } from "@/contracts";
 import { repo } from "@/repositories";
 import { newId } from "@/lib/crypto";
 import { ServiceError, notFound } from "../errors";
@@ -8,7 +8,8 @@ import { searchGuests } from "./boxoffice";
 import { opsDay, todaySession } from "./config";
 import { guestView } from "./guest";
 import { ENTITLED } from "./lines";
-import { opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
+import { assertOps, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
+import { counterSale, saleAccount } from "./sales";
 import { opsError } from "./state";
 import { freshWallet } from "./wallet";
 
@@ -86,11 +87,11 @@ async function guestAt(booth: Booth & { itemKey: string }, view: OpsBookingView,
 export async function addonGuests(ctx: OpsContext, input: z.infer<typeof OpsAddonFindSchema>, now = new Date()): Promise<OpsAddonFindResult> {
   const booth = await stall(ctx, input.boothId);
   const found = await searchGuests(ctx, { query: input.query }, now);
-  if (!found.guests.length) throw notFound(found.by === "code" ? "No booking with that code for this event" : "No booking with that mobile number for this event");
+  if (!found.guests.length && found.by === "code") throw notFound("No booking with that code for this event");
   const guests: OpsAddonGuest[] = [];
   for (const view of found.guests) guests.push(await guestAt(booth, view, now));
   // Someone who can use one now comes first.
-  return { item: booth.name, guests: guests.sort((a, b) => Number(b.verdict === "ok") - Number(a.verdict === "ok")) };
+  return { item: booth.name, guests: guests.sort((a, b) => Number(b.verdict === "ok") - Number(a.verdict === "ok")), phone: found.by === "phone" && !guests.length ? found.phone : null };
 }
 
 /**
@@ -121,5 +122,42 @@ export async function useAddon(ctx: OpsContext, input: z.infer<typeof OpsAddonUs
     }
     const after = await guestView(ctx, { bookingId: input.bookingId }, now);
     return { taken: { qty: input.qty, label: booth.name }, guest: await guestAt(booth, after ?? view, now) };
+  });
+}
+
+/**
+ * Sell the stall's add-on and use it on the spot: someone walks up without one, pays cash / UPI / card at the
+ * stall, and goes in. To a guest already found (`bookingId`) or a new person by mobile number.
+ *
+ * - Needs the `sell` permission at this stall, on top of `charge` (the organiser decides who handles money).
+ * - The ticket is the stall's item for TODAY at the counter price; refused on a day the event isn't on, or sold out.
+ * - It is an ordinary counter sale (a confirmed booking under that number, in the handover and the sales stats at this
+ *   stall), followed by a `use` of every unit sold. The buyer's own entry isn't checked: they are already inside.
+ * - The organiser's ticket discounts apply as at the box office (`discount_applies` asks to confirm the lower total).
+ */
+export async function sellAddon(ctx: OpsContext, input: z.infer<typeof OpsAddonSellSchema>, now = new Date()): Promise<OpsAddonSellResult> {
+  assertOps(ctx, "sell", input.boothId);
+  if (input.method === "complimentary") assertOps(ctx, "comp_topup");
+  const account = await saleAccount(ctx, input);
+  return withOpsRequest(ctx, input.idempotencyKey, "sell_addon", async () => {
+    const booth = await stall(ctx, input.boothId);
+    const listingId = ctx.listing.id;
+    const today = todaySession(await repo.listings.sessions([listingId]), now);
+    if (!today) throw opsError("not_valid_today", "The event isn't on today, so nothing can be sold here");
+    const ticket = (await repo.listings.ticketTypes([listingId])).find((t) => t.kind === "addon" && (t.itemKey ?? t.id) === booth.itemKey && t.sessionId === today.id);
+    if (!ticket) throw opsError("wrong_booth", `${booth.name} has nothing on sale for ${today.label}. Send the guest to the box office.`);
+    const sale = await counterSale(ctx, { boothId: booth.id, bookingId: input.bookingId ?? null, customer: input.bookingId ? undefined : input.customer, lines: [{ ticketTypeId: ticket.id, qty: input.qty }], method: input.method, expectedTotal: input.expectedTotal, version: input.version, idempotencyKey: input.idempotencyKey }, account, now, { atStall: true });
+    // Use what was just sold: the new booking's own units, so nothing else the guest holds is touched.
+    let left = input.qty;
+    for (const e of (await repo.festival.entitlements.byBooking(sale.bookingId)).filter((x) => x.kind === "addon" && x.itemKey === booth.itemKey)) {
+      const n = Math.min(e.qty - e.used, left);
+      if (n <= 0) continue;
+      if (!(await repo.festival.entitlements.consume(e.id, n))) throw new ServiceError(409, "conflict", "That sale couldn't be used. Try again.");
+      await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "use", qty: n, boothId: booth.id, operatorId: ctx.user.id, cardId: null, day: opsDay(now), requestId: input.idempotencyKey, createdAt: now.toISOString() });
+      left -= n;
+    }
+    if (left > 0) throw new ServiceError(409, "conflict", "That sale couldn't be used. Try again.");
+    const view = await guestView(ctx, { bookingId: sale.bookingId }, now);
+    return { sale: { code: sale.code, total: sale.total, method: input.method }, taken: { qty: input.qty, label: booth.name }, guest: await guestAt(booth, view ?? sale.booking, now) };
   });
 }

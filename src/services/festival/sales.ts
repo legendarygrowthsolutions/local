@@ -1,6 +1,6 @@
 import "server-only";
 import type { z } from "zod";
-import type { Booking, BookingItem, JourneyTemplate, Listing, OpsSellResult, OpsSellSchema, PriceBreakdown, User } from "@/contracts";
+import type { Booking, BookingItem, Booth, JourneyTemplate, Listing, OpsSellResult, OpsSellSchema, PriceBreakdown, User } from "@/contracts";
 import { repo } from "@/repositories";
 import { newId, randomCode } from "@/lib/crypto";
 import { bestDiscount, counterRules } from "@/lib/discounts/engine";
@@ -27,6 +27,8 @@ import { entryOnCard } from "@/contracts";
  * The money of a sale is NOT written to the card ledger (it isn't card money). It is on the booking,
  * its payment row and the `sale` ops event, which is what the handover sheet reads.
  */
+
+const NOT_A_TICKET_COUNTER: Booth["type"][] = ["activity", "fnb", "billing"];
 
 /** Counter bookings carry no platform fee: the guest pays the ticket value, nothing on top (same as host bookings). */
 const counterPrice = (subtotal: number): PriceBreakdown => ({ subtotal: r2(subtotal), discount: 0, convenienceFee: 0, gstOnFee: 0, total: r2(subtotal) });
@@ -91,10 +93,32 @@ async function walkInLines(listing: Listing, tpl: JourneyTemplate, booking: Book
 export async function sellAtCounter(ctx: OpsContext, input: z.infer<typeof OpsSellSchema>, now = new Date()): Promise<OpsSellResult> {
   assertOps(ctx, "sell", input.boothId);
   if (input.method === "complimentary") assertOps(ctx, "comp_topup");
-  const listingId = ctx.listing.id;
   const account = input.bookingId ? null : await counterAccount(ctx, input.customer);
-  return withOpsRequest(ctx, input.idempotencyKey, "sell", async () => {
+  return withOpsRequest(ctx, input.idempotencyKey, "sell", () => counterSale(ctx, input, account, now));
+}
+
+/** The account for a sale that isn't for an existing guest. Call it BEFORE the request's transaction (see `counterAccount`). */
+export const saleAccount = (ctx: OpsContext, input: Pick<z.infer<typeof OpsSellSchema>, "bookingId" | "customer">) => (input.bookingId ? Promise.resolve(null) : counterAccount(ctx, input.customer));
+
+/**
+ * One counter sale, written inside the caller's request (`withOpsRequest`). `atStall`: the sale is made at an event
+ * stall for its own add-on (`sellAddon`), to someone already inside, so the add-on doesn't need their entry on record.
+ * Anything else is refused at an event stall: its staff sell that one item, not tickets and passes.
+ */
+export async function counterSale(ctx: OpsContext, input: z.infer<typeof OpsSellSchema>, account: User | null, now: Date, opts: { atStall?: boolean } = {}): Promise<OpsSellResult> {
+  const listingId = ctx.listing.id;
+  {
     const booth = input.boothId ? await opsBooth(ctx, input.boothId, "sell") : null;
+    // Tickets and passes are sold at a box office or a gate. A stall sells its own add-on only (`sellAddon`), a food stall and
+    // the billing counter sell food; and staff tied to particular booths must say which one they are selling at.
+    if (!opts.atStall) {
+      if (booth && NOT_A_TICKET_COUNTER.includes(booth.type)) throw opsError("wrong_booth", booth.type === "activity" ? `${booth.name} sells only its own add-on. Tickets and passes are sold at the box office.` : `${booth.name} doesn't sell tickets. They are sold at the box office.`);
+      // No booth named: fine for staff who work a ticket counter, not for someone whose booths are all stalls.
+      if (!booth && ctx.boothIds) {
+        const mine = (await repo.festival.booths.listByListing(listingId, { activeOnly: true })).filter((b) => ctx.boothIds!.includes(b.id));
+        if (!mine.some((b) => !NOT_A_TICKET_COUNTER.includes(b.type))) throw opsError("wrong_booth", "Tickets and passes are sold at the box office, not at a stall");
+      }
+    }
     const run: OpsRun = { ctx, now, requestId: input.idempotencyKey, boothId: booth?.id ?? null };
 
     let existing: Booking | null = null;
@@ -111,7 +135,9 @@ export async function sellAtCounter(ctx: OpsContext, input: z.infer<typeof OpsSe
     const listing = (await repo.listings.byId(listingId)) ?? ctx.listing;
     const tpl = (await repo.templates.byId(listing.templateId))!;
     const lines =
-      shared && existing
+      opts.atStall
+        ? await buildFestivalLines(listing, tpl, { tickets: input.lines }, now, { channel: "counter", userId: shared ? null : user.id, ignoreOrderLimits: true, assumeEntry: true })
+        : shared && existing
         ? await walkInLines(listing, tpl, existing, input.lines, now)
         : await buildFestivalLines(listing, tpl, { tickets: input.lines }, now, { channel: "counter", userId: shared ? null : user.id, ignoreOrderLimits: true });
     const comp = input.method === "complimentary";
@@ -185,5 +211,5 @@ export async function sellAtCounter(ctx: OpsContext, input: z.infer<typeof OpsSe
     });
     const view = await guestView(ctx, { bookingId: booking.id }, now);
     return { bookingId: booking.id, code, total, card: card ? await cardView(ctx, card, now) : null, booking: view! };
-  });
+  }
 }

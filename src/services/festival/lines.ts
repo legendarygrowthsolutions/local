@@ -57,14 +57,14 @@ export async function buildFestivalLines(
   tpl: JourneyTemplate,
   req: { tickets: { ticketTypeId: string; qty: number }[] },
   now: Date,
-  opts: { channel: CartChannel; userId?: string | null; ignoreOrderLimits?: boolean },
+  opts: { channel: CartChannel; userId?: string | null; ignoreOrderLimits?: boolean; /** The buyer is already inside the venue (a sale at an event stall): an add-on doesn't need their own entry on record. */ assumeEntry?: boolean },
 ): Promise<TicketLines> {
   if (!isFestival(listing)) throw badRequest("This listing isn't set up as a multi-day event");
   if (tpl.bookingMode === "none") throw badRequest("This listing doesn't take bookings");
   for (const l of req.tickets) if (!Number.isInteger(l.qty) || l.qty < 1) throw badRequest("Pick at least one of each ticket");
   const inv = (await loadInventory([listing], now)).get(listing.id)!;
   const wantsAddon = req.tickets.some((l) => inv.tickets.find((t) => t.id === l.ticketTypeId)?.kind === "addon");
-  const held = opts.userId && wantsAddon ? await heldEntry(listing.id, opts.userId) : NO_HELD_ENTRY;
+  const held = opts.assumeEntry ? { pass: true, entryDays: [] } : opts.userId && wantsAddon ? await heldEntry(listing.id, opts.userId) : NO_HELD_ENTRY;
 
   const cart = priceFestivalCart(inv.tickets, inv.sessions, req.tickets, {
     channel: opts.channel,

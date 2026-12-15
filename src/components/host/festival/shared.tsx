@@ -214,6 +214,7 @@ export const STAFF_PRESETS: { label: string; permissions: OpsPermission[] }[] = 
   { label: "Food billing counter", permissions: ["bill"] },
   { label: "Food billing counter (can give discounts)", permissions: ["bill", "discount", "refund"] },
   { label: "Food stall / event stall", permissions: ["charge", "lookup"] },
+  { label: "Event stall (can sell its add-on)", permissions: ["charge", "sell", "lookup"] },
   { label: "Food vendor (own menu)", permissions: ["charge", "menu", "lookup"] },
   { label: "Supervisor", permissions: [...OPS_PERMISSIONS] },
 ];
