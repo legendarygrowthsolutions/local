@@ -64,6 +64,9 @@ export function kotLines(job: KotJob) {
   };
 }
 
+/** The one line of branding at the bottom of every printed slip. */
+const Powered = () => <p className="kot-c kot-s kot-by">Powered by tonite.in</p>;
+
 function Ticket({ job, copy }: { job: KotJob; copy: number }) {
   const t = kotLines(job);
   const copies = job.booth.kotCopies;
@@ -99,6 +102,7 @@ function Ticket({ job, copy }: { job: KotJob; copy: number }) {
       {t.gst && <p className="kot-row"><span>{t.gst.label}{t.gst.added ? "" : " (in total)"}</span><span>{t.gst.added ? "+" : ""}{rupees(t.gst.amount)}</span></p>}
       <p className="kot-row kot-b kot-total"><span>{job.paidWords ?? (t.voided ? "Refunded to card" : "Paid by card")}</span><span>{rupees(t.total)}</span></p>
       {job.staffName && <p className="kot-c kot-s">Served by {job.staffName}</p>}
+      <Powered />
     </section>
   );
 }
@@ -142,6 +146,7 @@ function BillTicket({ job }: { job: FoodBillJob }) {
       <p className="kot-row kot-b kot-total"><span>{bill.refund ? `Cancelled · ${METHOD_WORDS[bill.method] ?? bill.method} back` : `Paid · ${METHOD_WORDS[bill.method] ?? bill.method}`}</span><span>{rupees(bill.total)}</span></p>
       <p className="kot-c kot-s">Collect each order from its stall with this bill.</p>
       {job.staffName && <p className="kot-c kot-s">Billed by {job.staffName}</p>}
+      <Powered />
     </section>
   );
 }
@@ -167,6 +172,7 @@ const PRINT_CSS = `
   #kot-print-root .kot-big { font-size: 18px; font-weight: 800; }
   #kot-print-root .kot-row { display: flex; justify-content: space-between; gap: 6px; }
   #kot-print-root .kot-total { font-size: 14px; margin-top: 2px; }
+  #kot-print-root .kot-by { margin-top: 6px; padding-top: 3px; border-top: 1px dashed #000; }
 }`;
 
 /**
