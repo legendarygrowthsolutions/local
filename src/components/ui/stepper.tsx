@@ -33,18 +33,18 @@ export function Stepper({
     );
   }
   return (
-    <div className={cn("flex h-10 items-center rounded-xl border-[1.5px] border-brand bg-surface text-brand", disabled && "opacity-50")} role="group" aria-label={label}>
-      <button type="button" className="grid h-10 w-10 place-items-center rounded-l-xl hover:bg-tint" onClick={() => onChange(Math.max(min, value - 1))} aria-label={`Remove one ${label}`} disabled={disabled}>
+    <div className={cn("flex h-10 items-stretch overflow-hidden rounded-xl border-[1.5px] border-brand bg-surface text-brand", disabled && "opacity-50")} role="group" aria-label={label}>
+      <button type="button" className="grid w-10 place-items-center hover:bg-tint" onClick={() => onChange(Math.max(min, value - 1))} aria-label={`Remove one ${label}`} disabled={disabled}>
         <Minus className="size-4" />
       </button>
-      <span className="relative w-6 overflow-hidden text-center text-sm font-semibold tabular-nums text-ink" aria-live="polite">
+      <span className="relative grid w-6 place-items-center overflow-hidden text-center text-sm font-semibold tabular-nums text-ink" aria-live="polite">
         <AnimatePresence mode="popLayout" initial={false}>
           <m.span key={value} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }} className="inline-block">
             {value}
           </m.span>
         </AnimatePresence>
       </span>
-      <button type="button" className="grid h-10 w-10 place-items-center rounded-r-xl hover:bg-tint disabled:opacity-40" onClick={() => onChange(Math.min(max, value + 1))} disabled={disabled || value >= max} aria-label={`Add one ${label}`}>
+      <button type="button" className="grid w-10 place-items-center hover:bg-tint disabled:opacity-40" onClick={() => onChange(Math.min(max, value + 1))} disabled={disabled || value >= max} aria-label={`Add one ${label}`}>
         <Plus className="size-4" />
       </button>
     </div>
