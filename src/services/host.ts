@@ -21,6 +21,7 @@ import { hostSlugFrom, slugify, uniqueSlug } from "@/lib/slug";
 // From the file, not the folder's index: festival/setup imports this module.
 import { bumpOpsVersion, isFestival } from "./festival/config";
 import { queueReviewAlert } from "./review-emails";
+import { urlId } from "@/lib/url-id";
 
 // ---------------------------------------------------------------------------
 // Context & roles (PLAN §11.1). Money is stripped here, server-side, for managers.
@@ -292,10 +293,10 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
       soldLabel: tpl.bookingMode === "none" ? "Free listing" : capacity ? `${sold} / ${capacity}` : `${sold}`,
       revenue: money(ctx, lb.reduce((s, b) => s + b.price.subtotal - b.price.discount, 0)),
       publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : `/${citySlug(l.cityId)}/e/${l.slug}`) : null,
-      editHref: `/host/listings/${l.id}/edit`,
+      editHref: `/host/listings/${urlId(l.id)}/edit`,
       reviewNote: l.reviewNote ?? null,
       pendingReview: pending.has(l.id),
-      eventTools: l.festival || (tpl.bookingMode === "ticketed" && ls.length > 0) ? { href: `/host/listings/${l.id}/festival`, on: isFestival(l) } : null,
+      eventTools: l.festival || (tpl.bookingMode === "ticketed" && ls.length > 0) ? { href: `/host/listings/${urlId(l.id)}/festival`, on: isFestival(l) } : null,
     });
   }
   const today = istParts(now).ymd;
@@ -322,7 +323,7 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
       soldLabel: `${weekB.length} this week`,
       revenue: money(ctx, vb.reduce((s, b) => s + b.price.subtotal - b.price.discount, 0)),
       publicHref: v.status === "live" ? `/${citySlug(v.cityId)}/v/${v.slug}` : null,
-      editHref: `/host/listings/${v.id}/edit`,
+      editHref: `/host/listings/${urlId(v.id)}/edit`,
       reviewNote: v.reviewNote ?? null,
       pendingReview: pending.has(v.id),
     });

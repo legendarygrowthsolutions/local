@@ -1,10 +1,11 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BadgeCheck, Percent, Printer, Search, ShoppingBasket, UserRound, X } from "lucide-react";
+import { BadgeCheck, Camera, CameraOff, Percent, Printer, Search, ShoppingBasket, UserRound, X } from "lucide-react";
 import type { FoodPayMethod, ManualDiscount, OpsFoodBill, OpsFoodGuest } from "@/contracts/festival";
+import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { Button } from "@/components/ui/button";
 import { describeOpsError, opsFetch, type OpsApiError } from "@/lib/ops/api";
 import { readQuery } from "@/lib/ops/boxoffice";
@@ -21,6 +22,15 @@ import { kotJobsOf, useKotPrinter } from "../kot";
 import { BigStepper, Card, ErrorNote, Field, fieldCls, KeyButton, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
 const ALL = "all";
+/** What to tell the cashier when the camera can't be used; null while it is off or working. */
+const CAMERA_TROUBLE: Record<CameraState, string | null> = {
+  idle: null,
+  starting: null,
+  scanning: null,
+  unsupported: "This browser can't scan with the camera. Use the handheld scanner or type the code.",
+  denied: "The camera is blocked for this site. Allow it in the browser, or type the code.",
+  error: "Couldn't start the camera. Use the handheld scanner or type the code.",
+};
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
@@ -160,6 +170,18 @@ export function FoodCounterScreen() {
     card: () => toast.message("This counter takes money, not tap cards. Scan the ticket QR or type the guest's number for a member discount."),
     block: true,
   });
+  // The same ticket QR, read with this device's camera (a phone or tablet at the counter has no handheld scanner).
+  const { videoRef, state: cameraState, start: startCamera, stop: stopCamera } = useQrCamera((value) => {
+    const code = bookingCodeFromQr(value);
+    if (!code) return void toast.error("That QR code isn't a ticket for this app");
+    lookUp(code);
+  });
+  const cameraLive = cameraState === "scanning" || cameraState === "starting";
+  const cameraOpen = building && !guest;
+  // The camera goes off once the guest is on the bill, and whenever the order screen is left.
+  useEffect(() => {
+    if (!cameraOpen) stopCamera();
+  }, [cameraOpen, stopCamera]);
   useShortcut({ keys: ["/"], label: "Search the menu", enabled: building, run: () => searchBox.current?.focus() });
   useShortcut({ keys: ["g"], label: "Guest: booking code or mobile number", enabled: building, run: () => whoBox.current?.focus() });
 
@@ -293,6 +315,18 @@ export function FoodCounterScreen() {
               </label>
               <Button type="submit" className="h-12 shrink-0" loading={find.isPending} disabled={!readQuery(who)}>Find</Button>
             </form>
+          )}
+          {!guest && (
+            <>
+              <div className={cn("relative overflow-hidden rounded-2xl bg-feature", cameraLive ? "aspect-[4/3] max-h-[40dvh] w-full" : "h-0")}>
+                <video ref={videoRef} muted playsInline className="absolute inset-0 size-full object-cover" aria-hidden />
+                {cameraLive && <p className="absolute inset-x-0 bottom-0 p-3 text-center text-base text-white [text-shadow:0_1px_4px_rgba(0,0,0,.6)]" aria-live="polite">{find.isPending ? "Checking…" : cameraState === "starting" ? "Starting the camera…" : "Point the camera at the ticket QR"}</p>}
+              </div>
+              <KeyButton variant="secondary" size="lg" block className="h-12" shortcut="v" shortcutLabel="Scan the ticket QR with the camera" onClick={() => (cameraLive ? stopCamera() : void startCamera())} disabled={cameraState === "unsupported"}>
+                {cameraLive ? <><CameraOff className="size-5" /> Stop camera</> : <><Camera className="size-5" /> Scan ticket QR with camera</>}
+              </KeyButton>
+              {CAMERA_TROUBLE[cameraState] && <p role="status" className="text-sm font-semibold text-warn">{CAMERA_TROUBLE[cameraState]}</p>}
+            </>
           )}
           {find.error ? <p role="alert" className="text-sm font-semibold text-danger">{describeOpsError(find.error, "bill")}</p> : null}
           {!guest && memberRules.length > 0 && <p className="text-sm text-muted">Members ({memberRules.map((r) => r.name).join("; ")}) get their discount once their ticket is scanned or their number is typed here.</p>}

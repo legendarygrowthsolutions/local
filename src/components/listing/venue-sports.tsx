@@ -7,6 +7,7 @@ import { perPlayer } from "@/lib/sports/themes";
 import { SPORTS_BOOKING_PARTNER } from "@/lib/sports-booking";
 import { cn } from "@/lib/utils";
 import { StickyCta } from "./sticky-cta";
+import { urlId } from "@/lib/url-id";
 
 /** Wireframe 10: sport picker → that sport's courts → sticky "Book a slot" deep-linked to the sport. */
 export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "resources" | "sportSummaries" | "bookingUrl"> }) {
@@ -14,7 +15,7 @@ export function VenueSports({ detail }: { detail: Pick<VenueDetail, "venue" | "r
   const [sport, setSport] = useState(sportSummaries[0]?.slug);
   const current = sportSummaries.find((s) => s.slug === sport) ?? sportSummaries[0];
   const courts = resources.filter((r) => r.sport === current?.slug);
-  const href = bookingUrl ?? `/book/v/${venue.id}${current ? `?sport=${current.slug}` : ""}`;
+  const href = bookingUrl ?? `/book/v/${urlId(venue.id)}${current ? `?sport=${current.slug}` : ""}`;
   const split = perPlayer(current?.slug, current?.priceFrom ?? 0);
   return (
     <>

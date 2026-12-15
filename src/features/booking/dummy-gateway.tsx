@@ -12,6 +12,7 @@ import { formatINR } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { useCountdown } from "./hold-timer";
 import { PayAtVenueOption } from "./pay-at-venue";
+import { urlId } from "@/lib/url-id";
 
 const METHODS = [
   { id: "upi", label: "UPI", icon: Smartphone, hint: "Pay with any UPI app or ID" },
@@ -46,7 +47,7 @@ export function DummyGateway({ initial }: { initial: BookingView }) {
       { method, outcome },
       {
         onSuccess: (r) => {
-          if (r.outcome === "success") router.replace(`/book/done/${initial.id}`);
+          if (r.outcome === "success") router.replace(`/book/done/${urlId(initial.id)}`);
           else setFailed(true);
         },
       },

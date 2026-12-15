@@ -6,6 +6,7 @@ import { AdminPage } from "@/components/admin/page-bits";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { urlId } from "@/lib/url-id";
 
 export const metadata = { title: "City guides" };
 
@@ -46,7 +47,7 @@ export default async function GuidesAdminPage() {
                 <tr key={g.id} className="border-b border-line align-top last:border-0">
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-2">
-                      <Link href={`/admin/guides/${g.id}`} className="font-semibold hover:underline">
+                      <Link href={`/admin/guides/${urlId(g.id)}`} className="font-semibold hover:underline">
                         {g.title}
                       </Link>
                       <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", g.status === "published" ? "bg-free-tint text-free" : "bg-field text-muted")}>
@@ -67,7 +68,7 @@ export default async function GuidesAdminPage() {
                         <ExternalLink className="size-4" /> View
                       </Link>
                     )}
-                    <Link href={`/admin/guides/${g.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                    <Link href={`/admin/guides/${urlId(g.id)}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                       Edit
                     </Link>
                   </td>

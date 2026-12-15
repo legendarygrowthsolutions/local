@@ -10,6 +10,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { maskPhone } from "@/components/host/bits";
 import { Note, STAFF_PRESETS, festivalApi, samePermissions } from "./shared";
 import { openAsStaffAction } from "@/app/admin/host-view-actions";
+import { urlId } from "@/lib/url-id";
 
 type Props = { setup: FestivalSetup; onSetup: (next: FestivalSetup) => void; /** A superadmin: can open the portal as each staff member. */ adminView?: boolean };
 type Editing = { id?: string; phone: string; name: string; boothIds: string[] | null; permissions: OpsPermission[] };
@@ -61,7 +62,7 @@ export function Staff({ setup, onSetup, adminView }: Props) {
 
   /** A message to send the person (WhatsApp, SMS): where to sign in and with which number. */
   const copyInvite = async (s: EventStaff) => {
-    const text = `You've been added to the ${setup.listing.title} staff portal. Open ${window.location.origin}/ops/${id} and sign in with your mobile number ending ${s.phone.slice(-4)}.`;
+    const text = `You've been added to the ${setup.listing.title} staff portal. Open ${window.location.origin}/ops/${urlId(id)} and sign in with your mobile number ending ${s.phone.slice(-4)}.`;
     try {
       await navigator.clipboard.writeText(text);
       toast.success("Invite copied. Paste it into WhatsApp or SMS.");

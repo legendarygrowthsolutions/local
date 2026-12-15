@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { COMPANY, SITE_NAME, SITE_URL } from "@/lib/utils";
 import { deliverEmail, escapeHtml } from "@/lib/providers/email";
 import { contactInbox } from "./contact";
+import { urlId } from "@/lib/url-id";
 
 /**
  * Emails around moderation, in both directions:
@@ -114,8 +115,8 @@ export function renderListingDecision(d: ListingDecision) {
   const title = oneLine(d.title);
   const what = d.kind === "venue" ? "venue" : "event";
   // The per-listing workspace is for events; venues are managed from the listings table.
-  const manage = d.kind === "venue" ? `${SITE_URL}/host/listings` : `${SITE_URL}/host/listings/${encodeURIComponent(d.id)}`;
-  const edit = `${SITE_URL}/host/listings/${encodeURIComponent(d.id)}/edit`;
+  const manage = d.kind === "venue" ? `${SITE_URL}/host/listings` : `${SITE_URL}/host/listings/${urlId(d.id)}`;
+  const edit = `${SITE_URL}/host/listings/${urlId(d.id)}/edit`;
   const page = d.publicPath ? `${SITE_URL}${d.publicPath}` : null;
   if (d.decision === "approved" && !d.edit)
     return renderHostMail({

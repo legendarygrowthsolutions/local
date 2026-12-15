@@ -5,6 +5,7 @@ import type { InboxItem } from "@/repositories/types";
 import { newId } from "@/lib/crypto";
 import { formatINR } from "@/lib/pricing";
 import { formatDate, formatMins, fromISO } from "@/lib/time";
+import { urlId } from "@/lib/url-id";
 
 /**
  * The in-app inbox: what a signed-in user sees under the bell. Written alongside the SMS / WhatsApp /
@@ -99,7 +100,7 @@ export function teamInboxUsers(members: HostMember[], targetId: string, toManage
   return [...ids];
 }
 
-export const guestBookingHref = (b: Booking) => `/me/bookings/${encodeURIComponent(b.id)}`;
+export const guestBookingHref = (b: Booking) => `/me/bookings/${urlId(b.id)}`;
 export const HOST_BOOKINGS_HREF = "/host/bookings";
 
 // ---------------------------------------------------------------------------

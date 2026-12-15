@@ -10,6 +10,7 @@ import { addToInbox, inboxCopy, listInbox, markInboxRead, unreadCount } from "./
 import { resolveHostContext } from "./host";
 import { updateHostSettings } from "./host-settings";
 import * as messaging from "@/lib/providers/messaging";
+import { urlId } from "@/lib/url-id";
 
 setupTestDb();
 process.env.DEV = "1"; // dummy SMS + test gateway
@@ -113,7 +114,7 @@ describe("in-app inbox", () => {
 
     const guest = await listInbox(u.id);
     expect(guest.unread).toBe(1);
-    expect(guest.items[0]).toMatchObject({ kind: "guest_confirmed", title: "Booking confirmed", read: false, href: `/me/bookings/${b.id}` });
+    expect(guest.items[0]).toMatchObject({ kind: "guest_confirmed", title: "Booking confirmed", read: false, href: `/me/bookings/${urlId(b.id)}` });
     expect(guest.items[0].body).toContain(b.code);
 
     const owner = await listInbox("u_venue");

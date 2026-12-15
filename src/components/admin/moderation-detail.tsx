@@ -11,6 +11,7 @@ import { ListingStatus } from "@/components/host/bits";
 import { cn } from "@/lib/utils";
 import { useAdminAction } from "./use-admin-action";
 import { openHostAction } from "@/app/admin/host-view-actions";
+import { urlId } from "@/lib/url-id";
 
 export function ModerationDetail({ row }: { row: ModerationRow }) {
   const [note, setNote] = useState(row.reviewNote ?? "");
@@ -55,13 +56,13 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
             </Link>
           )}
           {/* Everything the host's team sees for this item: bookings, check-in, reports, discounts, the staff portal and the editor. */}
-          <form action={openHostAction.bind(null, row.hostId, row.kind === "event" ? `/host/listings/${row.id}` : `/host/listings/${row.id}/edit`)}>
+          <form action={openHostAction.bind(null, row.hostId, row.kind === "event" ? `/host/listings/${urlId(row.id)}` : `/host/listings/${urlId(row.id)}/edit`)}>
             <button type="submit" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand">
               Open in host console <ExternalLink className="size-3.5" />
             </button>
           </form>
           {row.staffPortal && (
-            <Link href={`/ops/${row.id}`} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand">
+            <Link href={`/ops/${urlId(row.id)}`} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand">
               Open staff portal <ExternalLink className="size-3.5" />
             </Link>
           )}

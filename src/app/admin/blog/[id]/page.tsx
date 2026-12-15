@@ -6,12 +6,13 @@ import { repo } from "@/repositories";
 import { blogEditorOptions, blogPath, isLive, postState } from "@/services/blog";
 import { AdminPage } from "@/components/admin/page-bits";
 import { PostEditor } from "../post-editor";
+import { realId } from "@/lib/url-id-server";
 
 export const metadata = { title: "Edit post" };
 
 export default async function EditBlogPostPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
-  const { id } = await params;
+  const id = await realId((await params).id, ["blogPosts"]);
   const [post, opts, stats] = await Promise.all([repo.blog.posts.byId(id), blogEditorOptions(), repo.blog.stats.totals("0000-00-00")]);
   if (!post) notFound();
   return (

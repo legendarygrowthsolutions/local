@@ -13,6 +13,7 @@ import { api, qs } from "@/lib/api/client";
 import { imageToDataUrl } from "@/features/host-wizard/fields";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { urlId } from "@/lib/url-id";
 
 type Opt = { id: string; name: string };
 
@@ -227,7 +228,7 @@ export function GuideEditor({
       api<{ guide: Guide }>(guide ? `/api/admin/guides/${guide.id}` : "/api/admin/guides", { method: guide ? "PUT" : "POST", body: toInput(d) }),
     onSuccess: ({ guide: g }) => {
       toast.success("Guide saved");
-      if (!guide) router.replace(`/admin/guides/${g.id}`);
+      if (!guide) router.replace(`/admin/guides/${urlId(g.id)}`);
       else router.refresh();
     },
     onError: (e) => toast.error(e.message),

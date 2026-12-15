@@ -10,6 +10,7 @@ import { tagKey, tagLabel } from "@/lib/discounts/engine";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/host/ops-ui";
 import { CHANNELS, NumInput, Note, PASS_GROUP, groupLabel, newItemKey, passGroups, selectCls, sectionsOf, takenKeys, SectionField, type Draft, type DraftPass } from "./shared";
+import { urlId } from "@/lib/url-id";
 
 type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => Draft) => void; memberTags: string[] };
 
@@ -289,7 +290,7 @@ function PassTags({ tags, set, known, listingId, label }: { tags: string[]; set:
       )}
       <p className="text-xs text-muted">
         Buyers get these tags on their number when the booking is confirmed. Every discount rule for a tag then applies to them, for example 50% off at the food stalls for VIP.{" "}
-        <Link href={`/host/listings/${listingId}/discounts`} target="_blank" className="font-semibold text-brand-ink underline-offset-2 hover:underline">
+        <Link href={`/host/listings/${urlId(listingId)}/discounts`} target="_blank" className="font-semibold text-brand-ink underline-offset-2 hover:underline">
           Set up discounts
         </Link>
       </p>

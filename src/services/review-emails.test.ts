@@ -6,6 +6,7 @@ import { setupTestDb } from "@/test/db";
 import { decideHost, decideListing } from "./admin";
 import { resolveHostContext, saveListing } from "./host";
 import { adminAlertInbox, flushReviewEmails, renderHostDecision, renderListingDecision, renderReviewAlert } from "./review-emails";
+import { urlId } from "@/lib/url-id";
 
 setupTestDb();
 
@@ -144,7 +145,7 @@ describe("emails to hosts when a superadmin decides", () => {
     let [mail] = await drain();
     expect(mail).toMatchObject({ to: "host@x.test", subject: "Decision Night needs changes before it can go live" });
     expect(mail.text).toContain("Please add a <cover> photo");
-    expect(mail.text).toContain(`/host/listings/${id}/edit`);
+    expect(mail.text).toContain(`/host/listings/${urlId(id)}/edit`);
 
     await saveListing(ctx, input("Decision Night"), true, id);
     await drain();

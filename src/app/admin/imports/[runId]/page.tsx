@@ -7,12 +7,13 @@ import { reviewImportRun } from "@/services/importers/khelomore/sync";
 import { AdminPage } from "@/components/admin/page-bits";
 import { RunProgress } from "./run-progress";
 import { RunReview } from "./run-review";
+import { realId } from "@/lib/url-id-server";
 
 export const metadata = { title: "Import review" };
 
 export default async function ImportRunPage({ params }: { params: Promise<{ runId: string }> }) {
   await requireAdminPage();
-  const { runId } = await params;
+  const runId = await realId((await params).runId, ["importRuns"]);
   const run = await or404(getImportRun(runId));
   const city = await repo.cities.byId(run.cityId);
   const back = (

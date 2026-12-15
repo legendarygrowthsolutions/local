@@ -10,6 +10,7 @@ import { bookingRow, makeListing } from "@/test/fixtures";
 import { checkIn, getListingInput, listHostListings, resolveHostContext, saveListing, type HostContext } from "../host";
 import { resolveOpsContext } from ".";
 import { opsState } from "./state";
+import { urlId } from "@/lib/url-id";
 import {
   BoothPatchSchema,
   addBooth, addBoothItem, addStaff, getFestivalSetup, removeBooth, removeBoothItem, removeStaff, saveFestivalSetup, updateBooth, updateBoothItem, updateStaff,
@@ -391,7 +392,7 @@ describe("the rest of the host console", () => {
 
   it("the listings table offers Event tools for ticketed events", async () => {
     const rows = await listHostListings(owner, NOW);
-    expect(rows.find((r) => r.id === L)!.eventTools).toEqual({ href: `/host/listings/${L}/festival`, on: true });
+    expect(rows.find((r) => r.id === L)!.eventTools).toEqual({ href: `/host/listings/${urlId(L)}/festival`, on: true });
   });
 
   it("converting a listing, then saving it in the wizard, keeps every festival ticket and bumps the version", async () => {
@@ -400,7 +401,7 @@ describe("the rest of the host console", () => {
     const id = listing.id;
     const empty = await getFestivalSetup(owner, id);
     expect(empty).toMatchObject({ config: { enabled: false }, items: [], passes: [], booths: [], staff: [] });
-    expect((await listHostListings(owner, NOW)).find((r) => r.id === id)!.eventTools).toEqual({ href: `/host/listings/${id}/festival`, on: false });
+    expect((await listHostListings(owner, NOW)).find((r) => r.id === id)!.eventTools).toEqual({ href: `/host/listings/${urlId(id)}/festival`, on: false });
 
     const cell = (sessionId: string, price: number) => ({ sessionId, price, counterPrice: null, qty: 500, perOrderMax: 10 });
     const setup = await saveFestivalSetup(owner, id, FestivalSetupInputSchema.parse({

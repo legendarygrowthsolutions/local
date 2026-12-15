@@ -9,6 +9,7 @@ import { readUnlock } from "@/lib/private-unlock";
 import { ServiceError } from "@/services/errors";
 import { Journey } from "@/features/booking/journey";
 import type { JourneyTarget } from "@/features/booking/types";
+import { realId } from "@/lib/url-id-server";
 
 export const metadata: Metadata = { title: "Book" };
 
@@ -37,7 +38,8 @@ async function loadTarget(kind: string, id: string, token: string | null): Promi
 }
 
 export default async function BookPage({ params, searchParams }: { params: Promise<{ kind: string; id: string }>; searchParams: Promise<{ t?: string }> }) {
-  const { kind, id } = await params;
+  const { kind, id: fromUrl } = await params;
+  const id = await realId(fromUrl, kind === "v" ? ["venues"] : ["listings"]);
   const { t } = await searchParams;
   const target = await loadTarget(kind, id, t ?? null);
   return (

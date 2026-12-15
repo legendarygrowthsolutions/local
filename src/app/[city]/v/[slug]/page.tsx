@@ -19,6 +19,7 @@ import { sportPlaces } from "@/lib/sport-words";
 import { perPlayer } from "@/lib/sports/themes";
 import { VenuePlayBox } from "@/components/play/venue-play-box";
 import { getVenueOpenGames } from "@/services/play";
+import { urlId } from "@/lib/url-id";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -123,7 +124,7 @@ export default async function VenuePage({ params }: { params: Params }) {
             ) : (
               <>
                 <p className="text-sm text-muted">Peak pricing on weekday evenings and weekends.</p>
-                <Link href={`/book/v/${venue.id}`} className="inline-flex h-[56px] items-center justify-center rounded-2xl bg-action text-base font-semibold text-on-action hover:bg-action-hover">
+                <Link href={`/book/v/${urlId(venue.id)}`} className="inline-flex h-[56px] items-center justify-center rounded-2xl bg-action text-base font-semibold text-on-action hover:bg-action-hover">
                   Book a slot
                 </Link>
               </>

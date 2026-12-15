@@ -11,6 +11,7 @@ import {
   prefersMarkdown,
 } from "@/lib/markdown/routes";
 import { comingSoon, openWhileComingSoon } from "@/lib/site-mode";
+import { hyphenPath } from "@/lib/url-id";
 
 /**
  * Markdown twins (content negotiation on the same URL). For public page URLs listed in
@@ -55,6 +56,10 @@ export function proxy(req: NextRequest) {
   const plain = oldPreviewPath(pathname);
   // Built from the public address: behind the tunnel, req.url carries the container's own host.
   if (plain !== null && isGet) return NextResponse.redirect(new URL(plain + req.nextUrl.search, process.env.NEXT_PUBLIC_SITE_URL || req.url), 308);
+
+  // Old links that show an id with underscores (lib/url-id.ts) go to the hyphen address.
+  const hyphen = isGet ? hyphenPath(pathname) : null;
+  if (hyphen !== null) return NextResponse.redirect(new URL(hyphen + req.nextUrl.search, process.env.NEXT_PUBLIC_SITE_URL || req.url), 308);
 
   if (!isGet) return NextResponse.next();
   const { path, suffix } = pagePath(pathname);

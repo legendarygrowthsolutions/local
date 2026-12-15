@@ -24,6 +24,7 @@ import { RichText } from "@/components/ui/rich-text";
 import { richTextIsEmpty } from "@/contracts";
 import { festivalOf } from "@/services/festival/config";
 import { TicketList } from "@/components/listing/ticket-list";
+import { urlId } from "@/lib/url-id";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -61,7 +62,7 @@ export default async function EventPage({ params }: { params: Params }) {
   const fromPrice = best && !best.soldOut ? best.priceFrom : card.priceFrom;
   // Listing-only events with a ticketing page elsewhere send people there; without one the CTA is directions.
   const external = bookable ? null : externalBooking(best?.url ?? listing.externalUrl, fromPrice === null);
-  const ctaHref = bookable ? `/book/e/${listing.id}` : (external?.href ?? `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`);
+  const ctaHref = bookable ? `/book/e/${urlId(listing.id)}` : (external?.href ?? `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`);
   const ctaLabel = external?.label ?? card.ctaLabel;
   // The ticket list below is the one the listing was imported from, which may not be the cheapest platform.
   const primaryPlatform = externalBooking(listing.externalUrl, false)?.platform ?? null;

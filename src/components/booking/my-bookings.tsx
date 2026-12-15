@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { dateBadge, dateStripParts, daysBetween, formatMins, formatRange, fromISO, todayIST } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { urlId } from "@/lib/url-id";
 
 const TABS = [
   { id: "upcoming", label: "Upcoming" },
@@ -91,7 +92,7 @@ function BookingRow({ b, next }: { b: BookingView; next?: boolean }) {
   const payAtVenue = b.dueAtVenue && (b.amountDue ?? 0) > 0 && !inactive;
   return (
     <Link
-      href={`/me/bookings/${b.id}`}
+      href={`/me/bookings/${urlId(b.id)}`}
       className={cn("flex gap-3.5 rounded-[20px] border bg-surface p-3 transition-colors", next ? "border-brand shadow-[0_0_0_3px_var(--color-tint)]" : "border-line hover:border-line-strong")}
     >
       <div className={cn("flex w-[60px] flex-none flex-col items-center justify-center rounded-xl py-2", next ? "bg-brand text-on-brand" : "bg-field")}>

@@ -13,6 +13,7 @@ import { fitImage } from "@/components/blog/fit-image";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { previewBlogAction, type BlogPreview } from "./preview-action";
+import { urlId } from "@/lib/url-id";
 
 type Opt = { id: string; name: string };
 type State = "draft" | "scheduled" | "published";
@@ -468,7 +469,7 @@ export function PostEditor({
     mutationFn: () => api<{ post: BlogPost }>(post ? `/api/admin/blog/posts/${post.id}` : "/api/admin/blog/posts", { method: post ? "PUT" : "POST", body: toInput(d) }),
     onSuccess: ({ post: p }) => {
       toast.success("Post saved");
-      if (!post) router.replace(`/admin/blog/${p.id}`);
+      if (!post) router.replace(`/admin/blog/${urlId(p.id)}`);
       else router.refresh();
     },
     onError: (e) => toast.error(e.message),

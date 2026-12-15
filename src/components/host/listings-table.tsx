@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { ListingStatus } from "./bits";
+import { urlId } from "@/lib/url-id";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -65,7 +66,7 @@ export function ListingsTable({ initial, money, canEdit, canSetup }: { initial: 
                 <div className="min-w-0">
                   {r.kind === "event" ? (
                     // The event workspace: its bookings, check-in, reports, discounts and event tools.
-                    <Link href={`/host/listings/${r.id}`} className="block truncate font-semibold underline-offset-2 hover:underline">
+                    <Link href={`/host/listings/${urlId(r.id)}`} className="block truncate font-semibold underline-offset-2 hover:underline">
                       {r.title}
                     </Link>
                   ) : (

@@ -11,6 +11,7 @@ import { Wordmark } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { describeOpsError, opsFetch } from "@/lib/ops/api";
 import { OpsLogout } from "./logout";
+import { urlId } from "@/lib/url-id";
 
 const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "");
 
@@ -20,7 +21,7 @@ export function OpsEvents({ pick }: { pick: boolean }) {
   const events = useQuery({ queryKey: ["ops", "events"], queryFn: () => opsFetch<OpsEventSummary[]>("/api/ops/events"), staleTime: 0, refetchOnMount: "always" });
   const only = !pick && events.data?.length === 1 ? events.data[0] : null;
   useEffect(() => {
-    if (only) router.replace(`/ops/${only.listingId}`);
+    if (only) router.replace(`/ops/${urlId(only.listingId)}`);
   }, [only, router]);
 
   return (
@@ -54,7 +55,7 @@ export function OpsEvents({ pick }: { pick: boolean }) {
         <ul className="flex flex-col gap-3">
           {events.data!.map((e) => (
             <li key={e.listingId}>
-              <Link href={`/ops/${e.listingId}`} className="flex min-h-20 items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-field">
+              <Link href={`/ops/${urlId(e.listingId)}`} className="flex min-h-20 items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 active:bg-field">
                 <span className="min-w-0">
                   <span className="block truncate text-xl font-semibold">{e.title}</span>
                   <span className="block truncate text-base text-muted">{[e.venueName, e.startsAt ? `${day(e.startsAt)} – ${day(e.endsAt)}` : ""].filter(Boolean).join(" · ")}</span>

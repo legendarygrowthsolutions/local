@@ -11,6 +11,7 @@ import { clientIp } from "@/lib/api/handler";
 import { addDays, daysBetween, fromISO, todayIST } from "@/lib/time";
 import { absUrl, imageUrl } from "@/lib/markdown/format";
 import { markdownHref } from "@/lib/markdown/routes";
+import { urlId } from "@/lib/url-id";
 
 /**
  * The public, read-only events feed behind /api/public/events (JSON) and /api/public/events.ics.
@@ -155,7 +156,7 @@ export async function feedItems(q: FeedQuery, now = new Date()): Promise<FeedIte
         summary: l.summary,
         url: absUrl(e.card.href),
         markdownUrl: absUrl(markdownHref(e.card.href)),
-        bookingUrl: bookable ? absUrl(`/book/e/${l.id}`) : l.externalUrl,
+        bookingUrl: bookable ? absUrl(`/book/e/${urlId(l.id)}`) : l.externalUrl,
         start: inRange[0].startsAt,
         end: inRange[0].endsAt,
         sessions: inRange.slice(0, MAX_SESSIONS_PER_ITEM).map((s) => ({

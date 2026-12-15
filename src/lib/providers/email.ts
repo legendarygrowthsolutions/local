@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { ServiceError } from "@/services/errors";
 import { COMPANY, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/utils";
 import { renderMessage, type MessageKind, type MessageVars } from "./messaging";
+import { urlId } from "@/lib/url-id";
 
 /**
  * Booking emails to guests, sent through Resend (https://resend.com/docs/api-reference/emails/send-email).
@@ -133,7 +134,7 @@ ${note ? `<p style="margin:18px 0 0;font-size:14px;line-height:1.5;color:#6E5566
 }
 
 /** Where the booking opens on the site. */
-export const bookingLink = (bookingId: string) => `${SITE_URL}/book/done/${encodeURIComponent(bookingId)}`;
+export const bookingLink = (bookingId: string) => `${SITE_URL}/book/done/${urlId(bookingId)}`;
 
 /**
  * Send one email. Throws ServiceError(502) when Resend refused it; returns `skipped` when there is no

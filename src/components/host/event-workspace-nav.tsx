@@ -8,6 +8,7 @@ import { confirmLeave } from "@/lib/unsaved-changes";
 import { cn } from "@/lib/utils";
 import type { EventWorkspace } from "@/services/event-workspace";
 import { ListingStatus } from "./bits";
+import { urlId } from "@/lib/url-id";
 
 // Tabs every event has (when the role allows them), so switching events can keep you on the same one.
 const PORTABLE = ["/bookings", "/checkin", "/reports", "/discounts", "/edit", "/festival"];
@@ -16,7 +17,7 @@ const PORTABLE = ["/bookings", "/checkin", "/reports", "/discounts", "/edit", "/
 export function EventWorkspaceNav({ data }: { data: EventWorkspace }) {
   const pathname = usePathname();
   const router = useRouter();
-  const base = `/host/listings/${data.event.id}`;
+  const base = `/host/listings/${urlId(data.event.id)}`;
   const suffix = pathname.startsWith(base) ? pathname.slice(base.length) : "";
   // The longest matching tab wins, so /festival/stats is "Live stats" and not "Event tools".
   const active = [...data.tabs].sort((a, b) => b.suffix.length - a.suffix.length).find((t) => suffix === t.suffix || suffix.startsWith(t.suffix + "/"));
@@ -27,7 +28,7 @@ export function EventWorkspaceNav({ data }: { data: EventWorkspace }) {
   const switchTo = (id: string) => {
     if (id === data.event.id || !confirmLeave()) return;
     // Same tab on the other event where every event has it; otherwise its first tab.
-    router.push(`/host/listings/${id}${PORTABLE.includes(suffix) ? suffix : ""}`);
+    router.push(`/host/listings/${urlId(id)}${PORTABLE.includes(suffix) ? suffix : ""}`);
   };
 
   return (

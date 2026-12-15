@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatDate, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { BlogTabs } from "./tabs";
+import { urlId } from "@/lib/url-id";
 
 export const metadata = { title: "Blog" };
 
@@ -54,7 +55,7 @@ export default async function BlogAdminPage() {
                     <td className="max-w-[360px] px-4 py-3">
                       <span className="flex items-center gap-2">
                         {p.featured && <Star className="size-3.5 shrink-0 fill-current text-warn" aria-label="Featured" />}
-                        <Link href={`/admin/blog/${p.id}`} className="truncate font-semibold hover:underline">
+                        <Link href={`/admin/blog/${urlId(p.id)}`} className="truncate font-semibold hover:underline">
                           {p.title}
                         </Link>
                         <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", cls)}>{label}</span>
@@ -74,7 +75,7 @@ export default async function BlogAdminPage() {
                           <ExternalLink className="size-4" /> View
                         </Link>
                       )}
-                      <Link href={`/admin/blog/${p.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                      <Link href={`/admin/blog/${urlId(p.id)}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                         Edit
                       </Link>
                     </td>

@@ -8,6 +8,7 @@ import { api } from "@/lib/api/client";
 import type { ImportRun } from "@/repositories/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { urlId } from "@/lib/url-id";
 
 const card = "rounded-2xl border border-line bg-surface";
 
@@ -117,7 +118,7 @@ export function ImportsBoard({
                   <td className="px-4 py-3 text-xs">{applies ? `${applies}×` : "—"}</td>
                   <td className="px-4 py-3 text-right">
                     {r.status === "done" && (
-                      <Link href={`/admin/imports/${r.id}`} className="font-semibold text-brand hover:underline">
+                      <Link href={`/admin/imports/${urlId(r.id)}`} className="font-semibold text-brand hover:underline">
                         Review
                       </Link>
                     )}

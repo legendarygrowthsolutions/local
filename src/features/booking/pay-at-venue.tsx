@@ -8,6 +8,7 @@ import { usePayAtVenue } from "@/lib/api/hooks";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { formatINR } from "@/lib/pricing";
+import { urlId } from "@/lib/url-id";
 
 /** What the guest agrees to when paying at the venue. Shown on the pay screen, the ticket and the booking page. */
 export const PAY_AT_VENUE_TERMS = [
@@ -73,7 +74,7 @@ export function PayAtVenueOption({ booking, disabled }: { booking: BookingView; 
             loading={pay.isPending}
             onClick={() =>
               pay.mutate(undefined, {
-                onSuccess: () => router.replace(`/book/done/${booking.id}`),
+                onSuccess: () => router.replace(`/book/done/${urlId(booking.id)}`),
               })
             }
           >

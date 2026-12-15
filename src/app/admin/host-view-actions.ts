@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/session";
 import { HOST_COOKIE } from "@/lib/host-session";
 import { OPS_AS_COOKIE } from "@/lib/ops-session";
 import { repo } from "@/repositories";
+import { urlId } from "@/lib/url-id";
 
 /**
  * Open a host's console (or one of its listings, or the staff portal) as a superadmin. The cookie only
@@ -37,13 +38,13 @@ export async function openAsStaffAction(listingId: string, staffId: string) {
   if (!user) redirect("/host/login?next=/admin");
   if (user.role !== "admin") redirect("/");
   const staff = await repo.festival.staff.byId(staffId);
-  if (!staff || staff.listingId !== listingId || staff.status !== "active") redirect(`/ops/${encodeURIComponent(listingId)}`);
+  if (!staff || staff.listingId !== listingId || staff.status !== "active") redirect(`/ops/${urlId(listingId)}`);
   (await cookies()).set(OPS_AS_COOKIE, staffId, { path: "/", sameSite: "lax", httpOnly: true });
-  redirect(`/ops/${encodeURIComponent(listingId)}`);
+  redirect(`/ops/${urlId(listingId)}`);
 }
 
 /** Stop using the portal as a staff member: back to the manager's view of the same event. */
 export async function leaveStaffViewAction(listingId: string) {
   (await cookies()).delete(OPS_AS_COOKIE);
-  redirect(`/ops/${encodeURIComponent(listingId)}`);
+  redirect(`/ops/${urlId(listingId)}`);
 }

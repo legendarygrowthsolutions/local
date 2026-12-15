@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/pricing";
 import { useCountdown } from "./hold-timer";
 import { PayAtVenueOption } from "./pay-at-venue";
+import { urlId } from "@/lib/url-id";
 
 interface CheckoutOrder {
   keyId: string;
@@ -71,7 +72,7 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
             { razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: r.razorpay_payment_id, razorpaySignature: r.razorpay_signature },
             {
               onSuccess: (res) => {
-                if (res.outcome === "success") router.replace(`/book/done/${initial.id}`);
+                if (res.outcome === "success") router.replace(`/book/done/${urlId(initial.id)}`);
                 else if (res.outcome === "refunded") setError("Your hold expired before the payment came through, so we've refunded it in full.");
                 else setError("Your bank declined the payment. Your spot is still held. Try again or use another method.");
               },

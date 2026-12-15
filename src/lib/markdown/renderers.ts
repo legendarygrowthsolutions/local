@@ -16,6 +16,7 @@ import { absUrl, cardLine, doc, esc, facts, imageUrl, link, prose, section } fro
 import type { MarkdownParams, MarkdownRouteId } from "./routes";
 import { sportBlurb, sportPlaces } from "@/lib/sport-words";
 import { HOST_FEATURE_COUNT, HOST_FEATURE_GROUPS } from "@/lib/host-features";
+import { urlId } from "@/lib/url-id";
 
 export interface RenderContext {
   searchParams: URLSearchParams;
@@ -156,7 +157,7 @@ const event: MarkdownRenderer = async ({ city: citySlug, slug }, { now }) => {
   const book = bookable
     ? soldOut
       ? "Sold out for all upcoming dates."
-      : `Book: ${absUrl(`/book/e/${listing.id}`)}`
+      : `Book: ${absUrl(`/book/e/${urlId(listing.id)}`)}`
     : external
       ? soldOut
         ? `Sold out on ${external.platform ?? "the organiser's site"}: ${external.href}`
@@ -228,7 +229,7 @@ const venue: MarkdownRenderer = async ({ city: citySlug, slug }, { now }) => {
       ["Amenities", v.amenities.map(esc).join(", ")],
       ["Image", imageUrl(v.media[0])],
     ]),
-    d.bookingUrl ? `**Book a slot on ${SPORTS_BOOKING_PARTNER}: ${d.bookingUrl}**` : `**Book a slot: ${absUrl(`/book/v/${v.id}`)}**`,
+    d.bookingUrl ? `**Book a slot on ${SPORTS_BOOKING_PARTNER}: ${d.bookingUrl}**` : `**Book a slot: ${absUrl(`/book/v/${urlId(v.id)}`)}**`,
     section(
       "Sports",
       sportSummaries

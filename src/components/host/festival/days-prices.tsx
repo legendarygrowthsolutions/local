@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import { CHANNELS, NumInput, Note, Switch, blankCell, newItemKey, selectCls, sectionsOf, takenKeys, SectionField, type Draft, type DraftCell, type DraftItem } from "./shared";
+import { urlId } from "@/lib/url-id";
 
 type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => Draft) => void };
 
@@ -76,7 +77,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
         body="Event tools work from the dates on the listing. Add each day of the event in the listing editor, then come back to set prices."
         action={
           <Button asChild size="sm">
-            <Link href={`/host/listings/${setup.listing.id}/edit`}>Open the listing editor</Link>
+            <Link href={`/host/listings/${urlId(setup.listing.id)}/edit`}>Open the listing editor</Link>
           </Button>
         }
       />

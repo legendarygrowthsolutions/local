@@ -7,6 +7,8 @@ import { isFestival } from "@/services/festival/config";
 import { PageHead } from "@/components/host/host-shell";
 import { CheckInScanner } from "@/components/host/checkin-scanner";
 import { Button } from "@/components/ui/button";
+import { realId } from "@/lib/url-id-server";
+import { urlId } from "@/lib/url-id";
 
 export const metadata = { title: "Check-in" };
 
@@ -15,8 +17,8 @@ export const metadata = { title: "Check-in" };
  * the staff portal instead (this scanner would mark the whole booking used), so for those it points there.
  */
 export default async function EventCheckIn({ params }: PageProps<"/host/listings/[id]/checkin">) {
-  const { id } = await params;
-  const ctx = await requireHostPage(`/host/listings/${id}/checkin`, { perm: "checkin" });
+  const id = await realId((await params).id, ["listings", "venues"]);
+  const ctx = await requireHostPage(`/host/listings/${urlId(id)}/checkin`, { perm: "checkin" });
   const listing = await repo.listings.byId(id);
   if (!listing || listing.hostId !== ctx.host.id) notFound();
   if (isFestival(listing))
@@ -29,7 +31,7 @@ export default async function EventCheckIn({ params }: PageProps<"/host/listings
             managers don&apos;t need to be added as staff.
           </p>
           <Button asChild>
-            <Link href={`/ops/${id}`} target="_blank">
+            <Link href={`/ops/${urlId(id)}`} target="_blank">
               <ScanLine className="size-4" /> Open staff portal
             </Link>
           </Button>

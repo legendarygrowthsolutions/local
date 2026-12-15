@@ -32,6 +32,7 @@ import { UseCreditScreen } from "./screens/use-credit";
 import { RedeemScreen } from "./screens/redeem";
 import { OpsLogout } from "./logout";
 import { clock } from "./ui";
+import { urlId } from "@/lib/url-id";
 
 const TAB_ICON: Record<OpsTab, LucideIcon> = { boxoffice: Store, tap: DoorOpen, scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, bills: ReceiptText, transactions: ArrowLeftRight, lookup: Search, shift: ClipboardList, bill: Utensils, orders: ReceiptText, redeem: Ticket };
 const BOOTH_WORD: Record<BoothType, string> = { gate: "Entry gate", desk: "Box office", topup: "Recharge", fnb: "Food & drinks", activity: "Event stall", billing: "Food billing" };
@@ -167,7 +168,7 @@ function Shell() {
                   <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-xl bg-field px-3 text-base font-semibold">{booth ? `${booth.name} (${BOOTH_WORD[booth.type]})` : "No booth"}</p>
                 )}
                 {can("stats") && (
-                  <Link href={`/ops/${listingId}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold"><BarChart3 className="size-4" /> Stats</Link>
+                  <Link href={`/ops/${urlId(listingId)}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold"><BarChart3 className="size-4" /> Stats</Link>
                 )}
                 <OpsLogout compact blocked={locked} onBlocked={() => toast.warning(WAIT)} />
               </div>

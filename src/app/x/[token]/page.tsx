@@ -14,6 +14,7 @@ import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { UnlockForm } from "./unlock-form";
 import { TicketList } from "@/components/listing/ticket-list";
+import { urlId } from "@/lib/url-id";
 
 // Never indexed, and the title never names the event: the link may be previewed by people who weren't invited.
 export const metadata: Metadata = { title: "Private event", robots: { index: false, follow: false } };
@@ -37,7 +38,7 @@ export default async function PrivateEventPage({ params }: { params: Promise<{ t
   const rsvp = template.bookingMode === "rsvp";
   const priceShort = card.priceFrom === null ? "Free" : formatINR(card.priceFrom);
   const priceTitle = card.priceFrom === null ? "Entry" : "Starts from";
-  const href = `/book/e/${listing.id}?t=${token}`;
+  const href = `/book/e/${urlId(listing.id)}?t=${token}`;
   const label = soldOut ? (rsvp ? "Full" : "Sold out") : card.ctaLabel;
   const hasPlace = !!(listing.venueName || listing.address);
   const pills = ["Private event", listing.ageLimit !== "All ages" ? listing.ageLimit : null, listing.languages.join(" · ")].filter((x): x is string => !!x);

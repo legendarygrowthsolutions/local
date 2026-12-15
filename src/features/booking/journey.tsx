@@ -29,6 +29,7 @@ import { HoldChip } from "./hold-timer";
 import { TermsAgree } from "./terms-agree";
 import { draftKey, type JourneyTarget } from "./types";
 import { useDraftHydrated } from "./use-hydrated";
+import { urlId } from "@/lib/url-id";
 
 export function Journey({ target }: { target: JourneyTarget }) {
   const hydrated = useDraftHydrated();
@@ -161,7 +162,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
     confirmFree.mutate(request(), {
       onSuccess: (b) => {
         clear();
-        router.replace(`/book/done/${b.id}`);
+        router.replace(`/book/done/${urlId(b.id)}`);
       },
     });
 
@@ -223,9 +224,9 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
     onCta = () => {
       if (!held.booking) return;
       const id = held.booking.id;
-      if (!reviewEditsDetails) return router.push(`/book/pay/${id}`);
+      if (!reviewEditsDetails) return router.push(`/book/pay/${urlId(id)}`);
       if (Object.keys(reviewDetailsErrors(reviewFields, attendee)).length) return setShowErrors(true);
-      saveAttendee.mutate(attendee, { onSuccess: () => router.push(`/book/pay/${id}`) });
+      saveAttendee.mutate(attendee, { onSuccess: () => router.push(`/book/pay/${urlId(id)}`) });
     };
   } else if (!screens[screens.indexOf(current) + 1]) {
     ctaLabel = tpl.bookingMode === "rsvp" ? "Confirm RSVP" : "Confirm";

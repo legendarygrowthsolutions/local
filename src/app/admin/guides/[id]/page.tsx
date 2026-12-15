@@ -7,12 +7,13 @@ import { getGuideEditor, guidePath } from "@/services/guides";
 import { AdminPage } from "@/components/admin/page-bits";
 import { GuideEditor } from "../guide-editor";
 import { editorOptions } from "../options";
+import { realId } from "@/lib/url-id-server";
 
 export const metadata = { title: "Edit guide" };
 
 export default async function EditGuidePage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
-  const { id } = await params;
+  const id = await realId((await params).id, ["guides"]);
   const [{ guide, targets }, opts] = await Promise.all([or404(getGuideEditor(id)), editorOptions(repo)]);
   const city = opts.cities.find((c) => c.id === guide.cityId);
   return (

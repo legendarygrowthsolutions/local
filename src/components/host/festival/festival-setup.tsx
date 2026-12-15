@@ -14,6 +14,7 @@ import { Passes } from "./passes";
 import { Staff } from "./staff";
 import { WalletSettings } from "./wallet";
 import { Note, Switch, draftFrom, festivalApi, groupLabel, inputFrom, passGroups, type Draft } from "./shared";
+import { urlId } from "@/lib/url-id";
 
 const TABS = [
   { id: "prices", label: "Days & prices" },
@@ -106,7 +107,7 @@ export function FestivalSetupScreen({ initial, adminView, walletUrl, walletPubli
           <div className="flex flex-wrap gap-2">
             {live ? (
               <Button asChild variant="secondary">
-                <Link href={`/ops/${id}`} target="_blank">
+                <Link href={`/ops/${urlId(id)}`} target="_blank">
                   <ScanLine className="size-4" /> Open staff portal
                 </Link>
               </Button>

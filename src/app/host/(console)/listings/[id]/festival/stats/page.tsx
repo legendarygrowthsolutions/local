@@ -4,13 +4,15 @@ import { ServiceError } from "@/services/errors";
 import { hostFestivalAccess } from "@/services/festival/stats";
 import { PageHead } from "@/components/host/host-shell";
 import { FestivalStatsDashboard } from "@/components/festival-stats/festival-stats";
+import { realId } from "@/lib/url-id-server";
+import { urlId } from "@/lib/url-id";
 
 export const metadata = { title: "Event stats" };
 
 /** Live stats, the staff handover, CSV exports and the activity log for one multi-day event. */
 export default async function FestivalStatsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const ctx = await requireHostPage(`/host/listings/${id}/festival/stats`);
+  const id = await realId((await params).id, ["listings", "venues"]);
+  const ctx = await requireHostPage(`/host/listings/${urlId(id)}/festival/stats`);
   const { money } = await hostFestivalAccess(ctx, id).catch((e) => {
     if (e instanceof ServiceError && e.status === 404) notFound();
     // A manager who wasn't given this listing.

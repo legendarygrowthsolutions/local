@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useCountdown } from "./hold-timer";
 import { PriceBreakdown } from "./price-breakdown";
 import { daysLabel, dayTitle, groupByDay, type DaySession } from "./festival-format";
+import { urlId } from "@/lib/url-id";
 
 type Attendee = NonNullable<Draft["attendee"]>;
 
@@ -70,7 +71,7 @@ export function Review({
     started.current = true;
     hold.mutate(request, {
       onSuccess: (b) => {
-        if (b.status === "confirmed" || b.status === "requested") return router.replace(`/book/done/${b.id}`);
+        if (b.status === "confirmed" || b.status === "requested") return router.replace(`/book/done/${urlId(b.id)}`);
         setBooking(b);
         onHeld(b);
       },
