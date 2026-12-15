@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "./session";
 import { resolveOpsContext, type OpsContext } from "@/services/festival/ops-context";
 import { ServiceError, unauthorized } from "@/services/errors";
+import { loginPath } from "@/lib/login-path";
 
 /** Names the staff member a superadmin is using the portal as (set from the event's Staff tab). Ignored for everyone else. */
 export const OPS_AS_COOKIE = "tonite_ops_as";
@@ -27,7 +28,7 @@ export async function requireOpsApi(listingId: string): Promise<OpsContext> {
 /** For `/ops/[listingId]/...` pages: to login (and back to `path`) when signed out, to the event list when they don't work this event. */
 export async function requireOpsPage(listingId: string, path: string): Promise<OpsContext> {
   const user = await getSessionUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(path)}`);
+  if (!user) redirect(loginPath(path));
   const ctx = await resolveOpsContext(user, listingId, await asStaffId());
   if (!ctx) redirect("/ops");
   return ctx;

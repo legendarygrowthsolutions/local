@@ -14,7 +14,7 @@ import { repo } from "@/repositories";
  */
 export async function openHostAction(hostId: string, next: string = "/host") {
   const user = await getSessionUser();
-  if (!user) redirect("/login?next=/admin");
+  if (!user) redirect("/host/login?next=/admin");
   if (user.role !== "admin") redirect("/");
   if (!(await repo.hosts.byId(hostId))) redirect("/admin/hosts");
   (await cookies()).set(HOST_COOKIE, hostId, { path: "/", sameSite: "lax", httpOnly: true });
@@ -34,7 +34,7 @@ export async function leaveHostViewAction() {
  */
 export async function openAsStaffAction(listingId: string, staffId: string) {
   const user = await getSessionUser();
-  if (!user) redirect("/login?next=/admin");
+  if (!user) redirect("/host/login?next=/admin");
   if (user.role !== "admin") redirect("/");
   const staff = await repo.festival.staff.byId(staffId);
   if (!staff || staff.listingId !== listingId || staff.status !== "active") redirect(`/ops/${encodeURIComponent(listingId)}`);

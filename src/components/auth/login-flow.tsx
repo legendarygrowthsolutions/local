@@ -3,25 +3,15 @@
 import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
 import { ChevronLeft, Info, MessageCircleMore } from "lucide-react";
-import { PhoneSchema } from "@/contracts";
-import { otherOtpChannel, useSendOtp, useVerifyOtp } from "@/lib/api/hooks";
+import { safeNext } from "@/lib/login-path";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { Mosaic } from "./mosaic";
 import { OtpInput } from "./otp-input";
+import { useOtpLogin } from "./use-otp-login";
 
-/** Only same-site paths: rejects `//host`, `/\\host` and anything that parses to another origin. */
-export function safeNext(next: string | null, fallback = "/") {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return fallback;
-  try {
-    const u = new URL(next, "https://local.invalid");
-    return u.origin === "https://local.invalid" ? u.pathname + u.search + u.hash : fallback;
-  } catch {
-    return fallback;
-  }
-}
+export { safeNext };
 
 /** Signed-in areas: skipping sign-in can't land there, it would only bounce back to this page. */
 const SIGNED_IN_ONLY = /^\/(?:me|book|admin|host|onboarding)(?:[/?#]|$)/;
@@ -31,58 +21,10 @@ export function LoginFlow() {
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const skipTo = SIGNED_IN_ONLY.test(next) ? "/" : next;
-  const [step, setStep] = useState<"phone" | "otp">("phone");
-  const [phone, setPhone] = useState("");
-  const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-  const [timer, setTimer] = useState(0);
-  // Only present when the server delivers OTPs in development mode (no SMS provider).
-  const [devCode, setDevCode] = useState<string | null>(null);
-  const [channel, setChannel] = useState<"sms" | "whatsapp">("sms");
-  /** The other channel the person can switch to, when it's set up. */
-  const [alt, setAlt] = useState<"sms" | "whatsapp" | null>(null);
-  const [expiresIn, setExpiresIn] = useState(5);
-  const send = useSendOtp();
-  const verify = useVerifyOtp();
-
-  useEffect(() => {
-    if (timer <= 0) return;
-    const t = setTimeout(() => setTimer((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [timer]);
-
-  const submitPhone = (e?: React.FormEvent, via?: "sms" | "whatsapp") => {
-    e?.preventDefault();
-    const parsed = PhoneSchema.safeParse(phone);
-    if (!parsed.success) return setPhoneError(parsed.error.issues[0].message);
-    setPhoneError(null);
-    send.mutate({ phone, channel: via }, {
-      onSuccess: (r) => {
-        verify.reset();
-        setChannel(r.channel);
-        setAlt(otherOtpChannel(r));
-        setExpiresIn(r.expiresInMin ?? 5);
-        setStep("otp");
-        setCode("");
-        setTimer(r.resendInSec);
-        setDevCode(r.devCode ?? null);
-      },
-    });
-  };
-
-  const submitCode = (c = code) => {
-    if (c.length !== 6 || verify.isPending) return;
-    verify.mutate(
-      { phone, code: c },
-      {
-        onSuccess: (r) => {
-          router.replace(r.isNew && !next.startsWith("/ops") ? `/onboarding?next=${encodeURIComponent(next)}` : next);
-          router.refresh();
-        },
-        onError: () => setCode(""),
-      },
-    );
-  };
+  const { step, setStep, phone, setPhone, phoneError, code, setCode, timer, devCode, channel, alt, expiresIn, send, verify, submitPhone, submitCode } = useOtpLogin((r) => {
+    router.replace(r.isNew && !next.startsWith("/ops") ? `/onboarding?next=${encodeURIComponent(next)}` : next);
+    router.refresh();
+  });
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-7 pt-5 lg:max-w-6xl lg:px-10 lg:pt-8">
@@ -127,7 +69,7 @@ export function LoginFlow() {
                 <input
                   id="phone"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                  onChange={(e) => setPhone(e.target.value)}
                   inputMode="numeric"
                   autoComplete="tel-national"
                   placeholder="98765 43210"
@@ -214,7 +156,7 @@ export function LoginFlow() {
               <Info className="mt-px size-[20px] flex-none" strokeWidth={1.8} aria-hidden />
               {devCode ? (
                 <span>
-                  Development mode: no SMS is sent. Your code is{" "}
+                  Test mode: no code is sent. Your code is{" "}
                   <button type="button" onClick={() => {
                       setCode(devCode);
                       submitCode(devCode);

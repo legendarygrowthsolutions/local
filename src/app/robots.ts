@@ -15,7 +15,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: ["/", "/api/public/", "/llms.txt"],
-        disallow: ["/book/", "/me", "/login", "/onboarding", "/api/", "/*/search"],
+        disallow: ["/book/", "/me", "/login", "/host/login", "/ops/login", "/onboarding", "/api/", "/*/search"],
         other: { "Content-Signal": "search=yes, ai-input=yes" },
       },
     ],

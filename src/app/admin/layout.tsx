@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: { default: "Superadmin", template: `%
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
-  if (!user) redirect("/login?next=/admin");
+  if (!user) redirect("/host/login?next=/admin");
   if (user.role !== "admin") redirect("/");
   return (
     <AdminShell badges={await adminBadges()} userName={user.name ?? user.phone}>

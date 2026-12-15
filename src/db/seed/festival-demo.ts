@@ -298,9 +298,9 @@ export async function applyWinterCarnivalSetup(db: Db, setup: "winter" | "card" 
     const data = festivalDemoData({ setup });
     if (winter) {
       // The public page's words, when they are still the tap-card ones this seed wrote.
-      const old = M.listingToRow(festivalDemoData({ setup: "card" }).listing);
+      // The demo listing's own words still talk about tap cards (any earlier version of this seed wrote them).
       const now = M.listingToRow(data.listing);
-      if (row.description === old.description && row.thingsToKnow === old.thingsToKnow) {
+      if (/tap card/i.test(`${row.description} ${row.thingsToKnow}`) && row.description !== now.description) {
         await trx.updateTable("listings").set({ description: now.description, thingsToKnow: now.thingsToKnow }).where("id", "=", D.listingId).execute();
         changed.push("listing description (no tap cards)");
       }
@@ -330,6 +330,14 @@ export async function applyWinterCarnivalSetup(db: Db, setup: "winter" | "card" 
     if (winter) {
       if (await insertMissing(trx, "booths", data.booths.filter((b) => b.id === D.booths.billing).map(M.boothToRow))) changed.push("Food Billing Counter added");
       if (await insertMissing(trx, "eventStaff", data.staff.filter((p) => p.id === D.staff.billing.id).map(M.staffToRow))) changed.push(`food billing operator added (${D.staff.billing.phone})`);
+    }
+    if (winter) {
+      // The demo stall operator may sell a stall's add-on on the spot, when their permissions are still the ones this seed gave.
+      const op = await trx.selectFrom("eventStaff").select(["id", "permissions"]).where("id", "=", D.staff.booth.id).executeTakeFirst();
+      if (op && op.permissions === JSON.stringify(["charge", "menu", "lookup"])) {
+        await trx.updateTable("eventStaff").set({ permissions: JSON.stringify(["charge", "menu", "lookup", "sell"]) }).where("id", "=", D.staff.booth.id).execute();
+        changed.push(`stall operator (${D.staff.booth.phone}) can sell a stall's add-on`);
+      }
     }
     // The Event Membership and its VIP food rule, when the carnival was loaded before they existed (inserted only if missing).
     const sort = data.tickets.findIndex((t) => t.id === D.tickets.membership);

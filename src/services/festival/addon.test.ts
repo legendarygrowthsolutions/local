@@ -8,7 +8,7 @@ import { repo } from "@/repositories";
 import { makeUser, setupTestDb } from "@/test/db";
 import { festivalBookingUsed, holdBooking, payBooking } from "../bookings";
 import { resolveOpsContext, type OpsContext } from ".";
-import { addonGuests, sellAddon, useAddon } from "./addon";
+import { addonGuests, sellAddon, useAddon as takeAddon } from "./addon";
 import { handover } from "./handover";
 import { sellAtCounter } from "./sales";
 import { recentActivity } from "./handover";
@@ -62,7 +62,7 @@ async function staffCtx(permissions: OpsPermission[], boothIds: string[] | null)
   return (await resolveOpsContext(user, L))!;
 }
 const find = async (query: string, boothId: string = B.movie) => (await addonGuests(stall, { boothId, query }, DAY1)).guests;
-const use = (bookingId: string, qty: number, boothId: string = B.movie, idempotencyKey = key()) => useAddon(stall, { boothId, bookingId, qty, idempotencyKey }, DAY1);
+const takeIt = (bookingId: string, qty: number, boothId: string = B.movie, idempotencyKey = key()) => takeAddon(stall, { boothId, bookingId, qty, idempotencyKey }, DAY1);
 const usedRows = async (bookingId: string) => (await repo.festival.redemptions.listByListing(L, { kind: "use" })).filter((r) => r.bookingId === bookingId);
 
 beforeAll(async () => {
@@ -89,19 +89,19 @@ describe("event stalls without tap cards", () => {
     expect(await festivalBookingUsed(b.id)).toBe(false);
 
     const k = key();
-    const first = await use(b.id, 1, B.movie, k);
+    const first = await takeIt(b.id, 1, B.movie, k);
     expect(first).toMatchObject({ taken: { qty: 1, label: "Movie Hall" }, guest: { verdict: "ok", available: 1 } });
     // The same request again (a retry after a dropped connection) takes nothing more.
-    expect(await use(b.id, 1, B.movie, k)).toEqual(first);
+    expect(await takeIt(b.id, 1, B.movie, k)).toEqual(first);
     expect((await usedRows(b.id)).map((r) => [r.qty, r.boothId, r.operatorId, r.cardId])).toEqual([[1, B.movie, stall.user.id, null]]);
     expect(await festivalBookingUsed(b.id)).toBe(true);
 
-    expect((await use(b.id, 1)).guest).toMatchObject({ verdict: "used", available: 0 });
-    expect(await refusal(use(b.id, 1))).toMatchObject({ status: 409, code: "not_enough_left", remaining: 0 });
+    expect((await takeIt(b.id, 1)).guest).toMatchObject({ verdict: "used", available: 0 });
+    expect(await refusal(takeIt(b.id, 1))).toMatchObject({ status: 409, code: "not_enough_left", remaining: 0 });
     expect((await find(u.phone))[0]).toMatchObject({ bookingId: b.id, verdict: "used" });
     // Nothing for the other stall on this ticket.
     expect((await find(b.code, B.kart))[0]).toMatchObject({ verdict: "none", available: 0 });
-    expect(await refusal(use(b.id, 1, B.kart))).toMatchObject({ code: "not_enough_left" });
+    expect(await refusal(takeIt(b.id, 1, B.kart))).toMatchObject({ code: "not_enough_left" });
   });
 
   it("take today's ticket before the any-day one from a membership, and refuse more than is left without taking any", async () => {
@@ -110,24 +110,24 @@ describe("event stalls without tap cards", () => {
     const [g] = await find(b.code);
     // Day 2's seat isn't usable today.
     expect(g).toMatchObject({ verdict: "ok", available: 2, memberTags: ["VIP"] });
-    expect(await refusal(use(b.id, 3))).toMatchObject({ code: "not_enough_left", remaining: 2 });
+    expect(await refusal(takeIt(b.id, 3))).toMatchObject({ code: "not_enough_left", remaining: 2 });
     expect(await usedRows(b.id)).toEqual([]);
 
-    await use(b.id, 1);
+    await takeIt(b.id, 1);
     const ents = await repo.festival.entitlements.byBooking(b.id);
     const movie = (sessionId: string | null) => ents.find((e) => e.kind === "addon" && e.itemKey === "movie-night" && e.sessionId === sessionId)!;
     expect([movie(D.sessionIds[0]).used, movie(null).used, movie(D.sessionIds[1]).used]).toEqual([1, 0, 0]);
-    await use(b.id, 1);
+    await takeIt(b.id, 1);
     expect([movie(D.sessionIds[0]).used, (await repo.festival.entitlements.byId(movie(null).id))!.used]).toEqual([1, 1]);
     expect((await find(b.code))[0]).toMatchObject({ verdict: "used", available: 0 });
     // The membership's ride is still there for the kart track.
-    expect((await use(b.id, 1, B.kart)).taken).toEqual({ qty: 1, label: "Go-Kart Track" });
+    expect((await takeIt(b.id, 1, B.kart)).taken).toEqual({ qty: 1, label: "Go-Kart Track" });
   });
 
   it("take one request across today's ticket and the membership's", async () => {
     const u = await makeUser({ name: "Kabir" });
     const b = await buy(u, [{ ticketTypeId: T.membership, qty: 1 }, { ticketTypeId: T.movie[0], qty: 1 }]);
-    expect((await use(b.id, 2)).guest.available).toBe(0);
+    expect((await takeIt(b.id, 2)).guest.available).toBe(0);
     expect((await usedRows(b.id)).map((r) => r.qty)).toEqual([1, 1]);
   });
 
@@ -136,18 +136,18 @@ describe("event stalls without tap cards", () => {
     const b = await buy(u, [{ ticketTypeId: T.entry[0], qty: 1 }, { ticketTypeId: T.movie[0], qty: 1 }]);
     await rootDb().updateTable("bookings").set({ amountDue: 25000 }).where("id", "=", b.id).execute();
     expect((await find(b.code))[0]).toMatchObject({ verdict: "unpaid", available: 0 });
-    expect(await refusal(use(b.id, 1))).toMatchObject({ code: "payment_due" });
+    expect(await refusal(takeIt(b.id, 1))).toMatchObject({ code: "payment_due" });
     await rootDb().updateTable("bookings").set({ amountDue: 0 }).where("id", "=", b.id).execute();
 
-    expect(await refusal(use(b.id, 1, B.food))).toMatchObject({ code: "wrong_booth" });
-    expect(await refusal(useAddon(counter, { boothId: B.movie, bookingId: b.id, qty: 1, idempotencyKey: key() }, DAY1))).toMatchObject({ status: 403 });
+    expect(await refusal(takeIt(b.id, 1, B.food))).toMatchObject({ code: "wrong_booth" });
+    expect(await refusal(takeAddon(counter, { boothId: B.movie, bookingId: b.id, qty: 1, idempotencyKey: key() }, DAY1))).toMatchObject({ status: 403 });
     const elsewhere = await staffCtx(["charge"], [B.kart]);
     expect(await refusal(addonGuests(elsewhere, { boothId: B.movie, query: b.code }, DAY1))).toMatchObject({ status: 403 });
     expect(await refusal(find("LCLNOSUCH1"))).toMatchObject({ status: 404 });
 
     await rootDb().updateTable("bookings").set({ status: "cancelled" }).where("id", "=", b.id).execute();
     expect((await find(b.code))[0]).toMatchObject({ verdict: "invalid", available: 0 });
-    expect(await refusal(use(b.id, 1))).toMatchObject({ code: "booking_invalid" });
+    expect(await refusal(takeIt(b.id, 1))).toMatchObject({ code: "booking_invalid" });
     expect(await usedRows(b.id)).toEqual([]);
   });
 
@@ -155,7 +155,7 @@ describe("event stalls without tap cards", () => {
     const u = await makeUser({ name: "Zoya" });
     const b = await buy(u, [{ ticketTypeId: T.entry[0], qty: 1 }, { ticketTypeId: T.movie[0], qty: 1 }]);
     const before = (await festivalStats(L, {}, DAY1)).booths.find((x) => x.boothId === B.movie)!.admits;
-    await use(b.id, 1);
+    await takeIt(b.id, 1);
     const stats = await festivalStats(L, {}, DAY1);
     expect(stats.booths.find((x) => x.boothId === B.movie)!.admits).toBe(before + 1);
     expect((await recentActivity(stall, { boothId: B.movie, limit: 5 }))[0].summary).toContain("Used 1");
@@ -167,7 +167,7 @@ describe("event stalls without tap cards", () => {
     const [g] = (await addonGuests(stall, { boothId: B.movie, query: b.code }, BEFORE)).guests;
     expect(g).toMatchObject({ verdict: "none", available: 0 });
     expect(g.message).toContain("isn't on today");
-    expect(await refusal(useAddon(stall, { boothId: B.movie, bookingId: b.id, qty: 1, idempotencyKey: key() }, BEFORE))).toMatchObject({ code: "not_enough_left" });
+    expect(await refusal(takeAddon(stall, { boothId: B.movie, bookingId: b.id, qty: 1, idempotencyKey: key() }, BEFORE))).toMatchObject({ code: "not_enough_left" });
     expect((await find(b.code))[0]).toMatchObject({ verdict: "ok", available: 1 });
   });
 
@@ -178,11 +178,11 @@ describe("event stalls without tap cards", () => {
     await repo.listings.update(L, { festival: { ...l.festival!, wallet: { ...l.festival!.wallet, enabled: true } } });
     try {
       expect(await refusal(find(b.code))).toMatchObject({ code: "wrong_booth" });
-      expect(await refusal(use(b.id, 1))).toMatchObject({ code: "wrong_booth" });
+      expect(await refusal(takeIt(b.id, 1))).toMatchObject({ code: "wrong_booth" });
     } finally {
       await repo.listings.update(L, { festival: l.festival! });
     }
-    expect((await use(b.id, 1)).taken.qty).toBe(1);
+    expect((await takeIt(b.id, 1)).taken.qty).toBe(1);
   });
 
   describe("selling at the stall", () => {
@@ -214,7 +214,7 @@ describe("event stalls without tap cards", () => {
     it("sells one more to a guest who has used theirs, leaving what else they hold alone", async () => {
       const u = await makeUser({ name: "Asha" });
       const b = await buy(u, [{ ticketTypeId: T.entry[0], qty: 1 }, { ticketTypeId: T.entry[1], qty: 1 }, { ticketTypeId: T.movie[0], qty: 1 }, { ticketTypeId: T.movie[1], qty: 1 }]);
-      await use(b.id, 1);
+      await takeIt(b.id, 1);
       const r = await sell({ bookingId: b.id }, 1, 250);
       expect(r).toMatchObject({ sale: { total: 250 }, taken: { qty: 1 }, guest: { verdict: "used" } });
       const day2 = (await repo.festival.entitlements.byBooking(b.id)).find((e) => e.sessionId === D.sessionIds[1] && e.kind === "addon")!;

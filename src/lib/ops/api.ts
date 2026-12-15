@@ -55,7 +55,7 @@ export async function opsFetch<T>(path: string, init: { method?: string; body?: 
   if (!res.ok) {
     const { code, message, ...extra } = ((json as { error?: Record<string, unknown> } | null)?.error ?? {}) as { code?: string; message?: string } & Record<string, unknown>;
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload on purpose: the session is gone
-    if (res.status === 401 && typeof window !== "undefined") window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`
+    if (res.status === 401 && typeof window !== "undefined") window.location.href = `/ops/login?next=${encodeURIComponent(window.location.pathname)}`
     throw new OpsApiError(res.status, code ?? "error", message ?? "Something went wrong", extra);
   }
   return json as T;

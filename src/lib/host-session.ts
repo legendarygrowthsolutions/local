@@ -7,6 +7,7 @@ import { unauthorized } from "@/services/errors";
 import { ServiceError } from "@/services/errors";
 import { canOperate } from "@/services/organiser";
 import type { HostPermission } from "@/contracts";
+import { loginPath } from "@/lib/login-path";
 
 export const HOST_COOKIE = "tonite_host";
 
@@ -31,7 +32,7 @@ export async function requireHostApi(): Promise<HostContext> {
  */
 export async function requireHostPage(path: string, opts: { owner?: boolean; perm?: HostPermission } = {}): Promise<HostContext> {
   const user = await getSessionUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(path)}`);
+  if (!user) redirect(loginPath(path));
   const ctx = await resolveHostContext(user, (await cookies()).get(HOST_COOKIE)?.value);
   // A superadmin with no host of their own picks one to open from the admin.
   if (!ctx) redirect(user.role === "admin" ? "/admin/hosts?tab=approved" : "/host/apply");

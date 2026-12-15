@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "./session";
+import { loginPath } from "@/lib/login-path";
 
 /**
  * Page-level guards. Layouts redirect too, but a layout isn't re-run on every navigation, so each
@@ -8,7 +9,7 @@ import { getSessionUser } from "./session";
  */
 export async function requireUserPage(path: string) {
   const user = await getSessionUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(path)}`);
+  if (!user) redirect(loginPath(path));
   return user;
 }
 
