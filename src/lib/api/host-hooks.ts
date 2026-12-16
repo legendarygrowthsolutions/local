@@ -40,13 +40,12 @@ export function useHostBookings(p: { when: string; target?: string; q?: string; 
   });
 }
 
-export interface CheckInResult {
-  result: "ok" | "already" | "invalid" | "early";
-  message: string;
-  booking: HostBookingRow;
-}
+export type CheckInResult =
+  | { result: "ok" | "already" | "invalid" | "early"; message: string; booking: HostBookingRow }
+  /** A mobile number with several bookings on: nothing was checked in; check one in by its booking ID. */
+  | { result: "choose"; message: string; booking: null; choices: HostBookingRow[] };
 
-/** `listingId`: only accept tickets for that event. */
+/** `listingId`: only accept tickets for that event. `code`: a booking ID in any form or a mobile number (lib/ops/lookup.ts). */
 export function useCheckIn(listingId?: string) {
   const qc = useQueryClient();
   return useMutation({

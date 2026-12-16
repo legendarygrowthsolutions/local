@@ -7,11 +7,12 @@ import {
 import { phoneKey, tagLabel } from "@/lib/discounts/engine";
 import { priceCounterBill } from "@/lib/festival/counter-bill";
 import { newId } from "@/lib/crypto";
+import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { repo } from "@/repositories";
 import { badRequest, forbidden, notFound } from "../errors";
+import { readLookup } from "../lookup";
 import { isSharedWalkIn, opsDay } from "./config";
 import { guestBookings } from "./entitlements";
-import { bookingCodeOf } from "./gate";
 import { ticketLines } from "./guest";
 import { ENTITLED } from "./lines";
 import { assertOps, canWorkBooth, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
@@ -29,7 +30,6 @@ import { opsNames, stallRules, writeOpsEvent } from "./wallet";
  * the stored bill instead of billing twice.
  */
 
-const CODE = /^LCL[A-Z0-9]{4,12}$/;
 export const FOOD_BILLS_PAGE_SIZE = 20;
 
 /** The guest's number as discounts are keyed, and the name to print, from a booking of this event. */
@@ -47,30 +47,31 @@ async function bookingGuest(ctx: OpsContext, bookingId: string) {
 }
 
 /**
- * Who the bill is for: a booking code (scanned or typed) or a mobile number. Read-only. Answers with the
- * guest's member tags (so the screen can show the VIP price before taking money) and what they bought.
- * A number nobody has booked with is still a guest: a tag sits on a number, with or without a booking.
+ * Who the bill is for: a booking ID (scanned or typed, in any form lib/ops/lookup.ts reads) or a mobile number.
+ * Read-only. Answers with the guest's member tags (so the screen can show the VIP price before taking money) and
+ * what they bought. A number nobody has booked with is still a guest: a tag sits on a number, with or without a
+ * booking. A number is one guest here (its account's bookings): the discount follows the number, not a booking.
  */
 export async function foodGuest(ctx: OpsContext, input: z.infer<typeof OpsFoodGuestSchema>): Promise<OpsFoodGuest> {
   assertOps(ctx, "bill");
   const listingId = ctx.listing.id;
-  const code = bookingCodeOf(input.query);
   const lines = async (userId: string | null, bookingId: string) => {
     const [sessions, tickets] = await Promise.all([repo.listings.sessions([listingId]), repo.listings.ticketTypes([listingId])]);
     const bookings = userId ? await guestBookings(listingId, userId, bookingId) : [];
     const own = bookings.length ? bookings : [await repo.bookings.byId(bookingId)].filter((b): b is NonNullable<typeof b> => !!b && ENTITLED.includes(b.status));
     return ticketLines(own, tickets, sessions);
   };
-  if (CODE.test(code)) {
-    const found = await repo.bookings.byCode(code);
+  const q = await readLookup(input.query);
+  if (!q) throw badRequest(LOOKUP_HINT);
+  if (q.by === "code") {
+    const found = await repo.bookings.byCode(q.value);
     const g = found ? await bookingGuest(ctx, found.id) : null;
-    if (!g) throw notFound("No booking with that code for this event");
+    if (!g) throw notFound("No booking with that ID for this event");
     if (!ENTITLED.includes(g.booking.status)) throw opsError("booking_invalid", "That booking isn't confirmed");
     const tagKeys = await tagKeysFor(ctx, g.phone);
     return { by: "code", phone: g.phone, name: g.name, bookingId: g.booking.id, bookingCode: g.booking.code, tagKeys, memberTags: tagKeys.map(tagLabel).sort(), tickets: await lines(g.userId, g.booking.id) };
   }
-  const phone = phoneKey(input.query);
-  if (!phone) throw badRequest("Enter a booking code (LCL…) or a 10-digit mobile number");
+  const phone = q.value;
   const account = await repo.users.byPhone(phone);
   const real = account && !isSharedWalkIn(account) ? account : null;
   const bookings = real ? await guestBookings(listingId, real.id) : [];

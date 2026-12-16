@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { bookingCodeOf } from "@/lib/ops/lookup";
 
 type Detector = { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]> };
 type DetectorCtor = { new (o: { formats: string[] }): Detector; getSupportedFormats?: () => Promise<string[]> };
@@ -80,8 +81,8 @@ export function useQrCamera(onCode: (value: string) => void) {
   return { videoRef, state, start, stop };
 }
 
-/** Ticket QR codes carry `LOCAL:{code}`; also accept a bare booking code. */
-export function bookingCodeFromQr(value: string): string | null {
-  const m = /^(?:LOCAL:)?(LC[A-Z0-9]{5,8})$/i.exec(value.trim());
-  return m ? m[1].toUpperCase() : null;
-}
+/**
+ * The booking ID in a scanned QR: ticket QR codes carry `LOCAL:{code}`; a bare code, the booking's id or a link to
+ * a booking page work too (the shared reading, lib/ops/lookup.ts). Null for any other QR code.
+ */
+export const bookingCodeFromQr = (value: string): string | null => bookingCodeOf(value);

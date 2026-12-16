@@ -142,8 +142,13 @@ function dayList(base: Base, extra: Iterable<string>): FestivalStats["days"] {
 // ---------------------------------------------------------------------------
 
 type SaleKind = "entry" | "addon" | "pass";
-const methodOf = (b: Booking) => b.paymentMethod ?? (b.paymentRef ? "online" : b.price.total === 0 ? "free" : "online");
-const sourceOf = (b: Booking): "online" | "counter" => ((b.source ?? "online") === "host" ? "counter" : "online");
+/** An imported booking marked as paid was paid on the site it was sold on (BookMyShow and the like), not on tonite. */
+const methodOf = (b: Booking) => (b.importId && b.paymentMethod === "online" ? "elsewhere" : b.paymentMethod ?? (b.paymentRef ? "online" : b.price.total === 0 ? "free" : "online"));
+/**
+ * Where a sale was made: on the site, by the organiser's team at the event (staff portal or host console), or
+ * elsewhere and imported from a sheet. Imports are never counter sales: nobody at the event took that money.
+ */
+const sourceOf = (b: Booking): "online" | "counter" | "import" => (b.importId ? "import" : (b.source ?? "online") === "host" ? "counter" : "online");
 const valueP = (b: Booking) => P(b.price.subtotal - b.price.discount);
 
 interface SaleLine {
@@ -279,18 +284,20 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   // ---- Sales -------------------------------------------------------------
   const lines = saleLines(base, counted);
   const shown = day ? lines.filter((l) => l.day === day) : lines;
-  const byItem = new Map<string, FestivalStats["sales"]["byItem"][number] & { p: number; on: number; co: number }>();
+  const byItem = new Map<string, FestivalStats["sales"]["byItem"][number] & { p: number; on: number; co: number; im: number }>();
   const byMethod = new Map<string, { p: number; orders: Set<string> }>();
   const orders = new Set<string>();
   let revenueP = 0;
   let onlineP = 0;
+  let importedP = 0;
   for (const l of shown) {
     const key = `${l.kind}:${l.itemKey}`;
-    const row = byItem.get(key) ?? { itemKey: l.itemKey, name: l.itemKey === "other" ? l.name : labelOf(l.itemKey), kind: l.kind, qty: 0, revenue: 0, online: 0, counter: 0, p: 0, on: 0, co: 0 };
-    const online = sourceOf(l.booking) === "online";
+    const row = byItem.get(key) ?? { itemKey: l.itemKey, name: l.itemKey === "other" ? l.name : labelOf(l.itemKey), kind: l.kind, qty: 0, revenue: 0, online: 0, counter: 0, imported: 0, p: 0, on: 0, co: 0, im: 0 };
+    const from = sourceOf(l.booking);
     row.qty += l.qty;
     row.p += l.paise;
-    if (online) row.on += l.paise;
+    if (from === "online") row.on += l.paise;
+    else if (from === "import") row.im += l.paise;
     else row.co += l.paise;
     byItem.set(key, row);
     const m = byMethod.get(methodOf(l.booking)) ?? { p: 0, orders: new Set<string>() };
@@ -299,7 +306,8 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     byMethod.set(methodOf(l.booking), m);
     orders.add(l.booking.id);
     revenueP += l.paise;
-    if (online) onlineP += l.paise;
+    if (from === "online") onlineP += l.paise;
+    else if (from === "import") importedP += l.paise;
   }
   const kindOrder: Record<SaleKind, number> = { entry: 0, addon: 1, pass: 2 };
   const salesByDay = days.map((d) => {
@@ -645,10 +653,11 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
       revenue: R(revenueP),
       orders: orders.size,
       online: R(onlineP),
-      counter: R(revenueP - onlineP),
+      counter: R(revenueP - onlineP - importedP),
+      imported: R(importedP),
       byItem: [...byItem.values()]
         .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || b.p - a.p || a.name.localeCompare(b.name))
-        .map(({ p, on, co, ...row }) => ({ ...row, revenue: R(p), online: R(on), counter: R(co) })),
+        .map(({ p, on, co, im, ...row }) => ({ ...row, revenue: R(p), online: R(on), counter: R(co), imported: R(im) })),
       byDay: salesByDay,
       byMethod: [...byMethod].map(([method, m]) => ({ method, amount: R(m.p), count: m.orders.size })).sort((a, b) => b.amount - a.amount || a.method.localeCompare(b.method)),
       passTiers: base.tickets.filter((t) => t.kind === "pass").map((t) => ({ id: t.id, name: t.name, sold: passSold.get(t.id) ?? 0, qty: t.qty })),
@@ -709,7 +718,8 @@ export function hideMoney(s: FestivalStatsResult): FestivalStatsResult {
       revenue: 0,
       online: 0,
       counter: 0,
-      byItem: s.sales.byItem.map((i) => ({ ...i, revenue: 0, online: 0, counter: 0 })),
+      imported: 0,
+      byItem: s.sales.byItem.map((i) => ({ ...i, revenue: 0, online: 0, counter: 0, imported: 0 })),
       byDay: s.sales.byDay.map((d) => ({ ...d, revenue: 0 })),
       byMethod: s.sales.byMethod.map((m) => ({ ...m, amount: 0 })),
     },
@@ -776,7 +786,7 @@ const kindMatcher = (kind: string | null | undefined): ((k: string) => boolean) 
   return group ? group.match : (k) => k === kind || k.startsWith(`${kind}.`);
 };
 
-const METHOD: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", complimentary: "Complimentary", online: "Online", pay_later: "Pay later", free: "Free" };
+const METHOD: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", complimentary: "Complimentary", online: "Online", pay_later: "Pay later", free: "Free", elsewhere: "Paid where sold" };
 const itemsText = (items: { name: string; qty: number }[] | null | undefined) => (items?.length ? items.map((i) => `${i.qty} × ${i.name}`).join(", ") : "");
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -1147,7 +1157,7 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
       ...lines.map((l) => [
         l.booking.code,
         istStamp(l.booking.createdAt),
-        sourceOf(l.booking) === "counter" ? "At the counter" : "Online",
+        { counter: "At the counter", online: "Online", import: text(`Imported${l.booking.soldVia ? ` (${l.booking.soldVia})` : ""}`) }[sourceOf(l.booking)],
         METHOD[methodOf(l.booking)] ?? methodOf(l.booking),
         l.booking.status,
         text(l.booking.attendee?.name ?? ""),

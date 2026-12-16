@@ -32,6 +32,8 @@ export const FESTIVAL_DEMO = {
     dj: ["t_wc_dj_d1", "t_wc_dj_d2", "t_wc_dj_d3", "t_wc_dj_d4"],
     movie: ["t_wc_movie_d1", "t_wc_movie_d2", "t_wc_movie_d3", "t_wc_movie_d4"],
     kart: ["t_wc_kart_d1", "t_wc_kart_d2", "t_wc_kart_d3", "t_wc_kart_d4"],
+    /** Winter setup only: paid at the venue, like go-karting. */
+    paint: ["t_wc_paint_d1", "t_wc_paint_d2", "t_wc_paint_d3", "t_wc_paint_d4"],
     passTier1: "t_wc_pass_1",
     passTier2: "t_wc_pass_2",
     membership: "t_wc_member",
@@ -39,7 +41,7 @@ export const FESTIVAL_DEMO = {
   /** The member tag the Event Membership gives, and the rule that makes it worth 50% at every food and drinks stall. */
   vipTag: "vip",
   vipFoodRuleId: "dr_wc_vip_fnb",
-  booths: { gate: "bt_wc_gate", desk: "bt_wc_desk", topup: "bt_wc_topup", food: "bt_wc_food1", chai: "bt_wc_chai", movie: "bt_wc_movie", kart: "bt_wc_kart", billing: "bt_wc_billing" },
+  booths: { gate: "bt_wc_gate", desk: "bt_wc_desk", topup: "bt_wc_topup", food: "bt_wc_food1", chai: "bt_wc_chai", movie: "bt_wc_movie", kart: "bt_wc_kart", billing: "bt_wc_billing", paint: "bt_wc_paint" },
   staff: {
     gate: { id: "es_wc_gate", phone: "9000000011" },
     desk: { id: "es_wc_desk", phone: "9000000012" },
@@ -83,7 +85,7 @@ export const CARD_ENTRY_BOOTHS = {
 const WINTER_COPY = {
   description:
     "Four evenings of music, food, movies under the sky and go-karting at the Carnival Grounds.\n\nBook entry for the days you want and add DJ on Track or Movie Night to any of them, or take a Season Pass for all four days. An Event Membership adds VIP status: half price on food and drinks. Show your ticket QR at the gate to enter. Order food at the Food Billing Counter and pay there by cash, UPI or card; members show their ticket for the discount.\n\nThis is a demo listing for development: nothing here is a real event.",
-  thingsToKnow: ["One QR for everything you book: show it at the gate", "Add-ons need entry for the same day, or a Season Pass", "Food and drinks are ordered and paid for at the Food Billing Counter", "Members: show your ticket at the counter for your discount", "Movie Night and go-karting: show your ticket QR at the stall", "Go-karting rides are sold at the venue"],
+  thingsToKnow: ["One QR for everything you book: show it at the gate", "Add-ons need entry for the same day, or a Season Pass", "Food and drinks are ordered and paid for at the Food Billing Counter", "Members: show your ticket at the counter for your discount", "Movie Night, go-karting and paintball: show your ticket QR at the stall", "Go-karting and paintball are paid at the venue, in cash or UPI"],
 };
 const DJ_PRICES = [150, 150, 200, 300];
 
@@ -171,6 +173,7 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
     ...D.tickets.dj.map((id, i) => t(id, { sessionId: D.sessionIds[i], name: "DJ on Track", description: "The late set on the main track", price: DJ_PRICES[i], qty: 500, kind: "addon", itemKey: "dj" })),
     ...D.tickets.movie.map((id, i) => t(id, { sessionId: D.sessionIds[i], name: "Movie Night", description: "Open-air screening, one seat", price: 250, qty: 300, kind: "addon", itemKey: "movie-night" })),
     ...D.tickets.kart.map((id, i) => t(id, { sessionId: D.sessionIds[i], name: "Go-Karting ride", description: "One ride, sold at the venue", price: 200, kind: "addon", itemKey: "go-karting", channel: "counter" })),
+    ...(winter ? D.tickets.paint.map((id, i) => t(id, { sessionId: D.sessionIds[i], name: "Paintball", description: "One game, paid at the venue", price: 300, kind: "addon", itemKey: "paintball", channel: "counter" })) : []),
     // Tiers of one pass, in sale order: the second goes on sale when the first 100 are gone.
     t(D.tickets.passTier1, {
       name: "Season Pass (first 100)", description: "All 4 days + 1 Movie Night + 1 Go-Karting ride", price: 500, qty: 100, perOrderMax: 6, kind: "pass", itemKey: "season-pass",
@@ -193,7 +196,7 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
     booth(D.booths.chai, 4, "Chai Stall", "fnb", { allowCustomAmount: true, ...(winter ? WINTER_CARNIVAL_BOOTHS.food : {}) }),
     booth(D.booths.movie, 5, "Movie Hall", "activity", { itemKey: "movie-night", ...(card ? CARD_ENTRY_BOOTHS.stall : {}) }),
     booth(D.booths.kart, 6, "Go-Kart Track", "activity", { itemKey: "go-karting", ...(card ? CARD_ENTRY_BOOTHS.stall : {}) }),
-    ...(winter ? [booth(D.booths.billing, 7, "Food Billing Counter", "billing", WINTER_CARNIVAL_BOOTHS.billing)] : []),
+    ...(winter ? [booth(D.booths.billing, 7, "Food Billing Counter", "billing", WINTER_CARNIVAL_BOOTHS.billing), booth(D.booths.paint, 8, "Paintball Arena", "activity", { itemKey: "paintball" })] : []),
   ];
   const menu = (boothId: string, items: [string, number][]): BoothItem[] => items.map(([name, price], i) => ({ id: `bi_${boothId.slice(3)}_${i + 1}`, boothId, listingId: D.listingId, name, price, active: true, sort: i }));
   const boothItems: BoothItem[] = [
@@ -205,7 +208,7 @@ export function festivalDemoData(opts: FestivalDemoOptions = {}): FestivalDemoDa
   const staff: EventStaff[] = [
     person(D.staff.gate, "Gate staff (demo)", [D.booths.gate], ["scan", "lookup"]),
     person(D.staff.desk, "Desk & top-up (demo)", [D.booths.desk, D.booths.topup], ["scan", "issue_card", "sell", "topup", "comp_topup", "refund", "lookup", "stats"]),
-    person(D.staff.booth, "Food & activities (demo)", [D.booths.food, D.booths.chai, D.booths.movie, D.booths.kart], winter ? ["charge", "menu", "lookup", "sell"] : ["charge", "menu", "lookup"]),
+    person(D.staff.booth, "Food & activities (demo)", [D.booths.food, D.booths.chai, D.booths.movie, D.booths.kart, ...(winter ? [D.booths.paint] : [])], winter ? ["charge", "menu", "lookup", "sell"] : ["charge", "menu", "lookup"]),
     ...(winter ? [person(D.staff.billing, "Food billing (demo)", [D.booths.billing], ["bill", "discount", "refund"])] : []),
   ];
   // VIPs (the Event Membership's tag, or anyone tagged by hand) pay half at every food and drinks stall of the event.
@@ -224,6 +227,33 @@ async function insertMissing<R extends { id: string }>(db: Db, table: string, ro
   const missing = rows.filter((r) => !have.has(r.id));
   if (missing.length) await any.insertInto(table).values(missing).execute();
   return missing.length;
+}
+
+/**
+ * The demo's tickets that are missing (those `only` picks, default all), each placed right after the ticket before
+ * it in the demo's order, the rows after it moving down one. A ticket added to a carnival loaded earlier (whose
+ * order numbers the setup editor may have changed) lands where a fresh load puts it: Paintball after Go-Karting,
+ * not among the passes or above everything. Returns the ids added.
+ */
+async function insertTicketsInOrder(db: Db, tickets: TicketType[], only: (t: TicketType) => boolean = () => true): Promise<string[]> {
+  const rows = await db.selectFrom("ticketTypes").select(["id", "sort"]).where("listingId", "=", D.listingId).execute();
+  const at = new Map(rows.map((r) => [r.id, Number(r.sort)]));
+  const missing = tickets.filter((t) => only(t) && !at.has(t.id));
+  if (!missing.length) return [];
+  // A fresh load: the demo's own order.
+  if (!at.size) {
+    await db.insertInto("ticketTypes").values(tickets.flatMap((t, i) => (only(t) ? [M.ticketToRow(t, i)] : []))).execute();
+    return missing.map((t) => t.id);
+  }
+  for (const t of missing) {
+    const before = tickets.slice(0, tickets.indexOf(t)).reverse().find((x) => at.has(x.id));
+    const sort = before ? at.get(before.id)! + 1 : Math.min(...at.values());
+    await db.updateTable("ticketTypes").set((eb) => ({ sort: eb("sort", "+", 1) })).where("listingId", "=", D.listingId).where("sort", ">=", sort).execute();
+    for (const [id, n] of at) if (n >= sort) at.set(id, n + 1);
+    await db.insertInto("ticketTypes").values(M.ticketToRow(t, sort)).execute();
+    at.set(t.id, sort);
+  }
+  return missing.map((t) => t.id);
 }
 
 /**
@@ -256,7 +286,7 @@ export async function seedFestivalDemo(db: Db, opts: FestivalDemoOptions = {}): 
 
     added.listings = await insertMissing(trx, "listings", [{ ...M.listingToRow(d.listing), updatedAt: new Date().toISOString() }]);
     added.listingSessions = await insertMissing(trx, "listingSessions", d.sessions.map(M.sessionToRow));
-    added.ticketTypes = await insertMissing(trx, "ticketTypes", d.tickets.map((t, i) => M.ticketToRow(t, i)));
+    added.ticketTypes = (await insertTicketsInOrder(trx, d.tickets)).length;
     added.booths = await insertMissing(trx, "booths", d.booths.map(M.boothToRow));
     added.boothItems = await insertMissing(trx, "boothItems", d.boothItems.map(M.boothItemToRow));
     added.eventStaff = await insertMissing(trx, "eventStaff", d.staff.map(M.staffToRow));
@@ -332,6 +362,17 @@ export async function applyWinterCarnivalSetup(db: Db, setup: "winter" | "card" 
       if (await insertMissing(trx, "eventStaff", data.staff.filter((p) => p.id === D.staff.billing.id).map(M.staffToRow))) changed.push(`food billing operator added (${D.staff.billing.phone})`);
     }
     if (winter) {
+      // Paintball: paid at the venue like go-karting, with its own stall the demo stall operator works.
+      if ((await insertTicketsInOrder(trx, data.tickets, (t) => t.itemKey === "paintball")).length) changed.push("Paintball (paid at the venue) added");
+      if (await insertMissing(trx, "booths", data.booths.filter((b) => b.id === D.booths.paint).map(M.boothToRow))) changed.push("Paintball Arena added");
+      const stallOp = await trx.selectFrom("eventStaff").select(["id", "boothIds"]).where("id", "=", D.staff.booth.id).executeTakeFirst();
+      const seeded = JSON.stringify([D.booths.food, D.booths.chai, D.booths.movie, D.booths.kart]);
+      if (stallOp && stallOp.boothIds === seeded) {
+        await trx.updateTable("eventStaff").set({ boothIds: JSON.stringify([D.booths.food, D.booths.chai, D.booths.movie, D.booths.kart, D.booths.paint]) }).where("id", "=", D.staff.booth.id).execute();
+        changed.push(`stall operator (${D.staff.booth.phone}) works the Paintball Arena`);
+      }
+    }
+    if (winter) {
       // The demo stall operator may sell a stall's add-on on the spot, when their permissions are still the ones this seed gave.
       const op = await trx.selectFrom("eventStaff").select(["id", "permissions"]).where("id", "=", D.staff.booth.id).executeTakeFirst();
       if (op && op.permissions === JSON.stringify(["charge", "menu", "lookup"])) {
@@ -340,8 +381,7 @@ export async function applyWinterCarnivalSetup(db: Db, setup: "winter" | "card" 
       }
     }
     // The Event Membership and its VIP food rule, when the carnival was loaded before they existed (inserted only if missing).
-    const sort = data.tickets.findIndex((t) => t.id === D.tickets.membership);
-    if (await insertMissing(trx, "ticketTypes", [M.ticketToRow(data.tickets[sort], sort)])) changed.push("Event Membership pass added");
+    if ((await insertTicketsInOrder(trx, data.tickets, (t) => t.id === D.tickets.membership)).length) changed.push("Event Membership pass added");
     if (await insertMissing(trx, "discountRules", data.discountRules.map(ruleRow))) changed.push("VIP food rule added");
     // Staff devices re-read the setup within seconds.
     if (changed.length) await trx.updateTable("listings").set((eb) => ({ opsVersion: eb("opsVersion", "+", 1) })).where("id", "=", D.listingId).execute();

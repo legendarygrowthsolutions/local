@@ -41,7 +41,10 @@ export interface HostReport {
     repeatRate: number;
     gross: number | null;
     onlineGross: number | null;
+    /** Recorded by the team (at the venue, the box office). Imports are not in here. */
     offlineGross: number | null;
+    /** Sold elsewhere and imported from a sheet (another ticketing site, a guest list). */
+    importedGross: number | null;
     refunds: number | null;
     due: number | null;
     extras: number | null;
@@ -49,12 +52,15 @@ export interface HostReport {
     /** Change vs the previous period of the same length (null when nothing to compare). */
     trend: { bookings: number | null; gross: number | null };
   };
-  byDay: { date: string; bookings: number; gross: number | null; online: number; host: number }[];
+  byDay: { date: string; bookings: number; gross: number | null; online: number; host: number; imported: number }[];
   byHour: { hour: number; bookings: number; share: number }[];
   byWeekday: { weekday: number; bookings: number }[];
   occupancy: { resourceId: string; name: string; sport: string; venue: string; bookedHours: number; openHours: number; pct: number; gross: number | null }[];
   byTarget: { id: string; title: string; kind: "event" | "venue"; bookings: number; gross: number | null }[];
-  sources: { source: "online" | "host"; bookings: number; gross: number | null }[];
+  /** "import" only when the period has imported bookings. */
+  sources: { source: "online" | "host" | "import"; bookings: number; gross: number | null }[];
+  /** Imported bookings by where they were sold ("Not given" when the sheet didn't say). */
+  soldVia: { via: string; bookings: number; gross: number | null }[];
   methods: { method: string; bookings: number; gross: number | null }[];
   topGuests: { name: string; phone: string; bookings: number; lastAt: string; spend: number | null }[];
 }
@@ -114,7 +120,7 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
   const byDay = Array.from({ length: days }, (_, i) => {
     const date = addDays(from, i);
     const list = counted.filter((b) => fromISO(b.startsAt).ymd === date);
-    return { date, bookings: list.length, gross: money(gross(list)), online: list.filter((b) => (b.source ?? "online") === "online").length, host: list.filter((b) => b.source === "host").length };
+    return { date, bookings: list.length, gross: money(gross(list)), online: list.filter((b) => !b.importId && (b.source ?? "online") === "online").length, host: list.filter((b) => !b.importId && b.source === "host").length, imported: list.filter((b) => !!b.importId).length };
   });
   const hourCounts = new Map<number, number>();
   for (const b of counted) hourCounts.set(Math.floor(fromISO(b.startsAt).mins / 60), (hourCounts.get(Math.floor(fromISO(b.startsAt).mins / 60)) ?? 0) + 1);
@@ -141,8 +147,15 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
     .map(({ list, ...t }) => ({ ...t, bookings: list.length, gross: money(gross(list)) }))
     .sort((a, b) => b.bookings - a.bookings);
 
-  const bySource = (source: "online" | "host") => counted.filter((b) => (b.source ?? "online") === source);
-  const methodOf = (b: Booking) => b.paymentMethod ?? (b.paymentRef ? "online" : b.price.total === 0 ? "free" : "online");
+  // Imported bookings were sold somewhere else (another ticketing site, a guest list): a line of their own, not "at the venue".
+  const imported = counted.filter((b) => !!b.importId);
+  const bySource = (source: "online" | "host" | "import") => (source === "import" ? imported : counted.filter((b) => !b.importId && (b.source ?? "online") === source));
+  const methodOf = (b: Booking) => (b.importId && b.paymentMethod === "online" ? "elsewhere" : b.paymentMethod ?? (b.paymentRef ? "online" : b.price.total === 0 ? "free" : "online"));
+  const vias = new Map<string, Booking[]>();
+  for (const b of imported) {
+    const via = b.soldVia?.trim() || "Not given";
+    vias.set(via, [...(vias.get(via) ?? []), b]);
+  }
   const methodSet = [...new Set(counted.map(methodOf))];
   const extrasTotal = counted.reduce((s, b) => s + b.items.filter((i) => !i.resourceId && !i.ticketTypeId).reduce((a, i) => a + i.unitPrice * i.qty, 0), 0);
   const online = bySource("online");
@@ -170,6 +183,7 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
       gross: money(gross(counted)),
       onlineGross: money(gross(online)),
       offlineGross: money(gross(host)),
+      importedGross: money(gross(imported)),
       refunds: money([...refunded.values()].reduce((s, v) => s + v, 0)),
       due: money(counted.reduce((s, b) => s + (b.amountDue ?? 0), 0)),
       extras: money(extrasTotal),
@@ -181,7 +195,8 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
     byWeekday,
     occupancy,
     byTarget,
-    sources: (["online", "host"] as const).map((source) => ({ source, bookings: bySource(source).length, gross: money(gross(bySource(source))) })),
+    sources: (imported.length ? (["online", "host", "import"] as const) : (["online", "host"] as const)).map((source) => ({ source, bookings: bySource(source).length, gross: money(gross(bySource(source))) })),
+    soldVia: [...vias].map(([via, list]) => ({ via, bookings: list.length, gross: money(gross(list)) })).sort((a, b) => b.bookings - a.bookings),
     methods: methodSet.map((method) => ({ method, bookings: counted.filter((b) => methodOf(b) === method).length, gross: money(gross(counted.filter((b) => methodOf(b) === method))) })).sort((a, b) => b.bookings - a.bookings),
     topGuests: [...guests.values()]
       .sort((a, b) => b.bookings - a.bookings || b.spend - a.spend)
@@ -204,7 +219,7 @@ export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom
   });
   // The guest's member tags with this organiser (read once, matched by phone). Like name and number, "See bookings" only.
   const [tags, accounts] = guests ? await Promise.all([tagsByPhone(ctx.host.id), accountPhones(accountsToLook(all))]) : [new Map<string, string[]>(), new Map<string, string>()];
-  const head = ["Code", "Starts", "Ends", "Listing", "Items", "Guest", "Phone", "Status", "Source", "Payment", ...(can(ctx, "money") ? ["Ticket value", "Amount due"] : []), "Tags"];
+  const head = ["Code", "Starts", "Ends", "Listing", "Items", "Guest", "Phone", "Status", "Source", "Sold via", "Reference", "Payment", ...(can(ctx, "money") ? ["Ticket value", "Amount due"] : []), "Tags"];
   const rows = all
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .map((b) => [
@@ -216,8 +231,10 @@ export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom
       guests ? (b.attendee?.name ?? "") : "",
       guests ? (b.attendee?.phone ?? "") : "",
       b.status,
-      b.source ?? "online",
-      b.paymentMethod ?? (b.paymentRef ? "online" : ""),
+      b.importId ? "import" : (b.source ?? "online"),
+      b.soldVia ?? "",
+      b.externalRef ?? "",
+      b.importId && b.paymentMethod === "online" ? "elsewhere" : (b.paymentMethod ?? (b.paymentRef ? "online" : "")),
       ...(can(ctx, "money") ? [String(r2(b.price.subtotal - b.price.discount)), String(b.amountDue ?? 0)] : []),
       guests ? tagsText(tags, bookingPhone(b, accounts)) : "",
     ]);

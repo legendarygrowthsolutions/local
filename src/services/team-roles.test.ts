@@ -101,8 +101,8 @@ describe("custom roles decide what a member can do", () => {
     expect(detail.price).toBeNull();
     expect(await err(hostReport(ctx, "30d"))).toMatchObject({ status: 403 });
     expect(await err(hostPayouts(ctx))).toMatchObject({ status: 403 });
-    // Check-in is allowed: an unknown code is a 404, not a 403.
-    expect(await err(checkIn(ctx, "NOPE"))).toMatchObject({ status: 404 });
+    // Check-in is allowed: an unknown booking ID is a 404, not a 403.
+    expect(await err(checkIn(ctx, "LCLNOPE00"))).toMatchObject({ status: 404 });
   });
 
   it("a reports-only role gets the listing picker but no guest rows, and no names in the CSV", async () => {

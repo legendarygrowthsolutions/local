@@ -91,6 +91,14 @@ describe("eventJsonLd", () => {
     ]);
   });
 
+  it("tickets sold only at the venue aren't offered: they can't be bought at the event's address", async () => {
+    const { events } = await eventsFor({
+      sessionDays: [3],
+      tickets: [{ name: "Entry" }, { name: "Go-Karting ride", price: 200, channel: "counter" }],
+    });
+    expect(events[0].offers!.map((o) => o.name)).toEqual(["Entry"]);
+  });
+
   it("free RSVP event: price 0 and isAccessibleForFree", async () => {
     const { events } = await eventsFor({ listing: { templateId: "tpl_rsvp" }, tickets: [{ name: "RSVP", price: 0 }] });
     expect(events[0].isAccessibleForFree).toBe(true);

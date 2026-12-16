@@ -210,11 +210,11 @@ describe("festivalStats: whole event", () => {
     expect(s.sales).toMatchObject({ revenue: 1950, orders: 5, online: 1100, counter: 850 });
     // B1's ₹100 discount is spread over its lines in paise; the last line takes the rounding.
     expect(s.sales.byItem).toEqual([
-      { itemKey: "entry", name: "Entry", kind: "entry", qty: 6, revenue: 707.15, online: 257.15, counter: 450 },
-      { itemKey: "go-karting", name: "Go-Karting ride", kind: "addon", qty: 2, revenue: 400, online: 0, counter: 400 },
-      { itemKey: "movie-night", name: "Movie Night", kind: "addon", qty: 1, revenue: 214.28, online: 214.28, counter: 0 },
-      { itemKey: "dj", name: "DJ on Track", kind: "addon", qty: 1, revenue: 128.57, online: 128.57, counter: 0 },
-      { itemKey: "season-pass", name: "Season Pass", kind: "pass", qty: 1, revenue: 500, online: 500, counter: 0 },
+      { itemKey: "entry", name: "Entry", kind: "entry", qty: 6, revenue: 707.15, online: 257.15, counter: 450, imported: 0 },
+      { itemKey: "go-karting", name: "Go-Karting ride", kind: "addon", qty: 2, revenue: 400, online: 0, counter: 400, imported: 0 },
+      { itemKey: "movie-night", name: "Movie Night", kind: "addon", qty: 1, revenue: 214.28, online: 214.28, counter: 0, imported: 0 },
+      { itemKey: "dj", name: "DJ on Track", kind: "addon", qty: 1, revenue: 128.57, online: 128.57, counter: 0, imported: 0 },
+      { itemKey: "season-pass", name: "Season Pass", kind: "pass", qty: 1, revenue: 500, online: 500, counter: 0, imported: 0 },
     ]);
     expect(s.sales.byDay).toEqual([
       { day: D1, label: "Day 1", revenue: 999.99, orders: 3 },

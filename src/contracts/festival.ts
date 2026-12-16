@@ -411,9 +411,13 @@ export type OpsEvent = z.infer<typeof OpsEventSchema>;
  * Card reads. Cards are read by a USB reader in keyboard mode (types the card number, then Enter) on
  * PCs, tablets and Android phones. Phone NFC is NOT used: it reports the same card in a different
  * format. The portal listens at document level for a fast burst of keys ending in Enter and treats it
- * as a read, never letting it land in a focused field; a read matching a booking code
- * (`LOCAL:LCLXXXXXX` / `LCLXXXXXX`, e.g. from a handheld QR scanner) is a ticket scan, anything else
- * a card. A typed-in card number is the manual fallback.
+ * as a read, never letting it land in a focused field; a read that is a booking ID in any form
+ * (`LOCAL:LCLXXXXXX` / `LCLXXXXXX` / `bk-LCLXXXXXX` / a booking page link, e.g. from a handheld QR scanner;
+ * lib/ops/lookup.ts) is a ticket scan, anything else a card. A typed-in card number is the manual fallback.
+ *
+ * Finding a guest. Every box that finds a guest (gate, box office, issue, sell, event stalls, food billing) and the
+ * server behind it read what is typed or scanned the same way, with `readQuery` in lib/ops/lookup.ts: a booking ID
+ * in any form or a 10-digit mobile number. A number can belong to several guests: the screen lists them to pick from.
  */
 const Idem = z.string().min(8).max(64);
 const Version = z.number().int().min(0);
@@ -471,13 +475,14 @@ export interface OpsState {
 /** A food stall as the billing counter needs it: what it sells, its GST and how its kitchen tickets print. */
 export type FoodStall = Pick<Booth, "id" | "name" | "gstRate" | "gstInclusive" | "vendor" | "kotMode" | "kotCopies"> & { items: BoothItem[] };
 
-export const OpsScanSchema = z.object({ code: z.string().trim().min(3).max(80), boothId: z.string().max(60).nullable().optional() });
+/** The gate: a booking ID in any form (lib/ops/lookup.ts) or a mobile number, as scanned or typed. */
+export const OpsScanSchema = z.object({ code: z.string().trim().min(3).max(200), boothId: z.string().max(60).nullable().optional() });
 
 /**
- * Box office: find a guest by what they say at the counter. A booking code (`LCLXXXXXX`, typed or scanned) or a
- * 10-digit mobile number (their account's, or the one typed on a booking). Read-only.
+ * Box office: find a guest by what they say at the counter. A booking ID (`LCLXXXXXX` in any form, typed or scanned) or
+ * a 10-digit mobile number (their account's, or the one typed on a booking). Read-only.
  */
-export const OpsFindGuestSchema = z.object({ query: z.string().trim().min(3).max(80) });
+export const OpsFindGuestSchema = z.object({ query: z.string().trim().min(3).max(200) });
 export interface OpsFindGuestResult {
   /** What the query was read as. */
   by: "code" | "phone";
@@ -531,6 +536,8 @@ export interface OpsScanResult {
   verdict: "ok" | "used" | "no_entry_today" | "invalid";
   message: string;
   booking: OpsBookingView | null;
+  /** A mobile number several guests booked with (verdict `invalid`, no booking): who they are. Staff pick one, then scan their booking ID. */
+  choices?: OpsBookingView[];
 }
 
 export const OpsAdmitSchema = z.object({ entitlementId: z.string().max(60), qty: z.number().int().min(1).max(50), boothId: z.string().max(60).nullable().optional(), idempotencyKey: Idem });
@@ -600,7 +607,7 @@ export type OpsUseCreditResult = OpsCardView & { bought: { qty: number; unitPric
  * mobile number) and the stall takes units of its add-on straight from what they bought. Finding the guest changes
  * nothing; `OpsAddonUseSchema` takes the units, exactly once per request.
  */
-export const OpsAddonFindSchema = z.object({ boothId: z.string().max(60), query: z.string().trim().min(3).max(80) });
+export const OpsAddonFindSchema = z.object({ boothId: z.string().max(60), query: z.string().trim().min(3).max(200) });
 export const OpsAddonUseSchema = z.object({ boothId: z.string().max(60), bookingId: z.string().max(60), qty: z.number().int().min(1).max(20), idempotencyKey: Idem });
 /** One guest at an event stall: only what the stall needs (no money, no cards). */
 export interface OpsAddonGuest {
@@ -706,8 +713,8 @@ export const ManualDiscountSchema = z.object({
 }).refine((d) => d.kind !== "pct" || d.value <= 100, "A percentage can't be more than 100");
 export type ManualDiscount = z.infer<typeof ManualDiscountSchema>;
 
-/** Who the bill is for, as said at the counter: a booking code (typed or scanned) or a 10-digit mobile number. Read-only. */
-export const OpsFoodGuestSchema = z.object({ query: z.string().trim().min(3).max(80) });
+/** Who the bill is for, as said at the counter: a booking ID in any form (typed or scanned) or a 10-digit mobile number. Read-only. */
+export const OpsFoodGuestSchema = z.object({ query: z.string().trim().min(3).max(200) });
 export interface OpsFoodGuest {
   by: "code" | "phone";
   phone: string | null;
@@ -894,8 +901,9 @@ export interface FestivalStats {
   day: string | null;
   days: { day: string; sessionId: string | null; label: string }[];
   sales: {
-    revenue: number; orders: number; online: number; counter: number;
-    byItem: { itemKey: string; name: string; kind: "entry" | "addon" | "pass"; qty: number; revenue: number; online: number; counter: number }[];
+    /** online = on the site; counter = by the organiser's team at the event; imported = sold elsewhere, imported from a sheet. */
+    revenue: number; orders: number; online: number; counter: number; imported: number;
+    byItem: { itemKey: string; name: string; kind: "entry" | "addon" | "pass"; qty: number; revenue: number; online: number; counter: number; imported: number }[];
     byDay: { day: string; label: string; revenue: number; orders: number }[];
     byMethod: { method: string; amount: number; count: number }[];
     passTiers: { id: string; name: string; sold: number; qty: number }[];

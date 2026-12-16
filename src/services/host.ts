@@ -20,6 +20,8 @@ import { assertCan, assertCanAny, can, permissionsFor } from "./host-permissions
 import { hostSlugFrom, slugify, uniqueSlug } from "@/lib/slug";
 // From the file, not the folder's index: festival/setup imports this module.
 import { bumpOpsVersion, isFestival } from "./festival/config";
+import { bookingsForPhone, readLookup } from "./lookup";
+import { LOOKUP_HINT, readQuery } from "@/lib/ops/lookup";
 import { queueReviewAlert } from "./review-emails";
 import { urlId } from "@/lib/url-id";
 
@@ -214,6 +216,10 @@ export interface HostBookingRow {
   checkedInAt: string | null;
   /** online = the guest booked and paid online; host = recorded by the team. */
   source: "online" | "host";
+  /** Imported from a sheet: where the organiser says it was sold ("BookMyShow"); null otherwise. */
+  soldVia?: string | null;
+  /** Imported from a sheet (services/booking-import). */
+  imported?: boolean;
   paymentMethod: string | null;
   /** Still to collect at the venue (owner only). */
   amountDue: number | null;
@@ -246,6 +252,7 @@ export function bookingRow(ctx: HostContext, b: Booking, now: Date): HostBooking
     amount: money(ctx, b.price.subtotal - b.price.discount),
     checkedInAt: b.checkedInAt ?? null,
     source: b.source ?? "online",
+    ...(b.importId ? { imported: true, soldVia: b.soldVia ?? null } : {}),
     paymentMethod: b.paymentMethod ?? (b.paymentRef ? "online" : b.price.total === 0 ? "free" : null),
     amountDue: money(ctx, b.amountDue ?? 0),
     rescheduledCount: b.rescheduledCount ?? 0,
@@ -841,7 +848,7 @@ export async function getListingInput(ctx: HostContext, id: string): Promise<{ i
 
 export async function hostBookings(
   ctx: HostContext,
-  opts: { when?: "today" | "upcoming" | "past"; target?: string; q?: string; limit?: number; source?: "online" | "host"; due?: boolean; pay?: "venue" | "online" },
+  opts: { when?: "today" | "upcoming" | "past"; target?: string; q?: string; limit?: number; source?: "online" | "host" | "import"; due?: boolean; pay?: "venue" | "online" },
   now = new Date(),
 ) {
   assertOperate(ctx);
@@ -852,11 +859,15 @@ export async function hostBookings(
   const t = now.getTime();
   const today = istParts(now).ymd;
   const when = opts.when ?? "upcoming";
-  const q = opts.q?.trim().toLowerCase();
+  // A whole booking ID or mobile number in any form (a scanned ticket, bk-…, a link, +91 …) searches as the bare
+  // code or 10 digits (lib/ops/lookup.ts); anything else, a name or part of a number, as typed.
+  const typed = opts.q ? readQuery(opts.q) : null;
+  const q = (typed?.value ?? opts.q?.trim())?.toLowerCase();
   const rows = all
     .filter((b) => !["held", "pending_payment", "expired", "failed"].includes(b.status))
     .filter((b) => !opts.target || b.listingId === opts.target || b.venueId === opts.target)
-    .filter((b) => !opts.source || (b.source ?? "online") === opts.source)
+    // "host" is what the team recorded; imports (sold elsewhere) are their own filter.
+    .filter((b) => !opts.source || (opts.source === "import" ? !!b.importId : !b.importId && (b.source ?? "online") === opts.source))
     .filter((b) => !opts.due || (b.amountDue ?? 0) > 0)
     .filter((b) => !opts.pay || (opts.pay === "venue" ? isPayAtVenue(b) : !isPayAtVenue(b)))
     .filter((b) => {
@@ -880,13 +891,36 @@ export async function hostBookings(
   };
 }
 
-/** `opts.listingId`: the scanner was opened for one event (the event workspace); tickets for anything else are refused. */
+/** How long before its start a booking can be checked in. */
+const CHECK_IN_EARLY_MS = 3 * 3_600_000;
+
+/**
+ * Check a guest in by what the door typed or scanned: a booking ID in any form, or the guest's mobile number
+ * (lib/ops/lookup.ts). A number picks the booking it holds with you that is on now (or else the next one); when it
+ * holds several, nothing changes and the answer lists them (`choose`) for the door to check one in by its ID.
+ * `opts.listingId`: the scanner was opened for one event (the event workspace); tickets for anything else are refused.
+ */
 export async function checkIn(ctx: HostContext, code: string, now = new Date(), opts: { listingId?: string } = {}) {
   assertOperate(ctx);
   assertCan(ctx, "checkin");
-  const b = await repo.bookings.byCode(code.trim().replace(/^LOCAL:/i, ""));
+  const q = await readLookup(code);
+  if (!q) throw badRequest(LOOKUP_HINT);
   const { listings, venues } = await targets(ctx);
-  if (!b || !(listings.some((l) => l.id === b.listingId) || venues.some((v) => v.id === b.venueId))) throw notFound("No booking with that code for your listings");
+  const ours = (x: Booking) => listings.some((l) => l.id === x.listingId) || venues.some((v) => v.id === x.venueId);
+  let found: Booking | null;
+  if (q.by === "phone") {
+    // Bookings that can still be checked in (or were), not over yet; the ones on now (or about to start) first.
+    const open = (await bookingsForPhone(q.value, ["requested", "confirmed", "checked_in"], (x) => ours(x) && (!opts.listingId || x.listingId === opts.listingId)))
+      .filter((x) => now.getTime() <= new Date(x.endsAt).getTime())
+      .sort((a, z) => a.startsAt.localeCompare(z.startsAt));
+    const onNow = open.filter((x) => now.getTime() >= new Date(x.startsAt).getTime() - CHECK_IN_EARLY_MS);
+    const pick = onNow.length ? onNow : open;
+    if (!pick.length) throw notFound(`No booking with that mobile number for ${opts.listingId ? "this event" : "your listings"}`);
+    if (pick.length > 1) return { result: "choose" as const, booking: null, choices: pick.map((x) => bookingRow(ctx, x, now)), message: `${pick.length} bookings with ${q.value}: pick the one to check in` };
+    found = pick[0];
+  } else found = await repo.bookings.byCode(q.value);
+  const b = found;
+  if (!b || !ours(b)) throw notFound("No booking with that ID for your listings");
   const row = () => bookingRow(ctx, b, now);
   if (opts.listingId && b.listingId !== opts.listingId) {
     const other = listings.find((l) => l.id === b.listingId)?.title ?? venues.find((v) => v.id === b.venueId)?.name ?? "another listing";
@@ -901,7 +935,7 @@ export async function checkIn(ctx: HostContext, code: string, now = new Date(), 
   if (b.status !== "confirmed" && b.status !== "requested") return { result: "invalid" as const, booking: row(), message: "This booking isn't confirmed" };
   const start = new Date(b.startsAt).getTime();
   const end = new Date(b.endsAt).getTime();
-  if (now.getTime() < start - 3 * 3_600_000) return { result: "early" as const, booking: row(), message: `This booking is for ${formatDate(fromISO(b.startsAt).ymd)}, ${formatMins(fromISO(b.startsAt).mins, { compact: true })}` };
+  if (now.getTime() < start - CHECK_IN_EARLY_MS) return { result: "early" as const, booking: row(), message: `This booking is for ${formatDate(fromISO(b.startsAt).ymd)}, ${formatMins(fromISO(b.startsAt).mins, { compact: true })}` };
   if (now.getTime() > end) return { result: "invalid" as const, booking: row(), message: "This booking has already ended" };
   await repo.bookings.update(b.id, { status: "checked_in", checkedInAt: now.toISOString() });
   const admitted = `${b.items.reduce((s, i) => s + i.qty, 0)} admitted`;

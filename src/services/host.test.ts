@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { EventListingInput, User } from "@/contracts";
+import type { Booking, EventListingInput, User } from "@/contracts";
 import { repo } from "@/repositories";
+import { randomCode } from "@/lib/crypto";
+import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { addDays, todayIST, toISO } from "@/lib/time";
 import { makeUser, setupTestDb } from "@/test/db";
 import { attendee, bookingRow, makeListing, makeVenue } from "@/test/fixtures";
@@ -200,6 +202,57 @@ describe("check-in", () => {
     expect((await checkIn(owner, cancelled.code, at)).result).toBe("invalid");
     expect((await checkIn(owner, held.code, at)).result).toBe("invalid");
     expect((await repo.bookings.byId(held.id))!.status).toBe("held");
+  });
+
+  it("checks in by the booking ID in any form, or by mobile number: the booking on now, or a list to pick from", async () => {
+    const owner = await ctxFor("u_host");
+    const { listing, sessions, tickets } = await makeListing({ sessionDays: [3, 4] });
+    const guest = await makeUser();
+    const made = (patch: Partial<Booking> & Pick<Booking, "userId">, day: 0 | 1, phone: string, name = "Mira") => {
+      const code = "LCL" + randomCode(6);
+      const s = sessions[day];
+      return repo.bookings.insert(
+        bookingRow({ id: "bk_" + code, code, listingId: listing.id, status: "confirmed", startsAt: s.startsAt, endsAt: s.endsAt, attendee: { name, phone, answers: {} }, items: [{ ticketTypeId: tickets[0].id, sessionId: s.id, resourceId: null, startsAt: s.startsAt, endsAt: s.endsAt, label: "GA", qty: 1, unitPrice: 500 }], ...patch }),
+      );
+    };
+    const day1 = await made({ userId: guest.id }, 0, guest.phone);
+    const day2 = await made({ userId: guest.id }, 1, guest.phone);
+    const at = new Date(new Date(sessions[0].startsAt).getTime() + 30 * 60_000);
+
+    // Their number, typed any way: tonight's booking is checked in; tomorrow's is left alone.
+    expect(await checkIn(owner, `+91 ${guest.phone.slice(0, 5)} ${guest.phone.slice(5)}`, at)).toMatchObject({ result: "ok", booking: { id: day1.id, status: "checked_in" } });
+    expect((await repo.bookings.byId(day2.id))!.status).toBe("confirmed");
+    expect(await checkIn(owner, `0${guest.phone}`, at)).toMatchObject({ result: "already", booking: { id: day1.id } });
+
+    // A friend booked tonight for the same number: two bookings on now. A list, and nothing changes.
+    const friend = await makeUser();
+    const theirs = await made({ userId: friend.id }, 0, guest.phone, "Mira's friend");
+    const choose = await checkIn(owner, guest.phone, at);
+    expect(choose).toMatchObject({ result: "choose", booking: null, message: `2 bookings with ${guest.phone}: pick the one to check in` });
+    expect(choose.result === "choose" && choose.choices.map((c) => c.id).sort()).toEqual([day1.id, theirs.id].sort());
+    expect((await repo.bookings.byId(theirs.id))!.status).toBe("confirmed");
+    // The door checks the chosen one in by its booking ID (here scanned as a link to the booking).
+    expect(await checkIn(owner, `https://tonite.in/book/done/bk-${theirs.code}`, at)).toMatchObject({ result: "ok", booking: { id: theirs.id } });
+    for (const typed of [`bk-${day2.code}`, `LOCAL:${day2.code.toLowerCase()}`, `HTTPS://STAGING.TONITE.IN/ME/BOOKINGS/BK-${day2.code}/`]) expect((await checkIn(owner, typed, at)).result, typed).toBe("early");
+
+    // An account's own number finds what it booked for someone else; only tomorrow's here, so it says when.
+    const booker = await makeUser();
+    const forGran = await made({ userId: booker.id }, 1, "9876500000", "Gran");
+    expect(await checkIn(owner, booker.phone, at)).toMatchObject({ result: "early", booking: { id: forGran.id } });
+    expect((await repo.bookings.byId(forGran.id))!.status).toBe("confirmed");
+
+    // The bookings list search reads the same forms; a name or part of a number still searches as typed.
+    const found = async (q: string) => (await hostBookings(owner, { when: "upcoming", target: listing.id, q })).items.map((r) => r.id).sort();
+    for (const typed of [`bk-${day2.code}`, `LOCAL:${day2.code.toLowerCase()}`, `https://staging.tonite.in/me/bookings/bk-${day2.code}`, day2.code]) expect(await found(typed), typed).toEqual([day2.id]);
+    expect(await found(`+91 ${guest.phone.slice(0, 5)}-${guest.phone.slice(5)}`)).toEqual([day1.id, day2.id, theirs.id].sort());
+    expect(await found("gran")).toEqual([forGran.id]);
+
+    // Someone else's listings, a number with nothing, the wrong event's scanner, and text that is neither.
+    expect(await err(checkIn(await ctxFor("u_venue"), guest.phone, at))).toMatchObject({ status: 404 });
+    expect(await err(checkIn(owner, "6123400017", at))).toMatchObject({ status: 404, message: "No booking with that mobile number for your listings" });
+    expect(await err(checkIn(owner, guest.phone, at, { listingId: "l_other_event" }))).toMatchObject({ status: 404, message: "No booking with that mobile number for this event" });
+    expect(await err(checkIn(owner, "hello there", at))).toMatchObject({ status: 400, message: LOOKUP_HINT });
+    expect(await err(checkIn(owner, `https://evil.example/${day1.code}`, at))).toMatchObject({ status: 400 });
   });
 });
 

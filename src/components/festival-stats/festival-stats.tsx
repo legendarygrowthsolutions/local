@@ -147,7 +147,7 @@ function Tiles({ s, money }: { s: Stats; money: boolean }) {
   const gateLabel = today || s.day === todayIST() ? "People in today" : s.day ? "People in" : "People in, all days";
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-      {money && <Tile dark label="Ticket revenue" value={inr(s.sales.revenue)} sub={`${inr(s.sales.online)} online · ${inr(s.sales.counter)} counter`} />}
+      {money && <Tile dark label="Ticket revenue" value={inr(s.sales.revenue)} sub={`${inr(s.sales.online)} online · ${inr(s.sales.counter)} counter${s.sales.imported ? ` · ${inr(s.sales.imported)} imported` : ""}`} />}
       <Tile label={gateLabel} value={<>{gate.admitted}<span className="text-base font-medium text-muted"> / {gate.expected}</span></>} progress={pct(gate.admitted, gate.expected)} sub={gate.expected ? `${pct(gate.admitted, gate.expected)}% of those expected` : "No one expected yet"} />
       {!money && <Tile label="Orders" value={s.sales.orders} sub="Confirmed bookings" />}
       {money && s.foodCounter && <Tile label="Food counter sales" value={inr(s.foodCounter.revenue)} sub={`${s.foodCounter.bills - s.foodCounter.cancelled} bill${s.foodCounter.bills - s.foodCounter.cancelled === 1 ? "" : "s"}${s.foodCounter.discounts ? ` · ${inr(s.foodCounter.discounts)} discounts` : ""}`} />}
@@ -162,10 +162,12 @@ function Tiles({ s, money }: { s: Stats; money: boolean }) {
 
 function Sales({ s, money }: { s: Stats; money: boolean }) {
   const sold = s.sales.byItem.length > 0;
+  // Sold on other sites and imported from a sheet: a column of its own, only at an event that has some.
+  const imported = money && s.sales.imported > 0;
   return (
     <Section title="Sales" sub={s.day ? "Tickets and add-ons for this day. Passes cover every day, so they are under All days." : `${s.sales.orders} order${s.sales.orders === 1 ? "" : "s"}, by ticket value`}>
       {sold ? (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[420px] text-sm">
             <thead>
               <tr>
@@ -174,6 +176,7 @@ function Sales({ s, money }: { s: Stats; money: boolean }) {
                 {money && <th className={cn(th, "text-right")}>Revenue</th>}
                 {money && <th className={cn(th, "text-right")}>Online</th>}
                 {money && <th className={cn(th, "text-right")}>Counter</th>}
+                {imported && <th className={cn(th, "text-right")}>Imported</th>}
               </tr>
             </thead>
             <tbody>
@@ -186,6 +189,7 @@ function Sales({ s, money }: { s: Stats; money: boolean }) {
                   {money && <td className={cn(td, num, "font-semibold")}>{inr(i.revenue)}</td>}
                   {money && <td className={cn(td, num, "text-muted")}>{inr(i.online)}</td>}
                   {money && <td className={cn(td, num, "text-muted")}>{inr(i.counter)}</td>}
+                  {imported && <td className={cn(td, num, "text-muted")}>{inr(i.imported)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -197,6 +201,7 @@ function Sales({ s, money }: { s: Stats; money: boolean }) {
                   <td className={cn(td, num)}>{inr(s.sales.revenue)}</td>
                   <td className={cn(td, num)}>{inr(s.sales.online)}</td>
                   <td className={cn(td, num)}>{inr(s.sales.counter)}</td>
+                  {imported && <td className={cn(td, num)}>{inr(s.sales.imported)}</td>}
                 </tr>
               </tfoot>
             )}
@@ -378,7 +383,7 @@ function Booths({ s, money }: { s: Stats; money: boolean }) {
   const cols = money ? 6 : 4;
   return (
     <Section title="Booths" sub="Tap a stall to see what sold">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[460px] text-sm">
           <thead>
             <tr>
@@ -454,7 +459,7 @@ function Handover({ s }: { s: Stats }) {
   return (
     <Section title="Staff handover" sub={s.day ? "What each person collected on this day. Use it to count cash at shift end." : "What each person collected over the whole event. Pick a day to settle a shift."}>
       {rows.length ? (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr>

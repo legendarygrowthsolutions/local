@@ -6,6 +6,7 @@ import type { EntryMode, OpsBookingView, OpsCardSummary, OpsCardView, OpsFindGue
 import { Button } from "@/components/ui/button";
 import { tagLabel } from "@/lib/discounts/engine";
 import { cardCredits, hasTag, holdings, isPhone, readQuery, type Holding } from "@/lib/ops/boxoffice";
+import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { roveArrows, useShortcut } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
 import { Card, ErrorNote, Field, fieldCls, KeyButton, MemberTags, rupees, SectionTitle } from "../ui";
@@ -53,7 +54,37 @@ export function StepBar({ current, done, open, onGo, badge, cards = true }: { cu
   );
 }
 
-/** Step 1: what the guest says at the counter (code or number), the matches, or a walk-in. */
+/**
+ * Several guests for one mobile number (each booked with it, or one account and bookings made for that number): who
+ * they are, to pick one. The box office, the gate, card issue and counter sale all show this same list.
+ * `cards`: show how many tap cards each has. `autoFocus`: the first one takes the keyboard (arrows move, Enter picks).
+ */
+export function GuestPicker({ guests, phone, onPick, cards = true, autoFocus }: { guests: OpsBookingView[]; phone: string | null; onPick: (g: OpsBookingView) => void; cards?: boolean; autoFocus?: boolean }) {
+  return (
+    <Card>
+      <SectionTitle>{guests.length} guests with {phone ?? "this number"}: pick one</SectionTitle>
+      <ul className="flex flex-col gap-2" onKeyDown={roveArrows}>
+        {guests.map((g, i) => {
+          const waiting = [...g.entries, ...g.addons].reduce((s, e) => s + e.remaining, 0);
+          return (
+            <li key={g.id}>
+              <button type="button" autoFocus={autoFocus && i === 0} onClick={() => onPick(g)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl bg-field px-4 py-2 text-left text-base hover:bg-tint">
+                <span className="min-w-0">
+                  <b className="block truncate">{g.name}</b>
+                  <span className="font-mono text-sm text-muted">{g.code}</span>
+                  <MemberTags tags={g.memberTags} className="mt-1" />
+                </span>
+                <span className="shrink-0 text-right text-sm font-semibold">{waiting > 0 ? `${waiting} unused` : "Nothing unused"}{cards && g.cards.length > 0 && <span className="block font-normal text-muted">{g.cards.length} card{g.cards.length === 1 ? "" : "s"}</span>}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+/** Step 1: what the guest says at the counter (booking ID or mobile number), the matches, or a walk-in. */
 export function FindStep({ busy, error, result, onFind, onPick, onWalkIn, cards = true }: { busy: boolean; error: unknown; result: OpsFindGuestResult | null; onFind: (q: string) => void; onPick: (g: OpsBookingView) => void; onWalkIn: (w: { name: string; phone: string }) => void; cards?: boolean }) {
   const [q, setQ] = useState("");
   const [name, setName] = useState("");
@@ -71,7 +102,7 @@ export function FindStep({ busy, error, result, onFind, onPick, onWalkIn, cards 
   const shownPhone = phone;
   const showWalkIn = walkIn || !!none;
 
-  useShortcut({ keys: ["/"], label: "Type a booking code or number", enabled: !busy, run: () => box.current?.focus() });
+  useShortcut({ keys: ["/"], label: "Type a booking ID or mobile number", enabled: !busy, run: () => box.current?.focus() });
   useShortcut({ keys: ["w"], label: "New walk-in", enabled: !busy && !showWalkIn, run: () => setWalkIn(true) });
 
   const submit = (e: React.FormEvent) => {
@@ -86,47 +117,26 @@ export function FindStep({ busy, error, result, onFind, onPick, onWalkIn, cards 
       <Card className="flex flex-col gap-3">
         <div>
           <p className="font-display text-2xl font-medium">Who is it?</p>
-          <p className="text-base text-muted">Scan their ticket QR, or type the booking code or their mobile number.</p>
+          <p className="text-base text-muted">Scan their ticket QR, or type their booking ID or mobile number.</p>
         </div>
         <form className="flex gap-2" onSubmit={submit}>
           <label className="min-w-0 flex-1">
-            <span className="sr-only">Booking code or mobile number</span>
-            <input ref={box} autoFocus value={q} onChange={(e) => setQ(e.target.value.toUpperCase())} placeholder="LCL… or 98765 43210" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cn(fieldCls, "font-mono tracking-wider placeholder:font-sans placeholder:tracking-normal")} />
+            <span className="sr-only">Booking ID or mobile number</span>
+            <input ref={box} autoFocus value={q} onChange={(e) => setQ(e.target.value.toUpperCase())} placeholder="Booking ID (LCL…) or mobile number" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cn(fieldCls, "font-mono tracking-wider placeholder:font-sans placeholder:tracking-normal")} />
           </label>
           <Button type="submit" size="lg" loading={busy} disabled={!read}>
             <Search className="size-5" /> Find
           </Button>
         </form>
-        {q.trim().length >= 3 && !read && <p className="text-sm font-semibold text-warn">Type a booking code (LCL…) or a 10-digit mobile number.</p>}
+        {q.trim().length >= 3 && !read && <p className="text-sm font-semibold text-warn">{LOOKUP_HINT}.</p>}
         {error ? <ErrorNote error={error} permission="sell" /> : null}
       </Card>
 
-      {result && result.guests.length > 1 && (
-        <Card>
-          <SectionTitle>{result.guests.length} guests with {result.phone ?? "this"}: pick one</SectionTitle>
-          <ul className="flex flex-col gap-2" onKeyDown={roveArrows}>
-            {result.guests.map((g) => {
-              const waiting = [...g.entries, ...g.addons].reduce((s, e) => s + e.remaining, 0);
-              return (
-                <li key={g.id}>
-                  <button type="button" onClick={() => onPick(g)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl bg-field px-4 py-2 text-left text-base hover:bg-tint">
-                    <span className="min-w-0">
-                      <b className="block truncate">{g.name}</b>
-                      <span className="font-mono text-sm text-muted">{g.code}</span>
-                      <MemberTags tags={g.memberTags} className="mt-1" />
-                    </span>
-                    <span className="shrink-0 text-right text-sm font-semibold">{waiting > 0 ? `${waiting} unused` : "Nothing unused"}{cards && g.cards.length > 0 && <span className="block font-normal text-muted">{g.cards.length} card{g.cards.length === 1 ? "" : "s"}</span>}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
+      {result && result.guests.length > 1 && <GuestPicker guests={result.guests} phone={result.phone} onPick={onPick} cards={cards} />}
 
       {none && (
         <p role="status" className="rounded-2xl bg-warn-tint px-4 py-3 text-base font-semibold text-warn">
-          {result.by === "code" ? "No booking with that code for this event." : `No booking for ${result.phone}. Sell to them as a walk-in.`}
+          {result.by === "code" ? "No booking with that ID for this event." : `No booking for ${result.phone}. Sell to them as a walk-in.`}
         </p>
       )}
       {cards && result && result.cards.length > 0 && <CardList title="Cards already issued to this number" cards={result.cards} />}

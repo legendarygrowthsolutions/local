@@ -166,7 +166,9 @@ export function festivalSaleItems(tickets: CartTicket[], sessions: CartSession[]
       else if (!end || !stillBuyable(end, opts.channel, opts.now)) reason = "session_unavailable";
       else if (remaining <= 0) reason = "sold_out";
       else if (t.kind === "pass" && tiers.get(t.itemKey ?? t.id) !== t.id) reason = "pass_tier_unavailable";
-      return { ticket: t, session, price: festivalUnitPrice(t, opts.channel), remaining, available: reason === null, reason };
+      // Not sold here: show what it costs where it is sold (a venue-only ride shows what staff charge).
+      const priceOn: CartChannel = reason === "wrong_channel" ? (opts.channel === "online" ? "counter" : "online") : opts.channel;
+      return { ticket: t, session, price: festivalUnitPrice(t, priceOn), remaining, available: reason === null, reason };
     });
 }
 

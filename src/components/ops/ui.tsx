@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { describeOpsError } from "@/lib/ops/api";
 import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
+import { LOOKUP_HINT, readQuery, type LookupQuery } from "@/lib/ops/lookup";
 import { creditLine, heldCredits } from "@/lib/ops/tap";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { Kbd, roveArrows, ShortcutLayer, useShortcut, useShortcutElement } from "@/lib/ops/use-shortcuts";
@@ -195,10 +196,14 @@ export function AmountPad({ value, onChange, chips = [100, 200, 500, 1000], labe
   );
 }
 
-/** "Type card number" / "Type booking code": the manual fallback for a read. */
-export function ManualEntry({ label, placeholder, onSubmit, disabled, button = "Use", shortcut }: { label: string; placeholder: string; onSubmit: (value: string) => void; disabled?: boolean; button?: string; shortcut?: string | string[] }) {
+/**
+ * "Type card number" / "Type booking ID or mobile": the manual fallback for a read.
+ * `check`: what is wrong with the text, or null; when wrong the text stays in the box with that message under it.
+ */
+export function ManualEntry({ label, placeholder, onSubmit, disabled, button = "Use", shortcut, check }: { label: string; placeholder: string; onSubmit: (value: string) => void; disabled?: boolean; button?: string; shortcut?: string | string[]; check?: (value: string) => string | null }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const keys = shortcut ? [shortcut].flat() : [];
   useShortcut({ keys, label, enabled: !disabled, run: () => (open ? input.current?.focus() : setOpen(true)) });
@@ -210,35 +215,67 @@ export function ManualEntry({ label, placeholder, onSubmit, disabled, button = "
       </button>
     );
   return (
-    <form
-      className="flex gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!value.trim() || disabled) return;
-        onSubmit(value.trim());
-        setValue("");
+    <div className="flex flex-col gap-1.5">
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!value.trim() || disabled) return;
+          const wrong = check?.(value.trim()) ?? null;
+          setProblem(wrong);
+          if (wrong) return;
+          onSubmit(value.trim());
+          setValue("");
+        }}
+      >
+        <label className="min-w-0 flex-1">
+          <span className="sr-only">{label}</span>
+          <input
+            ref={input}
+            autoFocus
+            onKeyDown={(e) => {
+              // Escape closes the box (the reader never sends Escape, so a read can't close it).
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              e.stopPropagation();
+              setValue("");
+              setProblem(null);
+              setOpen(false);
+            }}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value.toUpperCase());
+              setProblem(null);
+            }}
+            placeholder={placeholder} autoCapitalize="characters" autoComplete="off" spellCheck={false} aria-invalid={!!problem} className={cn(fieldCls, "font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal")} />
+        </label>
+        <Button type="submit" size="lg" disabled={disabled || !value.trim()}>
+          {button}
+        </Button>
+      </form>
+      {problem && <p role="alert" className="text-sm font-semibold text-danger">{problem}</p>}
+    </div>
+  );
+}
+
+/**
+ * "Type booking ID or mobile": the typed way to find a guest, on every screen that finds one. Reads the text as the
+ * server does (lib/ops/lookup.ts: a booking ID in any form, or a 10-digit mobile number) and hands over what it is;
+ * anything else stays in the box with what to type. A handheld scanner's read never lands here: it is a ticket read.
+ */
+export function GuestEntry({ onFind, label = "Type booking ID or mobile", placeholder = "Booking ID (LCL…) or mobile number", button = "Find", ...rest }: { onFind: (q: LookupQuery) => void; label?: string; placeholder?: string; disabled?: boolean; button?: string; shortcut?: string | string[] }) {
+  return (
+    <ManualEntry
+      {...rest}
+      label={label}
+      placeholder={placeholder}
+      button={button}
+      check={(v) => (readQuery(v) ? null : `${LOOKUP_HINT}.`)}
+      onSubmit={(v) => {
+        const q = readQuery(v);
+        if (q) onFind(q);
       }}
-    >
-      <label className="min-w-0 flex-1">
-        <span className="sr-only">{label}</span>
-        <input
-          ref={input}
-          autoFocus
-          onKeyDown={(e) => {
-            // Escape closes the box (the reader never sends Escape, so a read can't close it).
-            if (e.key !== "Escape") return;
-            e.preventDefault();
-            e.stopPropagation();
-            setValue("");
-            setOpen(false);
-          }}
-          value={value}
-          onChange={(e) => setValue(e.target.value.toUpperCase())} placeholder={placeholder} autoCapitalize="characters" autoComplete="off" spellCheck={false} className={cn(fieldCls, "font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal")} />
-      </label>
-      <Button type="submit" size="lg" disabled={disabled || !value.trim()}>
-        {button}
-      </Button>
-    </form>
+    />
   );
 }
 

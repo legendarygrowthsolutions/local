@@ -3,21 +3,23 @@
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { entryOnCard, type EntryMode, type OpsBookingView, type OpsCardView, type OpsScanResult, type OpsState, type WalletMethod } from "@/contracts/festival";
+import { entryOnCard, type EntryMode, type OpsBookingView, type OpsCardView, type OpsState, type WalletMethod } from "@/contracts/festival";
 import { opsFetch } from "@/lib/ops/api";
 import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
+import { isMobile } from "@/lib/ops/lookup";
+import { useFindGuest } from "@/lib/ops/use-find-guest";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { heldLine, loadableFor } from "@/lib/ops/tap";
+import { GuestPicker } from "../boxoffice/parts";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, CardFacts, ErrorNote, Field, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
+import { BigStepper, Card, CardFacts, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
 
-const PHONE = /^[6-9]\d{9}$/;
 /** What of this guest's can go on the card: add-ons, and entry when the event keeps entry on the card. */
 const loadable = (g: OpsBookingView | null, s: OpsState) => loadableFor(g, s.entryMode ?? "qr");
-const tenDigits = (p: string | undefined) => (p && PHONE.test(p) ? p : "");
+const tenDigits = (p: string | undefined) => (isMobile(p) ? p : "");
 const allPicked = (g: OpsBookingView | null, s: OpsState) => Object.fromEntries(loadable(g, s).map((a) => [a.id, a.remaining]));
 
 /** Give a guest (or a walk-in) a card: tap the new card, choose what goes on it, collect, confirm. */
@@ -44,15 +46,20 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
     setName(g?.name ?? "");
     setPhone(tenDigits(g?.phone));
   };
-  const findGuest = useMutation({
-    mutationFn: (code: string) => opsFetch<OpsScanResult>(path("scan"), { body: { code, boothId: booth?.id ?? null } }),
-    onSuccess: (r) => (r.booking && r.verdict !== "invalid" ? adopt(r.booking) : toast.error(r.message || "That ticket isn't valid for this event")),
-    onError: () => toast.error("Couldn't find that booking"),
+  // A ticket read, a booking ID or a mobile number. A number with no booking: a walk-in card for that number.
+  const finder = useFindGuest({
+    onGuest: adopt,
+    // Only typed numbers get here, and the box for them shows only while no guest is picked.
+    onNoBooking: (p) => {
+      setPhone(p);
+      toast.message(`No booking for ${p}. Issue a walk-in card for this number, or check the number.`);
+    },
   });
   const refreshGuest = useMutation({ mutationFn: (bookingId: string) => opsFetch<OpsBookingView>(path("guests", bookingId)) });
 
   const restart = (g: OpsBookingView | null) => {
     adopt(g);
+    finder.clear();
     setUid(null);
     setAmount("");
     setMethod("cash");
@@ -82,7 +89,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
   const needsMethod = fee > 0 || topup > 0;
   const { minTopup, maxTopup } = state.wallet;
   const problem =
-    !PHONE.test(phone) ? "Enter the card holder's 10-digit mobile number. Every card belongs to a person."
+    !isMobile(phone) ? "Enter the card holder's 10-digit mobile number. Every card belongs to a person."
     : topup > 0 && topup < minTopup ? `The smallest top-up is ${rupees(minTopup)}`
     : topup > maxTopup ? `The largest top-up is ${rupees(maxTopup)}`
     : comp && needsMethod && note.trim().length < 2 ? "Write why this is complimentary"
@@ -150,21 +157,23 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
         ) : (
           <Card className="text-base">
             <p className="font-semibold">Walk-in card (no booking)</p>
-            <p className="text-muted">To link the card to a guest and load what they bought, scan their ticket first.</p>
+            <p className="text-muted">To link the card to a guest and load what they bought, scan their ticket or find them by booking ID or mobile number first.</p>
             <div className="mt-2">
-              <ManualEntry label="Type booking code" placeholder="Booking code" button="Find" shortcut="b" disabled={findGuest.isPending} onSubmit={(v) => findGuest.mutate(v.replace(/^LOCAL:/i, ""))} />
+              <GuestEntry shortcut="b" disabled={finder.pending} onFind={(q) => finder.find(q.value)} />
             </div>
           </Card>
         )}
+        {!guest && finder.choices && <GuestPicker guests={finder.choices.guests} phone={finder.choices.phone} onPick={finder.pick} cards={state.cardsInUse} />}
         <TapCard
           title="Tap a new card"
           hint="Take a fresh card and hold it on the reader"
           onCard={(u) => {
+            finder.clear();
             setUid(u);
             setSeenFee(state.wallet.cardFee);
           }}
-          onTicket={(code) => findGuest.mutate(code)}
-          disabled={findGuest.isPending}
+          onTicket={(code) => finder.find(code)}
+          disabled={finder.pending}
         />
       </>,
     );

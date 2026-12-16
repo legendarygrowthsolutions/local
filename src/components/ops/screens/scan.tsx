@@ -9,23 +9,22 @@ import { Button } from "@/components/ui/button";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { describeOpsError, isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
-import { TicketsBought } from "../boxoffice/parts";
-import { classifyRead } from "@/lib/ops/reader";
+import { GuestPicker, TicketsBought } from "../boxoffice/parts";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { loadableFor, scanPanel } from "@/lib/ops/tap";
 import { cn } from "@/lib/utils";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, ErrorNote, KeyButton, ManualEntry, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, GuestEntry, KeyButton, MemberTags, PanelButton, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
 const CAMERA_HINT: Record<CameraState, string> = {
   idle: "Use the handheld scanner, or start the camera",
   starting: "Starting the camera…",
   scanning: "Point the camera at the ticket QR",
-  unsupported: "This browser can't scan with the camera. Use the scanner or type the code.",
-  denied: "Camera access is blocked. Allow it in the browser settings, or type the code.",
-  error: "Couldn't start the camera. Use the scanner or type the code.",
+  unsupported: "This browser can't scan with the camera. Use the scanner, or type the booking ID or mobile number.",
+  denied: "Camera access is blocked. Allow it in the browser settings, or type the booking ID or mobile number.",
+  error: "Couldn't start the camera. Use the scanner, or type the booking ID or mobile number.",
 };
 
 const CAMERA_KEY = "ops:camera";
@@ -43,7 +42,10 @@ export function entitlementLine(e: OpsEntitlementView) {
   return `${e.label} · ${day}`;
 }
 
-/** Gate and help desk: every ticket read lands here. Admit with one press; re-arms itself for the next guest. */
+/**
+ * Gate and help desk: every ticket read lands here, and a typed booking ID or mobile number. Admit with one press;
+ * re-arms itself for the next guest. A number several guests booked with lists them to pick one.
+ */
 export function ScanScreen({ code: initialCode }: { code?: string }) {
   const { path, booth, can, state } = useOps();
   const nav = useOpsNav();
@@ -66,7 +68,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
       admit.reset();
       setResult(r);
       setQty(Math.max(1, r.booking?.entryToday?.remaining ?? 1));
-      signal(scanPanel(r.verdict, state.entryMode ?? "qr", !!r.booking?.entryToday).tone);
+      signal(r.choices?.length ? "warn" : scanPanel(r.verdict, state.entryMode ?? "qr", !!r.booking?.entryToday).tone);
     },
     onError: () => {
       setResult(null);
@@ -235,17 +237,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
             </KeyButton>
           </div>
         </div>
-        <ManualEntry
-          label="Type booking code"
-          placeholder="Booking code, e.g. LCL7Q2KX"
-          button="Find"
-          shortcut={["/", "b"]}
-          onSubmit={(v) => {
-            const read = classifyRead(v);
-            if (read?.kind === "ticket") lookup(read.code);
-            else lookup(v.replace(/^LOCAL:/i, ""));
-          }}
-        />
+        <GuestEntry shortcut={["/", "b"]} onFind={(q) => lookup(q.value)} />
         {scan.error && <ErrorNote error={scan.error} permission="scan" />}
       </div>
 
@@ -268,6 +260,13 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
           </>
         ) : admit.unsure || (admit.state.status === "pending" && admit.state.attempts > 1) ? (
           <UnsureRetry action={admit} what="the admission" />
+        ) : result?.choices?.length ? (
+          <>
+            <GuestPicker guests={result.choices} phone={scan.variables ?? null} onPick={(g) => lookup(g.code)} cards={state.cardsInUse} autoFocus />
+            <KeyButton size="lg" block variant="secondary" className="h-12" shortcut="Escape" onClick={next}>
+              Next guest
+            </KeyButton>
+          </>
         ) : result ? (
           <>
             <ResultPanel tone={shown.tone} title={shown.title} sub={shown.sub ?? result.message}>
@@ -323,7 +322,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
           <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">
             <ScanLine className="size-10 text-brand" aria-hidden />
             <p className="font-display text-2xl font-medium">Ready to scan</p>
-            <p className="text-base text-muted">{byQr ? (state.cardsInUse ? "Scan a ticket QR or tap the guest's card" : "Scan a ticket QR") : "Scan a ticket QR to see what the guest holds. Entry is by tap card at this event."}</p>
+            <p className="text-base text-muted">{byQr ? (state.cardsInUse ? "Scan a ticket QR or tap the guest's card, or type their booking ID or mobile number" : "Scan a ticket QR, or type the guest's booking ID or mobile number") : "Scan a ticket QR to see what the guest holds. Entry is by tap card at this event."}</p>
           </Card>
         )}
       </div>

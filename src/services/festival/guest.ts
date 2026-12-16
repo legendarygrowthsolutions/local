@@ -1,10 +1,11 @@
 import "server-only";
 import { tagLabelsFor } from "./tags";
-import { CASH_PURSE, type Booking, type OpsBookingView, type OpsCardSummary, type OpsEntitlementView, type OpsTicketLine, type Session, type TicketType } from "@/contracts";
-import { tagLabel } from "@/lib/discounts/engine";
+import { CASH_PURSE, type Booking, type OpsBookingView, type OpsCardSummary, type OpsEntitlementView, type OpsTicketLine, type Session, type TicketType, type User } from "@/contracts";
+import { phoneKey, tagLabel } from "@/lib/discounts/engine";
 import { repo } from "@/repositories";
 import { isSharedWalkIn, todaySession } from "./config";
 import { ensureEntitlements, guestBookings } from "./entitlements";
+import { ENTITLED } from "./lines";
 import type { OpsContext } from "./ops-context";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -102,4 +103,36 @@ export async function guestView(ctx: OpsContext, ref: { bookingId: string } | { 
     cards: cardViews,
     tickets: ticketLines(bookings, ticketTypes, sessions),
   };
+}
+
+/**
+ * Every guest of this event a mobile number (10 digits) belongs to, for the box office, event stalls and the gate:
+ * the account with that number (all its confirmed bookings, as one guest), then each confirmed booking made for them
+ * under another account (a counter sale on the shared walk-in account, a friend who booked with their number).
+ * Several guests = the counter asks which one; none = nobody booked with it. `account` = the number's own account.
+ */
+export async function guestsByPhone(ctx: OpsContext, phone: string, now: Date): Promise<{ guests: OpsBookingView[]; account: User | null }> {
+  const listingId = ctx.listing.id;
+  const guests: OpsBookingView[] = [];
+  const seen = new Set<string>();
+  const add = (v: OpsBookingView | null) => {
+    if (!v || v.bookingIds.some((id) => seen.has(id)) || seen.has(v.id)) return;
+    for (const id of [v.id, ...v.bookingIds]) seen.add(id);
+    guests.push(v);
+  };
+  // Their own account: every confirmed booking they hold for the event, as one guest.
+  const found = await repo.users.byPhone(phone);
+  const account = found && !isSharedWalkIn(found) ? found : null;
+  if (account) add(await guestView(ctx, { userId: account.id }, now));
+  // Bookings made for them under another account. The search covers every event (it can't be limited to this one),
+  // so read on past the first page: a regular with many bookings elsewhere must not hide the one made here.
+  const typed: Booking[] = [];
+  for (let offset = 0, total = 1; offset < total && offset < 1000; offset += 100) {
+    const page = await repo.bookings.search({ q: phone, statuses: ENTITLED, offset, limit: 100 });
+    total = page.total;
+    typed.push(...page.items.filter((b) => b.listingId === listingId && phoneKey(b.attendee?.phone) === phone));
+    if (!page.items.length) break;
+  }
+  for (const b of typed) add(await guestView(ctx, { bookingId: b.id }, now));
+  return { guests, account };
 }

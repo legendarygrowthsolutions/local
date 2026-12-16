@@ -6,7 +6,7 @@ import {
 import { rootDb } from "@/db/client";
 import { FESTIVAL_DEMO as D, seedFestivalDemo } from "@/db/seed/festival-demo";
 import type { DiscountRule } from "@/lib/discounts/engine";
-import { newId } from "@/lib/crypto";
+import { newId, randomCode } from "@/lib/crypto";
 import { repo } from "@/repositories";
 import { makeUser, setupTestDb } from "@/test/db";
 import { bookingRow } from "@/test/fixtures";
@@ -224,7 +224,7 @@ describe("state", () => {
 describe("gate", () => {
   it("verdicts: not this event, cancelled, unpaid hold, no entry today", async () => {
     const u = await makeUser();
-    expect(await scanCode(gate, { code: "LOCAL:LCLNOPE22" }, DAY1)).toEqual({ verdict: "invalid", message: "No booking with that code for this event", booking: null });
+    expect(await scanCode(gate, { code: "LOCAL:LCLNOPE22" }, DAY1)).toEqual({ verdict: "invalid", message: "No booking with that ID for this event", booking: null });
     const elsewhere = await repo.bookings.insert(bookingRow({ userId: u.id }));
     expect((await scanCode(gate, { code: elsewhere.code }, DAY1)).booking).toBeNull();
     const cancelled = await book(u.id, pick([T.entry[0], 1]), { status: "cancelled" });
@@ -283,6 +283,36 @@ describe("gate", () => {
     expect(loaded.credits.map((c) => [c.purse, c.label, c.dayLabel, c.balance, c.validToday])).toEqual([["item:go-karting", "Go-Karting ride", null, 1, true], ["item:movie-night", "Movie Night", null, 1, true]]);
     // An undated credit works on any day of the event.
     expect((await useCredit(stall, card.card.uid, { boothId: B.kart, qty: 1, idempotencyKey: key() }, DAY2)).credits.map((c) => c.itemKey)).toEqual(["movie-night"]);
+  });
+
+  it("finds the guest by any form of the booking ID or by mobile number; several guests for a number are listed, not guessed", async () => {
+    const u = await makeUser({ name: "Asha" });
+    const code = "LCL" + randomCode(6);
+    const b = await book(u.id, pick([T.entry[0], 2]), { id: "bk_" + code, code, attendee: { name: "Asha", phone: u.phone, answers: {} } });
+    for (const typed of [code.toLowerCase(), `LOCAL:${code}`, `bk-${code}`, `bk_${code}`, `https://tonite.in/book/done/bk-${code}`, `HTTPS://STAGING.TONITE.IN/ME/BOOKINGS/BK-${code}/`])
+      expect(await scanCode(gate, OpsScanSchema.parse({ code: typed }), DAY1), typed).toMatchObject({ verdict: "ok", booking: { id: b.id } });
+    // Their number, typed any way: one guest, scanned as if their ticket was.
+    for (const typed of [u.phone, `+91 ${u.phone.slice(0, 5)} ${u.phone.slice(5)}`, `0${u.phone}`])
+      expect(await scanCode(gate, OpsScanSchema.parse({ code: typed }), DAY1), typed).toMatchObject({ verdict: "ok", booking: { id: b.id, entryToday: { remaining: 2 } } });
+
+    // A friend booked for the same number: two guests. Listed with nothing chosen; the gate scans the chosen one's ID.
+    const friend = await makeUser();
+    const forThem = await book(friend.id, pick([T.entry[0], 1]), { attendee: { name: "Asha's friend", phone: u.phone, answers: {} } });
+    const two = await scanCode(gate, { code: u.phone }, DAY1);
+    expect(two).toMatchObject({ verdict: "invalid", booking: null, message: `2 guests booked with ${u.phone}: pick one` });
+    expect(two.choices!.map((g) => g.id).sort()).toEqual([b.id, forThem.id].sort());
+    const chosen = two.choices!.find((g) => g.id === forThem.id)!;
+    expect(await scanCode(gate, { code: chosen.code }, DAY1)).toMatchObject({ verdict: "ok", booking: { id: forThem.id, name: "Asha's friend" } });
+    // Scanning by number never admits or uses anything.
+    expect((await repo.festival.entitlements.byBooking(b.id)).every((e) => e.used === 0)).toBe(true);
+
+    // A cancelled booking doesn't count for the number; a number nobody booked with; text that is neither.
+    const gone = await makeUser();
+    await book(gone.id, pick([T.entry[0], 1]), { status: "cancelled", attendee: { name: "Gone", phone: gone.phone, answers: {} } });
+    expect(await scanCode(gate, { code: gone.phone }, DAY1)).toEqual({ verdict: "invalid", message: `No booking for ${gone.phone} at this event`, booking: null });
+    expect(await scanCode(gate, { code: "6123400017" }, DAY1)).toEqual({ verdict: "invalid", message: "No booking for 6123400017 at this event", booking: null });
+    expect(await refusal(scanCode(gate, { code: "hello there" }, DAY1))).toMatchObject({ status: 400, code: "bad_request" });
+    expect(await refusal(scanCode(gate, { code: `https://evil.example/${code}` }, DAY1))).toMatchObject({ status: 400 });
   });
 
   it("needs the scan permission and an assigned booth", async () => {

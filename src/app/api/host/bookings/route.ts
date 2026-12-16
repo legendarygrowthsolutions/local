@@ -10,7 +10,7 @@ export const GET = route(async (req) => {
     when: (p.get("when") as "today" | "upcoming" | "past") ?? undefined,
     target: p.get("target") ?? undefined,
     q: p.get("q") ?? undefined,
-    source: (p.get("source") as "online" | "host") || undefined,
+    source: (["online", "host", "import"] as const).find((x) => x === p.get("source")),
     due: p.get("due") === "1",
     pay: (p.get("pay") as "venue" | "online") || undefined,
   });

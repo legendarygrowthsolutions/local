@@ -67,13 +67,13 @@ function View({ d, setMode }: { d: Detail; setMode: (m: Mode) => void }) {
     <div className="flex flex-col gap-4 pb-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <BookingStatusPill status={b.status} />
-        <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{b.source === "host" ? "Recorded by team" : "Booked online"}</span>
+        <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{b.imported ? `Imported${b.soldVia ? ` · sold on ${b.soldVia}` : ""}` : b.source === "host" ? "Recorded by team" : "Booked online"}</span>
         {d.payAtVenue ? (
           <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", unpaidAtVenue || b.status === "no_show" ? "bg-urgent-tint text-urgent" : "bg-free-tint text-free")}>
             {b.status === "no_show" ? "Pay at venue · never paid" : unpaidAtVenue ? "Pay at venue · unpaid" : b.status === "cancelled" ? "Pay at venue" : "Paid at venue"}
           </span>
         ) : (
-          b.paymentMethod && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{METHOD_LABEL[b.paymentMethod] ?? b.paymentMethod}</span>
+          b.paymentMethod && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{b.imported && b.paymentMethod === "online" ? METHOD_LABEL.elsewhere : (METHOD_LABEL[b.paymentMethod] ?? b.paymentMethod)}</span>
         )}
         {d.guestNoShows > 0 && <span className="rounded-full bg-danger-tint px-2.5 py-1 text-xs font-semibold text-danger">{d.guestNoShows} no-show{d.guestNoShows === 1 ? "" : "s"}</span>}
         {d.rescheduledCount > 0 && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-semibold text-warn">Moved {d.rescheduledCount}×</span>}

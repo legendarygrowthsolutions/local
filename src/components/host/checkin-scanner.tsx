@@ -3,10 +3,11 @@
 import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
-import { Camera, CameraOff, CircleAlert, CircleCheck, Clock, ScanLine } from "lucide-react";
+import { Camera, CameraOff, CircleAlert, CircleCheck, Clock, ScanLine, Users } from "lucide-react";
 import { useCheckIn, type CheckInResult } from "@/lib/api/host-hooks";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { LOOKUP_HINT, readQuery } from "@/lib/ops/lookup";
 import { formatRange } from "@/lib/time";
 import { cn, SITE_NAME } from "@/lib/utils";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "./use-qr-camera";
@@ -16,34 +17,48 @@ const CAMERA_HINT: Record<CameraState, string> = {
   idle: "Point the camera at the QR code on the guest's ticket",
   starting: "Starting the camera…",
   scanning: "Looking for a QR code…",
-  unsupported: "This browser can't scan QR codes. Type the booking code below instead.",
-  denied: "Camera access is blocked. Allow it in your browser settings, or type the code below.",
-  error: "Couldn't start the camera. Type the booking code below instead.",
+  unsupported: "This browser can't scan QR codes. Type the booking ID or mobile number below instead.",
+  denied: "Camera access is blocked. Allow it in your browser settings, or type the booking ID or mobile number below.",
+  error: "Couldn't start the camera. Type the booking ID or mobile number below instead.",
 };
 
-const TONE: Record<CheckInResult["result"], { cls: string; icon: typeof CircleCheck; title: string }> = {
+type Done = Exclude<CheckInResult, { result: "choose" }>;
+
+const TONE: Record<Done["result"], { cls: string; icon: typeof CircleCheck; title: string }> = {
   ok: { cls: "border-free/30 bg-free-tint text-free", icon: CircleCheck, title: "Checked in" },
   already: { cls: "border-line bg-warn-tint text-warn", icon: CircleAlert, title: "Already checked in" },
   early: { cls: "border-line bg-warn-tint text-warn", icon: Clock, title: "Not today" },
   invalid: { cls: "border-danger-line bg-danger-tint text-danger", icon: CircleAlert, title: "Can't check in" },
 };
 
-/** `listingId`: the event workspace's scanner, which only accepts that event's tickets. */
+/**
+ * Check guests in by their ticket QR (camera or a handheld scanner typing into the box), their booking ID in any form,
+ * or their mobile number (lib/ops/lookup.ts). A number with several bookings on lists them to pick from.
+ * `listingId`: the event workspace's scanner, which only accepts that event's tickets.
+ */
 export function CheckInScanner({ listingId }: { listingId?: string } = {}) {
   const [code, setCode] = useState("");
-  const [history, setHistory] = useState<CheckInResult[]>([]);
+  const [unread, setUnread] = useState(false);
+  const [history, setHistory] = useState<Done[]>([]);
   const checkIn = useCheckIn(listingId);
   const last = checkIn.data;
 
-  const run = (c: string) => {
-    if (!c.trim()) return;
-    checkIn.mutate(c.trim().toUpperCase(), {
+  /** A booking ID or a 10-digit number, as the server reads it. */
+  const send = (value: string) =>
+    checkIn.mutate(value, {
       onSuccess: (r) => {
-        setHistory((h) => [r, ...h].slice(0, 8));
         setCode("");
+        if (r.result === "choose") return;
+        setHistory((h) => [r, ...h].slice(0, 8));
         if ("vibrate" in navigator) navigator.vibrate(r.result === "ok" ? 60 : [40, 60, 40]);
       },
     });
+  /** What was typed or scanned: sent once it reads as a booking ID or a mobile number, else what to type is shown. */
+  const run = (typed: string) => {
+    if (!typed.trim()) return;
+    const q = readQuery(typed);
+    setUnread(!q);
+    if (q) send(q.value);
   };
 
   const { videoRef, state: cameraState, start: startCamera, stop: stopCamera } = useQrCamera((value) => {
@@ -100,23 +115,56 @@ export function CheckInScanner({ listingId }: { listingId?: string } = {}) {
         }}
       >
         <label className="flex-1">
-          <span className="sr-only">Booking code</span>
+          <span className="sr-only">Booking ID or mobile number</span>
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="Booking code, e.g. LCL7Q2KX"
+            onChange={(e) => {
+              setCode(e.target.value.toUpperCase());
+              setUnread(false);
+            }}
+            placeholder="Booking ID (LCL…) or mobile number"
             className="h-14 w-full rounded-2xl border border-line-strong bg-surface px-4 font-mono text-lg uppercase tracking-wider outline-none placeholder:font-sans placeholder:text-base placeholder:normal-case placeholder:tracking-normal focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]"
             autoCapitalize="characters"
+            autoComplete="off"
           />
         </label>
         <Button type="submit" size="lg" loading={checkIn.isPending} disabled={!code.trim()}>
           Check in
         </Button>
       </form>
-      {checkIn.error && <p className="text-sm text-danger">{checkIn.error.message}</p>}
+      {unread ? <p className="text-sm text-danger">{LOOKUP_HINT}.</p> : checkIn.error && <p className="text-sm text-danger">{checkIn.error.message}</p>}
+
+      {last?.result === "choose" && (
+        <section className="rounded-2xl border border-line bg-surface p-4" role="status">
+          <p className="flex items-center gap-2 font-semibold">
+            <Users className="size-5 shrink-0 text-brand" aria-hidden /> {last.message}
+          </p>
+          <ul className="mt-3 divide-y divide-line">
+            {last.choices.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0 text-sm">
+                  <p className="truncate font-semibold">
+                    {c.customer} · <span className="font-mono text-muted">{c.code}</span>
+                  </p>
+                  <p className="truncate text-ink-2">
+                    {c.label} · {c.title}
+                  </p>
+                  <p className="text-muted">
+                    {c.whenLabel.split(" · ")[0]} · {formatRange(c.startsAt, c.endsAt)}
+                    {c.status === "checked_in" && " · already checked in"}
+                  </p>
+                </div>
+                <Button size="sm" variant={c.status === "checked_in" ? "secondary" : "primary"} loading={checkIn.isPending && checkIn.variables === c.code} onClick={() => send(c.code)}>
+                  {c.status === "checked_in" ? "Show" : "Check in"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <AnimatePresence mode="wait">
-        {last && (
+        {last && last.result !== "choose" && (
           <m.div key={last.booking.id + last.result + history.length} initial={{ opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0 }} className={cn("flex gap-3 rounded-2xl border p-4", TONE[last.result].cls)} role="status">
             {(() => {
               const I = TONE[last.result].icon;

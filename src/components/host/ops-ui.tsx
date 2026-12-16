@@ -44,7 +44,7 @@ export function Seg<T extends string>({ value, onChange, options, label, size = 
   );
 }
 
-export const METHOD_LABEL: Record<string, string> = { online: "Online", cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary", free: "Free" };
+export const METHOD_LABEL: Record<string, string> = { online: "Online", cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary", free: "Free", elsewhere: "Paid where sold" };
 
 export function timeOptions(fromMins = 0, toMins = 1440, step = 30) {
   const out: { value: number; label: string }[] = [];

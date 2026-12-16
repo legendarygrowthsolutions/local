@@ -40,7 +40,7 @@ export default async function EventCheckIn({ params }: PageProps<"/host/listings
     );
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6 px-4 py-6 md:py-8">
-      <PageHead title="Check-in" sub="Scan the QR on the attendee's ticket, or type the booking code. Tickets for your other listings are refused here." />
+      <PageHead title="Check-in" sub="Scan the QR on the attendee's ticket, or type their booking ID or mobile number. Tickets for your other listings are refused here." />
       <CheckInScanner listingId={id} />
     </div>
   );

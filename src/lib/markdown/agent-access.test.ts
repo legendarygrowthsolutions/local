@@ -229,6 +229,14 @@ describe("handlers", () => {
     expect(text).toMatch(/\/b\/[a-z0-9-]+\)/);
   });
 
+  it("a ticket sold only at the venue shows what staff charge there", async () => {
+    const { ev } = await nagpurSamples();
+    const [t] = await repo.listings.ticketTypes([ev.id]);
+    await repo.listings.updateTicketType(t.id, { channel: "counter", counterPrice: 777 });
+    const { text } = await md(ev.href);
+    expect(text).toContain(`: ₹777 (at the venue only)`);
+  });
+
   it("venue page", async () => {
     const { venue } = await nagpurSamples();
     const { res, text } = await md(venue.href);

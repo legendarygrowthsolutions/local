@@ -203,7 +203,15 @@ describe("buildFestivalLines (and the cart helper agrees)", () => {
       expect(items.find((i) => i.ticket.id === T.passTier1)).toMatchObject({ available: false, reason: "sold_out" });
       expect(items.find((i) => i.ticket.id === T.passTier2)).toMatchObject({ available: true, price: 500 });
       expect(items.find((i) => i.ticket.id === T.kart[0])).toMatchObject({ available: false, reason: "wrong_channel" });
+      // A row sold only at the venue shows what staff charge there; at the counter, an online-only row shows its online price.
+      await repo.listings.updateTicketType(T.kart[0], { counterPrice: 250 });
+      await repo.listings.updateTicketType(T.movie[0], { channel: "online", counterPrice: 999 });
+      const inv2 = (await loadInventory([await listing()], NOW)).get(L)!;
+      expect(festivalSaleItems(inv2.tickets, inv2.sessions, { channel: "online", now: NOW }).find((i) => i.ticket.id === T.kart[0])).toMatchObject({ reason: "wrong_channel", price: 250 });
+      expect(festivalSaleItems(inv2.tickets, inv2.sessions, { channel: "counter", now: NOW }).find((i) => i.ticket.id === T.movie[0])).toMatchObject({ reason: "wrong_channel", price: 250 });
     } finally {
+      await repo.listings.updateTicketType(T.kart[0], { counterPrice: null });
+      await repo.listings.updateTicketType(T.movie[0], { channel: "both", counterPrice: null });
       await repo.listings.updateTicketType(T.passTier1, { sold });
     }
   });

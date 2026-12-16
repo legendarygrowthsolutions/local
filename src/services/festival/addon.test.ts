@@ -99,6 +99,10 @@ describe("event stalls without tap cards", () => {
     expect((await takeIt(b.id, 1)).guest).toMatchObject({ verdict: "used", available: 0 });
     expect(await refusal(takeIt(b.id, 1))).toMatchObject({ status: 409, code: "not_enough_left", remaining: 0 });
     expect((await find(u.phone))[0]).toMatchObject({ bookingId: b.id, verdict: "used" });
+    // The booking ID in any form, and the number however it is typed, find the same guest.
+    for (const query of [`bk-${b.code}`, `https://tonite.in/book/done/bk-${b.code}`, `+91 ${u.phone}`, `0${u.phone}`]) expect((await find(query))[0], query).toMatchObject({ bookingId: b.id });
+    expect(await refusal(find("LCLZZZZZZ"))).toMatchObject({ status: 404, message: "No booking with that ID for this event" });
+    expect(await refusal(find("hello there"))).toMatchObject({ status: 400 });
     // Nothing for the other stall on this ticket.
     expect((await find(b.code, B.kart))[0]).toMatchObject({ verdict: "none", available: 0 });
     expect(await refusal(takeIt(b.id, 1, B.kart))).toMatchObject({ code: "not_enough_left" });

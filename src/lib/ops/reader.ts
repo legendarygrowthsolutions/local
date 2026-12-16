@@ -1,4 +1,5 @@
 import { normaliseCardUid } from "@/contracts/festival";
+import { bookingCodeOf } from "./lookup";
 
 /**
  * Card / ticket reads from a USB reader or handheld QR scanner in keyboard mode.
@@ -96,13 +97,17 @@ export class BurstDetector {
 
 export type ReaderRead = { kind: "ticket"; code: string; raw: string } | { kind: "card"; uid: string; raw: string };
 
-const TICKET = /^(?:LOCAL:)?(LCL[A-Z0-9]{6})$/i;
-
-/** A booking code (`LOCAL:LCLXXXXXX` / `LCLXXXXXX`) is a ticket; anything else that normalises to 4–32 characters is a card. */
+/**
+ * A booking ID in any form the shared reading takes (`LOCAL:LCLXXXXXX`, `LCLXXXXXX`, `bk-LCLXXXXXX`, a link to a
+ * booking page; see lib/ops/lookup.ts) is a ticket; anything else that normalises to 4–32 characters is a card.
+ * A link to anything else (some other QR code) is neither: card readers never type a "/".
+ * A mobile number is never a read: a reader's 10 digits are a card number (only a person types a mobile number).
+ */
 export function classifyRead(raw: string): ReaderRead | null {
   const text = raw.trim();
-  const ticket = TICKET.exec(text);
-  if (ticket) return { kind: "ticket", code: ticket[1].toUpperCase(), raw: text };
+  const code = bookingCodeOf(text);
+  if (code) return { kind: "ticket", code, raw: text };
+  if (text.includes("/")) return null;
   const uid = normaliseCardUid(text);
   if (uid.length < 4 || uid.length > 32) return null;
   return { kind: "card", uid, raw: text };

@@ -8,7 +8,7 @@ import type { FoodPayMethod, ManualDiscount, OpsFoodBill, OpsFoodGuest } from "@
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { Button } from "@/components/ui/button";
 import { describeOpsError, opsFetch, type OpsApiError } from "@/lib/ops/api";
-import { readQuery } from "@/lib/ops/boxoffice";
+import { LOOKUP_HINT, readQuery } from "@/lib/ops/lookup";
 import { MAX_MENU_QTY, type PricedThing } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
@@ -27,9 +27,9 @@ const CAMERA_TROUBLE: Record<CameraState, string | null> = {
   idle: null,
   starting: null,
   scanning: null,
-  unsupported: "This browser can't scan with the camera. Use the handheld scanner or type the code.",
-  denied: "The camera is blocked for this site. Allow it in the browser, or type the code.",
-  error: "Couldn't start the camera. Use the handheld scanner or type the code.",
+  unsupported: "This browser can't scan with the camera. Use the handheld scanner, or type the booking ID or mobile number.",
+  denied: "The camera is blocked for this site. Allow it in the browser, or type the booking ID or mobile number.",
+  error: "Couldn't start the camera. Use the handheld scanner, or type the booking ID or mobile number.",
 };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -80,7 +80,7 @@ export function FoodCounterScreen() {
   });
   const lookUp = (raw: string) => {
     const q = readQuery(raw);
-    if (!q) return void toast.error("Type a booking code (LCL…) or a 10-digit mobile number");
+    if (!q) return void toast.error(LOOKUP_HINT);
     find.mutate(q.value);
   };
 
@@ -183,7 +183,7 @@ export function FoodCounterScreen() {
     if (!cameraOpen) stopCamera();
   }, [cameraOpen, stopCamera]);
   useShortcut({ keys: ["/"], label: "Search the menu", enabled: building, run: () => searchBox.current?.focus() });
-  useShortcut({ keys: ["g"], label: "Guest: booking code or mobile number", enabled: building, run: () => whoBox.current?.focus() });
+  useShortcut({ keys: ["g"], label: "Guest: booking ID or mobile number", enabled: building, run: () => whoBox.current?.focus() });
 
   if (!booth) return <ErrorNote error={new Error("Pick the billing counter at the top to take food orders.")} />;
 
@@ -309,9 +309,9 @@ export function FoodCounterScreen() {
           ) : (
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (who.trim()) lookUp(who); }}>
               <label className="relative min-w-0 flex-1">
-                <span className="sr-only">Booking code or mobile number</span>
+                <span className="sr-only">Booking ID or mobile number</span>
                 <UserRound className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
-                <input ref={whoBox} value={who} onChange={(e) => setWho(e.target.value.toUpperCase())} placeholder="Scan ticket, or LCL… / mobile" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cn(fieldCls, "h-12 rounded-xl pl-11 text-base")} />
+                <input ref={whoBox} value={who} onChange={(e) => setWho(e.target.value.toUpperCase())} placeholder="Booking ID or mobile" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cn(fieldCls, "h-12 rounded-xl pl-11 text-base")} />
               </label>
               <Button type="submit" className="h-12 shrink-0" loading={find.isPending} disabled={!readQuery(who)}>Find</Button>
             </form>

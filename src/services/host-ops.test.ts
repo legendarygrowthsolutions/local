@@ -5,7 +5,7 @@ import { makeUser, setupTestDb } from "@/test/db";
 import { attendee, makeListing, makeVenue } from "@/test/fixtures";
 import { addDays, fromISO, toISO, todayIST } from "@/lib/time";
 import { getAvailability } from "./availability";
-import { holdBooking, payBooking, rescheduleMyBooking, rescheduleOptions, rescheduleQuote } from "./bookings";
+import { cancelBooking, cancelQuote, holdBooking, payBooking, rescheduleMyBooking, rescheduleOptions, rescheduleQuote } from "./bookings";
 import { ServiceError } from "./errors";
 import { resolveHostContext, venueSchedule } from "./host";
 import { addCharge, bulkOccurrences, bulkSchedule, cancelByHost, createHostBooking, extendBooking, hostBookingDetail, removeCharge, rescheduleByHost, resendTicket, settleDue } from "./host-ops";
@@ -288,6 +288,19 @@ describe("reports", () => {
     expect(m.summary.bookings).toBe(2);
     expect(m.occupancy[0].gross).toBeNull();
     expect(m.topGuests[0].spend).toBeNull();
+  });
+});
+
+describe("a guest cancelling a booking the team recorded", () => {
+  it("gets no refund from tonite: the money went to the organiser, and no refund is recorded", async () => {
+    const owner = await ctxFor("u_venue");
+    const { resourceId } = await makeVenue("deskcancel");
+    const made = await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(3), startMins: 1200, endMins: 1260 }, customer: { name: "Desk Guest", phone: "9844400001" }, paymentMethod: "cash", notify: false });
+    const b = (await repo.bookings.byId(made.id))!;
+    expect(await cancelQuote(b)).toMatchObject({ allowed: true, refundAmount: 0, reason: "You paid the organiser directly, so any refund is between you and them" });
+    expect((await cancelBooking(b.userId!, b.id)).refundAmount).toBe(0);
+    expect((await repo.bookings.byId(b.id))?.status).toBe("cancelled");
+    expect((await repo.payments.listByBooking(b.id)).filter((p) => p.status === "refund")).toEqual([]);
   });
 });
 

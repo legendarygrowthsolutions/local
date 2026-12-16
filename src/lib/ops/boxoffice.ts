@@ -1,5 +1,6 @@
 import { entryOnCard, type EntryMode, type OpsBookingView, type OpsCardView, type OpsEntitlementView, type WalletMethod } from "@/contracts/festival";
 import { tagLabel } from "@/lib/discounts/engine";
+import { isMobile } from "./lookup";
 
 /**
  * The box office screen's decisions, kept pure so they can be tested: what a guest holds and what of it
@@ -7,20 +8,22 @@ import { tagLabel } from "@/lib/discounts/engine";
  */
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const PHONE = /^[6-9]\d{9}$/;
-const CODE = /^(?:LOCAL:)?LCL[A-Z0-9]{4,12}$/;
 
-/** What the operator typed or scanned: a booking code, a 10-digit mobile number, or neither yet. */
-export function readQuery(raw: string): { by: "code"; value: string } | { by: "phone"; value: string } | null {
-  const code = raw.trim().toUpperCase().replace(/\s+/g, "");
-  if (CODE.test(code)) return { by: "code", value: code.replace(/^LOCAL:/, "") };
-  let digits = raw.replace(/\D/g, "");
-  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
-  if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
-  return PHONE.test(digits) ? { by: "phone", value: digits } : null;
+/** What the operator typed or scanned (a booking ID in any form, or a mobile number): the shared reading in ./lookup. */
+export { readQuery, type LookupQuery } from "./lookup";
+
+export const isPhone = (p: string | null | undefined) => isMobile(p);
+
+/**
+ * Why a guest found by their booking can't be served at card issue or a counter sale (worded as the gate words it),
+ * or null when they can: only a confirmed or checked-in booking stands for a guest. `status` is the found booking's.
+ */
+export function guestRefusal(status: string): string | null {
+  if (status === "confirmed" || status === "checked_in") return null;
+  if (status === "cancelled" || status === "refunded") return "This booking was cancelled";
+  if (status === "no_show") return "This booking was marked as a no-show";
+  return "This booking isn't paid for yet";
 }
-
-export const isPhone = (p: string | null | undefined) => !!p && PHONE.test(p);
 
 /** Where one thing the guest bought stands. */
 export type HoldingState =

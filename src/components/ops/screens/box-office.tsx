@@ -24,7 +24,7 @@ type At = Step | "linked";
 const LINKED_TITLE: Record<LinkDone["kind"], string> = { issued: "Card issued", loaded: "On the card", topped: "Money added", viewed: "The card as it is" };
 
 /**
- * The box office: find the guest (booking code, scanned QR or mobile number; or a walk-in), see what they
+ * The box office: find the guest (booking ID, scanned QR or mobile number; or a walk-in), see what they
  * hold, sell them more, then tap a card and put it all on it. One screen for a counter with a queue:
  * Find → Guest → Add → Link card, with "Next guest" clearing everything for the next person.
  */

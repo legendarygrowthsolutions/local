@@ -287,7 +287,8 @@ export const BlockInputSchema = z.object({
   reason: z.string().trim().min(1).max(40),
 });
 
-export const CheckInSchema = z.object({ code: z.string().trim().min(4).max(20), listingId: z.string().max(80).optional() });
+/** `code`: what the door typed or scanned, a booking ID in any form or a mobile number (lib/ops/lookup.ts). */
+export const CheckInSchema = z.object({ code: z.string().trim().min(4).max(200), listingId: z.string().max(80).optional() });
 
 // ---------- Operations: settings, host bookings, bulk actions, edits ----------
 

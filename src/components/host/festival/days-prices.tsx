@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
-import { CHANNELS, NumInput, Note, Switch, blankCell, newItemKey, selectCls, sectionsOf, takenKeys, SectionField, type Draft, type DraftCell, type DraftItem } from "./shared";
+import { CHANNELS, VENUE_ONLY_HINT, NumInput, Note, Switch, blankCell, newItemKey, selectCls, sectionsOf, takenKeys, SectionField, type Draft, type DraftCell, type DraftItem } from "./shared";
 import { urlId } from "@/lib/url-id";
 
 type Props = { setup: FestivalSetup; draft: Draft; setDraft: (fn: (d: Draft) => Draft) => void };
@@ -126,7 +126,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
                   </td>
                   {days.map((d) => (
                     <td key={d.id} className="px-3 py-4">
-                      <Cell cell={item.cells[d.id] ?? blankCell()} sold={soldOf(item.itemKey, d.id)} what={`${item.name} ${d.label}`} onPatch={(p) => patchCell(item.itemKey, d.id, p)} onToggle={(on) => toggleDay(item, d.id, on)} />
+                      <Cell cell={item.cells[d.id] ?? blankCell()} sold={soldOf(item.itemKey, d.id)} what={`${item.name} ${d.label}`} venueOnly={item.channel === "counter"} onPatch={(p) => patchCell(item.itemKey, d.id, p)} onToggle={(on) => toggleDay(item, d.id, on)} />
                     </td>
                   ))}
                 </tr>
@@ -150,6 +150,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
                     cell={item.cells[d.id] ?? blankCell()}
                     sold={soldOf(item.itemKey, d.id)}
                     what={`${item.name} ${d.label}`}
+                    venueOnly={item.channel === "counter"}
                     title={<><span className="font-semibold">{d.label}</span> <span className="text-sm text-muted">{formatDate(d.day)}</span></>}
                     onPatch={(p) => patchCell(item.itemKey, d.id, p)}
                     onToggle={(on) => toggleDay(item, d.id, on)}
@@ -181,6 +182,10 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
   );
 }
 
+/** Sold only at the venue: one price, the one staff charge. A counter price set earlier becomes that price. */
+const onePrice = (cells: DraftItem["cells"]): DraftItem["cells"] =>
+  Object.fromEntries(Object.entries(cells).map(([day, c]) => [day, c.counterPrice === null ? c : { ...c, price: c.counterPrice, counterPrice: null }]));
+
 function ItemHead({ item, sections, sold, firstDay, multiDay, onPatch, onCopy, onRemove }: { item: DraftItem; sections: string[]; sold: number; firstDay: string; multiDay: boolean; onPatch: (p: Partial<DraftItem>) => void; onCopy: () => void; onRemove: () => void }) {
   return (
     <div className="flex flex-col gap-2">
@@ -191,12 +196,13 @@ function ItemHead({ item, sections, sold, firstDay, multiDay, onPatch, onCopy, o
       <input value={item.name} onChange={(e) => onPatch({ name: e.target.value.slice(0, 60) })} aria-label="Name" placeholder="Name" className="h-10 w-full rounded-lg border border-line-strong px-2.5 font-semibold outline-none focus:border-brand" />
       <label className="flex flex-col gap-1">
         <span className="text-xs text-muted">Sold where</span>
-        <Select value={item.channel} onChange={(val) => onPatch({ channel: val as SalesChannel })} className={selectCls}>
+        <Select value={item.channel} onChange={(val) => onPatch(val === "counter" ? { channel: "counter", cells: onePrice(item.cells) } : { channel: val as SalesChannel })} className={selectCls}>
           {CHANNELS.map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
         </Select>
       </label>
+      {item.channel === "counter" && <p className="text-xs text-muted">{VENUE_ONLY_HINT}</p>}
       <SectionField value={item.section} set={(section) => onPatch({ section })} known={sections} />
       <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-medium">
         <input type="checkbox" checked={item.featured} onChange={(e) => onPatch({ featured: e.target.checked })} className="size-4 accent-[var(--color-brand)]" />
@@ -220,7 +226,9 @@ function ItemHead({ item, sections, sold, firstDay, multiDay, onPatch, onCopy, o
   );
 }
 
-function Cell({ cell, sold, what, title, onPatch, onToggle }: { cell: DraftCell; sold: number; what: string; title?: React.ReactNode; onPatch: (p: Partial<DraftCell>) => void; onToggle: (on: boolean) => void }) {
+function Cell({ cell, sold, what, title, venueOnly = false, onPatch, onToggle }: { cell: DraftCell; sold: number; what: string; title?: React.ReactNode; venueOnly?: boolean; onPatch: (p: Partial<DraftCell>) => void; onToggle: (on: boolean) => void }) {
+  // Sold only at the venue there's one price; a counter price left over from before stays visible so it can be cleared.
+  const showCounter = !venueOnly || cell.counterPrice !== null;
   const stopped = cell.on && cell.qty !== null && cell.qty <= sold;
   return (
     <div className="flex flex-col gap-2">
@@ -230,13 +238,15 @@ function Cell({ cell, sold, what, title, onPatch, onToggle }: { cell: DraftCell;
       </div>
       {cell.on ? (
         <>
-          <div className="grid grid-cols-3 gap-2 md:grid-cols-1 md:gap-1.5">
-            <Labelled label="Online">
-              <NumInput value={cell.price} onChange={(price) => onPatch({ price })} label={`${what} online price`} prefix="₹" placeholder="Price" className={cell.price === null ? "border-warn" : undefined} />
+          <div className={cn("grid gap-2 md:grid-cols-1 md:gap-1.5", showCounter ? "grid-cols-3" : "grid-cols-2")}>
+            <Labelled label={venueOnly ? "Price" : "Online"}>
+              <NumInput value={cell.price} onChange={(price) => onPatch({ price })} label={`${what} ${venueOnly ? "price" : "online price"}`} prefix="₹" placeholder="Price" className={cell.price === null ? "border-warn" : undefined} />
             </Labelled>
-            <Labelled label="Counter">
-              <NumInput value={cell.counterPrice} onChange={(counterPrice) => onPatch({ counterPrice })} label={`${what} counter price`} prefix="₹" placeholder="Same" />
-            </Labelled>
+            {showCounter && (
+              <Labelled label="Counter">
+                <NumInput value={cell.counterPrice} onChange={(counterPrice) => onPatch({ counterPrice })} label={`${what} counter price`} prefix="₹" placeholder="Same" />
+              </Labelled>
+            )}
             <Labelled label="Stock">
               <NumInput value={cell.qty} onChange={(qty) => onPatch({ qty: qty === null ? null : Math.min(9998, qty) })} label={`${what} stock`} placeholder="No limit" />
             </Labelled>

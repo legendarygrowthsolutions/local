@@ -3,6 +3,7 @@ import { OpsFoodBillSchema, type HoldRequest, type OpsPermission, type User } fr
 import { rootDb } from "@/db/client";
 import { FESTIVAL_DEMO as D, seedFestivalDemo } from "@/db/seed/festival-demo";
 import { newId } from "@/lib/crypto";
+import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { tabsFor } from "@/lib/ops/tabs";
 import { repo } from "@/repositories";
 import { makeUser, setupTestDb } from "@/test/db";
@@ -143,6 +144,12 @@ describe("the food billing counter", () => {
     expect(byCode).toMatchObject({ by: "code", phone: u.phone, bookingId: b.id, tagKeys: ["vip"], memberTags: ["VIP"] });
     expect(byCode.tickets.map((t) => t.name)).toContain("Event Membership");
     expect(await foodGuest(counter, { query: u.phone })).toMatchObject({ by: "phone", bookingId: b.id, memberTags: ["VIP"] });
+    // The booking ID in any form, the number however it is typed; anything else is told what to type.
+    for (const query of [`bk-${b.code}`, `LOCAL:${b.code.toLowerCase()}`, `https://tonite.in/book/done/bk-${b.code}`])
+      expect(await foodGuest(counter, { query }), query).toMatchObject({ by: "code", bookingId: b.id, memberTags: ["VIP"] });
+    expect(await foodGuest(counter, { query: `+91 ${u.phone}` })).toMatchObject({ by: "phone", phone: u.phone, bookingId: b.id });
+    expect(await refusal(foodGuest(counter, { query: "LCLZZZZZZ" }))).toMatchObject({ status: 404, message: "No booking with that ID for this event" });
+    expect(await refusal(foodGuest(counter, { query: "hello there" }))).toMatchObject({ status: 400, message: LOOKUP_HINT });
 
     // Full price claimed for a VIP: refused. Half price for a stranger: refused.
     expect(await refusal(createFoodBill(counter, await order([[MOMOS, 1], [CHAI, 1]], 120, { phone: u.phone }), DAY1))).toMatchObject({ code: "stale_catalog" });

@@ -305,5 +305,35 @@ describe("festival rows", () => {
     expect((await f.booths.byId(FESTIVAL_DEMO.booths.billing))!).toMatchObject({ type: "billing", kotMode: "manual", receiptMode: "manual", active: true });
     expect((await f.booths.byId(FESTIVAL_DEMO.booths.topup))!).toMatchObject({ active: true, name: "Recharge Counter" });
     expect((await f.staff.byListing(L)).find((s) => s.id === FESTIVAL_DEMO.staff.billing.id)).toMatchObject({ permissions: ["bill", "discount", "refund"], boothIds: [FESTIVAL_DEMO.booths.billing] });
+    // Paintball: sold only at the venue, with its own stall, worked by the demo stall operator.
+    expect(changed).toEqual(expect.arrayContaining(["Paintball (paid at the venue) added", "Paintball Arena added"]));
+    const paint = (await repo.listings.ticketTypes([L])).filter((t) => t.itemKey === "paintball");
+    expect(paint).toHaveLength(4);
+    expect(paint.every((t) => t.channel === "counter" && t.kind === "addon" && t.sessionId)).toBe(true);
+    expect((await f.booths.byId(FESTIVAL_DEMO.booths.paint))!).toMatchObject({ type: "activity", itemKey: "paintball", active: true });
+    expect((await f.staff.byListing(L)).find((s) => s.id === FESTIVAL_DEMO.staff.booth.id)!.boothIds).toContain(FESTIVAL_DEMO.booths.paint);
+    // Right after go-karting, as on a fresh load; the passes move down.
+    expect(await order()).toEqual(expect.stringContaining("go-karting go-karting go-karting go-karting paintball paintball paintball paintball pass"));
+  });
+
+  it("a carnival loaded before Paintball existed, renumbered by the setup editor, gets it after go-karting", async () => {
+    const db = rootDb();
+    await db.deleteFrom("ticketTypes").where("id", "in", [...FESTIVAL_DEMO.tickets.paint]).execute();
+    await db.updateTable("ticketTypes").set((eb) => ({ sort: eb("sort", "+", 1000) })).where("listingId", "=", L).execute();
+    // What `npm run festival:winter` does first: load whatever is missing.
+    expect((await seedFestivalDemo(db, { setup: "winter" })).ticketTypes).toBe(4);
+    expect(await order()).toBe(
+      "entry entry entry entry dj dj dj dj movie-night movie-night movie-night movie-night go-karting go-karting go-karting go-karting paintball paintball paintball paintball pass pass pass",
+    );
+    const sorts = (await db.selectFrom("ticketTypes").select("sort").where("listingId", "=", L).execute()).map((r) => r.sort);
+    expect(new Set(sorts).size).toBe(sorts.length);
+    expect(Math.min(...sorts)).toBe(1000);
+    expect(await applyWinterCarnivalSetup(db)).toEqual([]);
   });
 });
+
+/** The demo festival's tickets in display order: item keys, passes as "pass". */
+async function order() {
+  const rows = await rootDb().selectFrom("ticketTypes").select(["itemKey", "isPass", "sort"]).where("listingId", "=", L).orderBy("sort").execute();
+  return rows.map((r) => (r.isPass ? "pass" : r.itemKey)).join(" ");
+}

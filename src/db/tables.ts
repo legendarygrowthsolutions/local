@@ -122,6 +122,11 @@ export interface BookingsTable {
   discountRule: Json | null;
   /** See 0024_listing_terms. */
   termsAcceptedAt?: string | null;
+  /** See 0040_booking_import: all null unless the booking came in from an uploaded sheet. */
+  soldVia?: string | null;
+  externalRef?: string | null;
+  importId?: string | null;
+  importRow?: string | null;
 }
 /** Another platform selling the same imported event. `priceFrom` is paise; null = free. */
 export interface ListingOffersTable { listingId: string; source: string; url: string; priceFrom: number | null; soldOut: Bool; checkedAt: string }

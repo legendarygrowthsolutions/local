@@ -195,7 +195,7 @@ const event: MarkdownRenderer = async ({ city: citySlug, slug }, { now }) => {
       ? section(
           "Tickets",
           ticketTypes
-            .map((t) => `- ${esc(t.name)}: ${formatINR(t.price, { free: "Free" })}${t.isPass ? " (pass)" : ""}${bookable && t.remaining === 0 ? " (sold out)" : ""}${t.description ? ` — ${esc(t.description)}` : ""}`)
+            .map((t) => `- ${esc(t.name)}: ${formatINR(t.channel === "counter" ? t.counterPrice ?? t.price : t.price, { free: "Free" })}${t.isPass ? " (pass)" : ""}${t.channel === "counter" ? " (at the venue only)" : ""}${bookable && t.remaining === 0 ? " (sold out)" : ""}${t.description ? ` — ${esc(t.description)}` : ""}`)
             .join("\n"),
         )
       : "",

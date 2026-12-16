@@ -1,8 +1,12 @@
-import { Star } from "lucide-react";
+import { Star, Store } from "lucide-react";
 import { formatINR } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
-interface Row { id: string; name: string; description: string; price: number; remaining: number; sessionId?: string | null; featured?: boolean; section?: string | null }
+/** `channel: "counter"` = sold only at the venue: listed with its price, bought there. */
+interface Row { id: string; name: string; description: string; price: number; remaining: number; sessionId?: string | null; featured?: boolean; section?: string | null; channel?: string; counterPrice?: number | null }
+
+/** What the guest pays: at the venue for venue-only items (what staff charge), else the booking price. */
+const priceOf = (t: Row) => (t.channel === "counter" ? t.counterPrice ?? t.price : t.price);
 
 /** Featured tickets first (in their own order), then the rest as they were. */
 export function featuredFirst<T extends { featured?: boolean }>(tickets: T[]): T[] {
@@ -61,8 +65,13 @@ export function TicketList({ tickets, days = {} }: { tickets: Row[]; days?: Reco
                       {day && <span className="font-normal text-muted"> · {day}</span>}
                     </p>
                     {t.description && <p className={cn("text-[13px]", t.featured ? "text-ink-2" : "text-muted")}>{t.description}</p>}
+                    {t.channel === "counter" && (
+                      <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-field px-2 py-0.5 text-[11px] font-semibold text-ink-2">
+                        <Store className="size-3" aria-hidden /> At the venue: pay there
+                      </p>
+                    )}
                   </div>
-                  <span className={cn("shrink-0 font-semibold", t.featured && "text-[17px]", t.remaining === 0 && "text-subtle line-through")}>{formatINR(t.price, { free: "Free" })}</span>
+                  <span className={cn("shrink-0 font-semibold", t.featured && "text-[17px]", t.remaining === 0 && "text-subtle line-through")}>{formatINR(priceOf(t), { free: "Free" })}</span>
                 </li>
               );
             })}
@@ -75,8 +84,8 @@ export function TicketList({ tickets, days = {} }: { tickets: Row[]; days?: Reco
 
 /** "4 options · from ₹150" beside a section heading. */
 function fromLabel(tickets: Row[]) {
-  const min = Math.min(...tickets.map((t) => t.price));
-  const same = tickets.every((t) => t.price === min);
+  const min = Math.min(...tickets.map(priceOf));
+  const same = tickets.every((t) => priceOf(t) === min);
   const n = `${tickets.length} ${tickets.length === 1 ? "option" : "options"}`;
   return `${n} · ${same ? "" : "from "}${formatINR(min, { free: "Free" })}`;
 }

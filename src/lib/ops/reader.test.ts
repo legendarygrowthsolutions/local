@@ -89,6 +89,20 @@ describe("BurstDetector", () => {
     expect(out.at(-1)?.read).toBe("LOCAL:LCLAB12CD");
   });
 
+  it("reads a scanned link to a booking whole, and it reads as that ticket", () => {
+    const d = new BurstDetector();
+    const link = "https://tonite.in/book/done/bk-LCLAB12CD";
+    // A scanner holds Shift for the colon and capitals, like a keyboard would.
+    const keys = link.split("").flatMap((k) => (k === ":" || /[A-Z]/.test(k) ? ["Shift", k] : [k]));
+    const read = press(d, [...keys, "Enter"], 3).at(-1);
+    expect(read).toEqual({ swallow: true, read: link });
+    expect(classifyRead(read!.read!)).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
+    vi.advanceTimersByTime(700);
+    const id = press(d, typed("bk-LCLAB12CD"), 3).at(-1);
+    expect(id?.read).toBe("bk-LCLAB12CD");
+    expect(classifyRead(id!.read!)).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
+  });
+
   it("breaks the run on a shortcut or an editing key", () => {
     const d = new BurstDetector();
     press(d, ["1", "2", "3", "4"], 5);
@@ -112,17 +126,27 @@ describe("BurstDetector", () => {
 });
 
 describe("classifyRead", () => {
-  it("recognises booking codes as tickets", () => {
+  it("recognises booking IDs in every form as tickets", () => {
     expect(classifyRead("LOCAL:LCLAB12CD")).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
     expect(classifyRead(" lclab12cd ")).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
+    expect(classifyRead("bk-LCLAB12CD")).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
+    expect(classifyRead("bk_LCLAB12CD")).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
+    expect(classifyRead("https://tonite.in/book/done/bk-LCLAB12CD")).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
+    expect(classifyRead("https://staging.tonite.in/me/bookings/bk-LCLAB12CD")).toMatchObject({ kind: "ticket", code: "LCLAB12CD" });
+    // Longer than the codes made today, but a card number can't start "LC" (readers type hex or decimal): a ticket.
+    expect(classifyRead("LCLAB12CDE")).toMatchObject({ kind: "ticket", code: "LCLAB12CDE" });
   });
   it("treats everything else as a card and normalises it", () => {
     expect(classifyRead("04:a1:b2:c3")).toMatchObject({ kind: "card", uid: "04A1B2C3" });
+    // Ten digits from the reader are a card number, never a mobile number.
     expect(classifyRead("0012345678")).toMatchObject({ kind: "card", uid: "0012345678" });
-    expect(classifyRead("LCLAB12CDE")).toMatchObject({ kind: "card" }); // one character too long for a booking code
+    expect(classifyRead("9876543210")).toMatchObject({ kind: "card", uid: "9876543210" });
   });
   it("rejects reads that can't be a card", () => {
     expect(classifyRead("ab")).toBeNull();
     expect(classifyRead("x".repeat(40))).toBeNull();
+    // Some other QR code (a link that isn't to a booking): neither a ticket nor a card.
+    expect(classifyRead("https://evil.example/LCLAB12CD")).toBeNull();
+    expect(classifyRead("https://tonite.in/e/bk-LCLAB12CD")).toBeNull();
   });
 });

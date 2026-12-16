@@ -8,20 +8,19 @@ import type { OpsAddonFindResult, OpsAddonGuest, OpsAddonSellResult, OpsAddonUse
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { describeOpsError, opsFetch, type OpsApiError } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
-import { classifyRead } from "@/lib/ops/reader";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { cn } from "@/lib/utils";
-import { BigStepper, Card, ErrorNote, Field, KeyButton, ManualEntry, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, GuestEntry, KeyButton, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
 const CAMERA_HINT: Record<CameraState, string> = {
   idle: "Use the handheld scanner, or start the camera",
   starting: "Starting the camera…",
   scanning: "Point the camera at the ticket QR",
-  unsupported: "This browser can't scan with the camera. Use the scanner or type the code.",
-  denied: "Camera access is blocked. Allow it in the browser settings, or type the code.",
-  error: "Couldn't start the camera. Use the scanner or type the code.",
+  unsupported: "This browser can't scan with the camera. Use the scanner, or type the booking ID or mobile number.",
+  denied: "Camera access is blocked. Allow it in the browser settings, or type the booking ID or mobile number.",
+  error: "Couldn't start the camera. Use the scanner, or type the booking ID or mobile number.",
 };
 const CAMERA_KEY = "ops:camera";
 const noSub = () => () => {};
@@ -38,8 +37,8 @@ const TONE = { ok: "ok", used: "warn", none: "warn", unpaid: "bad", invalid: "ba
 const TITLE: Record<OpsAddonGuest["verdict"], string> = { ok: "Can use it", used: "Already used", none: "Nothing to use here", unpaid: "Not paid", invalid: "Not valid" };
 
 /**
- * An event stall (a movie hall, a ride) at an event without tap cards: scan the guest's ticket QR (or type the
- * booking code or their mobile number), see how many of this stall's add-on they have left, and take them.
+ * An event stall (a movie hall, a ride) at an event without tap cards: scan the guest's ticket QR (or type their
+ * booking ID or mobile number), see how many of this stall's add-on they have left, and take them.
  * A scan only shows; "Use" takes. `code` = a ticket read before the screen was open.
  * Staff who may also sell here (`sell`) can sell today's add-on to someone who has none (a guest just found, or a new
  * person by mobile number), take the money and use it in one step.
@@ -58,6 +57,9 @@ function Redeem({ code: initialCode }: { code?: string }) {
   /** Today's ticket for this stall's item at the counter price, when this operator may sell it. */
   const onSale = can("sell") ? state.saleItems.find((i) => i.kind === "addon" && i.itemKey === booth.itemKey && i.sessionId === state.todaySessionId) ?? null : null;
   const [sellTo, setSellTo] = useState<SellTo | null>(null);
+  /** Nothing left to use: where they get one. Here when this operator can sell it today, else the box office. */
+  const nextStep = (verdict: OpsAddonGuest["verdict"]) =>
+    verdict !== "none" && verdict !== "used" ? "" : onSale ? "Sell one here and take the payment." : state.todaySessionId ? "Send them to the box office to buy one." : "";
   const [noBooking, setNoBooking] = useState<string | null>(null);
   const perUse = Math.min(20, Math.max(1, booth.creditsPerTap ?? 1));
   const [found, setFound] = useState<OpsAddonGuest[] | null>(null);
@@ -188,16 +190,7 @@ function Redeem({ code: initialCode }: { code?: string }) {
             </KeyButton>
           </div>
         </div>
-        <ManualEntry
-          label="Type booking code or mobile"
-          placeholder="Booking code (LCL…) or mobile number"
-          button="Find"
-          shortcut={["/", "b"]}
-          onSubmit={(v) => {
-            const read = classifyRead(v);
-            lookup(read?.kind === "ticket" ? read.code : v.replace(/^LOCAL:/i, ""));
-          }}
-        />
+        <GuestEntry shortcut={["/", "b"]} onFind={(q) => lookup(q.value)} />
         {find.error && <ErrorNote error={find.error} permission="charge" />}
         <PayBlocked />
       </div>
@@ -233,7 +226,7 @@ function Redeem({ code: initialCode }: { code?: string }) {
           </ResultPanel>
         ) : guest ? (
           <>
-            <ResultPanel tone={TONE[guest.verdict]} title={TITLE[guest.verdict]} sub={guest.message}>
+            <ResultPanel tone={TONE[guest.verdict]} title={TITLE[guest.verdict]} sub={nextStep(guest.verdict) ? `${guest.message.replace(/([^.!?])$/, "$1.")} ${nextStep(guest.verdict)}` : guest.message}>
               {who(guest)}
               {use.error && <p role="alert" className="rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">{describeOpsError(use.error, "charge")}</p>}
               {max > 0 && (

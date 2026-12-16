@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpsBookingView, OpsCardView, OpsEntitlementView } from "@/contracts/festival";
-import { allPicks, cardCredits, dropBooking, clampPicks, classifyTap, creditPicks, hasTag, holdings, issueTotal, linkReceiptLines, loadable, pickedCount, readQuery } from "./boxoffice";
+import { allPicks, cardCredits, dropBooking, clampPicks, classifyTap, creditPicks, guestRefusal, hasTag, holdings, issueTotal, linkReceiptLines, loadable, pickedCount, readQuery } from "./boxoffice";
 
 const ent = (o: Partial<OpsEntitlementView> & Pick<OpsEntitlementView, "id" | "kind">): OpsEntitlementView => ({
   listingId: "l1", bookingId: "b1", userId: "u1", itemKey: o.kind === "entry" ? "entry" : "dj", label: o.kind === "entry" ? "Entry" : "DJ", sessionId: "s1", qty: 2, used: 0, source: "ticket", createdAt: "2026-12-01T00:00:00Z",
@@ -33,6 +33,17 @@ describe("readQuery", () => {
     expect(readQuery("12345")).toBeNull();
     expect(readQuery("1234567890")).toBeNull();
     expect(readQuery("hello")).toBeNull();
+  });
+});
+
+describe("guestRefusal", () => {
+  it("serves confirmed and checked-in bookings only, saying why not", () => {
+    expect(guestRefusal("confirmed")).toBeNull();
+    expect(guestRefusal("checked_in")).toBeNull();
+    expect(guestRefusal("cancelled")).toBe("This booking was cancelled");
+    expect(guestRefusal("refunded")).toBe("This booking was cancelled");
+    expect(guestRefusal("no_show")).toBe("This booking was marked as a no-show");
+    expect(guestRefusal("held")).toBe("This booking isn't paid for yet");
   });
 });
 

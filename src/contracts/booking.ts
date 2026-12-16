@@ -108,6 +108,14 @@ export const BookingSchema = z.object({
   groupId: z.string().nullable().optional(),
   /** When the guest agreed to the event's terms & conditions at checkout; null = not asked. */
   termsAcceptedAt: z.string().nullable().optional(),
+  /** Imported from a sheet (services/booking-import): where it was sold ("BookMyShow", "Box office"). */
+  soldVia: z.string().nullable().optional(),
+  /** Imported: that site's order number, when the sheet had one. */
+  externalRef: z.string().nullable().optional(),
+  /** Imported: the upload it came in with. */
+  importId: z.string().nullable().optional(),
+  /** Imported: fingerprint of the sheet row, so the same row uploaded again is recognised. */
+  importRow: z.string().nullable().optional(),
 });
 export type Booking = z.infer<typeof BookingSchema>;
 

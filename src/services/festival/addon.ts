@@ -74,7 +74,7 @@ async function guestAt(booth: Booth & { itemKey: string }, view: OpsBookingView,
     message = `Already used: all ${todays.reduce((s, e) => s + e.qty, 0)} for ${booth.name} are gone`;
   } else {
     verdict = "none";
-    message = otherDays.length ? `Nothing for ${booth.name} today. This guest has it for ${otherDays.join(", ")}.` : `Nothing for ${booth.name} on this ticket. It is sold at the box office.`;
+    message = otherDays.length ? `Nothing for ${booth.name} today. This guest has it for ${otherDays.join(", ")}.` : `Nothing for ${booth.name} on this ticket.`; // the stall screen adds where to get one (here, or the box office)
   }
   return {
     bookingId: view.id, bookingCode: view.code, name: view.name, phone: view.phone, memberTags: view.memberTags, verdict, message,
@@ -87,7 +87,7 @@ async function guestAt(booth: Booth & { itemKey: string }, view: OpsBookingView,
 export async function addonGuests(ctx: OpsContext, input: z.infer<typeof OpsAddonFindSchema>, now = new Date()): Promise<OpsAddonFindResult> {
   const booth = await stall(ctx, input.boothId);
   const found = await searchGuests(ctx, { query: input.query }, now);
-  if (!found.guests.length && found.by === "code") throw notFound("No booking with that code for this event");
+  if (!found.guests.length && found.by === "code") throw notFound("No booking with that ID for this event");
   const guests: OpsAddonGuest[] = [];
   for (const view of found.guests) guests.push(await guestAt(booth, view, now));
   // Someone who can use one now comes first.

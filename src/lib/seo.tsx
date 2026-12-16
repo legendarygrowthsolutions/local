@@ -79,7 +79,8 @@ export function eventJsonLd(d: ListingDetail, opts: { placeId?: string | null } 
 
   return d.sessions.slice(0, MAX_EVENT_OCCURRENCES).map((s) => {
     // Day/session tickets for this occurrence, plus passes (a pass also admits to this occurrence).
-    const tickets = d.ticketTypes.filter((t) => t.sessionId === null || t.sessionId === s.id);
+    // Tickets sold only at the venue can't be bought at `url`, so they aren't offered here.
+    const tickets = d.ticketTypes.filter((t) => (t.sessionId === null || t.sessionId === s.id) && t.channel !== "counter");
     let offers: Json[];
     if (noBooking) {
       // Info-only listings: no booking, sessions carry capacity 0. Entry is open (and free when no tickets are priced).

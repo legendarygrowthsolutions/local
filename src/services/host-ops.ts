@@ -66,7 +66,7 @@ async function ownBooking(ctx: HostContext, id: string) {
  * if needed, so the booking shows up once they log in); without one it's the host's shared
  * walk-in account, which can't log in.
  */
-async function guestAccount(ctx: HostContext, customer: { name: string; phone?: string }) {
+export async function guestAccount(ctx: HostContext, customer: { name: string; phone?: string }) {
   if (customer.phone) {
     const u = await repo.users.byPhone(customer.phone);
     if (u) return u;
@@ -562,6 +562,8 @@ const summarise = (e: BookingEvent, now: Date): string => {
   const d = e.data as Record<string, string | number | null | boolean>;
   switch (e.kind) {
     case "created":
+      if (d.source === "import")
+        return `Imported from ${d.fileName || "a sheet"}${d.line ? ` (line ${d.line})` : ""}${d.soldVia ? ` · sold on ${d.soldVia}` : ""}${d.reference ? ` · ref ${d.reference}` : ""}`;
       return d.bulk ? "Recorded in a bulk booking" : `Recorded at the venue (${String(d.paymentMethod ?? "").replace("_", " ")})`;
     case "extended":
       return `Extended to ${formatWhen(String(d.to), now).split(" · ")[1]}${d.collected ? `, ${d.collected} collected` : ", added to amount due"}`;

@@ -515,6 +515,10 @@ export const bookingToRow = (x: Booking): T.BookingsTable => ({
   createdBy: x.createdBy ?? null,
   groupId: x.groupId ?? null,
   termsAcceptedAt: x.termsAcceptedAt ? utc(x.termsAcceptedAt) : null,
+  soldVia: x.soldVia ?? null,
+  externalRef: x.externalRef ?? null,
+  importId: x.importId ?? null,
+  importRow: x.importRow ?? null,
 });
 export const itemToRow = (bookingId: string, it: BookingItem, line: number): T.BookingItemsTable => ({
   id: `${bookingId}_${line}`,
@@ -580,6 +584,8 @@ export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[])
   createdBy: r.createdBy ?? null,
   groupId: r.groupId ?? null,
   ...(r.termsAcceptedAt ? { termsAcceptedAt: r.termsAcceptedAt } : {}),
+  // Only on imported bookings, so every other booking reads exactly as before.
+  ...(r.importId ? { soldVia: r.soldVia ?? null, externalRef: r.externalRef ?? null, importId: r.importId, importRow: r.importRow ?? null } : {}),
 });
 export const bookingPatch = (p: Partial<Booking>) => {
   const { items: _i, price, ...rest } = p;
@@ -594,6 +600,7 @@ const EMPTY_BOOKING = {
   price: { subtotal: 0, discount: 0, convenienceFee: 0, gstOnFee: 0, total: 0 }, couponCode: null, attendee: null, startsAt: "", endsAt: "",
   holdExpiresAt: null, createdAt: "", paymentRef: null, seeded: false, checkedInAt: null, source: "online", paymentMethod: null, amountDue: 0, notes: null,
   rescheduledCount: 0, rescheduledFrom: null, createdBy: null, groupId: null, termsAcceptedAt: null,
+  soldVia: null, externalRef: null, importId: null, importRow: null,
 } as Booking;
 
 // ---------- guides ----------

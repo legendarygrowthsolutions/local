@@ -3,9 +3,11 @@ import type { z } from "zod";
 import { entryByQr, type Booking, type OpsAdmitSchema, type OpsBookingView, type OpsEntitlementView, type OpsScanResult, type OpsScanSchema } from "@/contracts";
 import { repo } from "@/repositories";
 import { newId } from "@/lib/crypto";
-import { notFound } from "../errors";
+import { LOOKUP_HINT } from "@/lib/ops/lookup";
+import { badRequest, notFound } from "../errors";
+import { readLookup } from "../lookup";
 import { opsDay, todaySession } from "./config";
-import { guestView } from "./guest";
+import { guestsByPhone, guestView } from "./guest";
 import { ENTITLED } from "./lines";
 import { assertOps, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
 import { assertAnyOps, LOOKUP_PERMISSIONS, opsError } from "./state";
@@ -18,9 +20,6 @@ import { freshEntryMode } from "./wallet";
  * (`wrong_booth`) and the scan tells staff to send the guest to the box office; the gate taps cards (`useCredit`).
  * With `both`, the QR admits whatever of the booking hasn't been put on a card.
  */
-
-/** `LOCAL:LCLXXXXXX` or `LCLXXXXXX`, any case, as typed, scanned or read by a handheld scanner. */
-export const bookingCodeOf = (raw: string) => raw.trim().toUpperCase().replace(/^LOCAL:/, "").replace(/\s+/g, "");
 
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
@@ -76,12 +75,25 @@ async function scanBooking(ctx: OpsContext, booking: Booking, now: Date): Promis
   return result;
 }
 
-/** Read a booking code. Admits no one and uses nothing up. */
+/**
+ * Read what the gate scanned or typed: a booking ID in any form, or the guest's mobile number (lib/ops/lookup.ts).
+ * Admits no one and uses nothing up. A number that several guests booked with is not guessed at: the answer lists
+ * them (`choices`) and the gate scans the chosen one's booking ID.
+ */
 export async function scanCode(ctx: OpsContext, input: z.infer<typeof OpsScanSchema>, now = new Date()): Promise<OpsScanResult> {
   assertOps(ctx, "scan", input.boothId);
   if (input.boothId) await opsBooth(ctx, input.boothId, "scan");
-  const booking = await repo.bookings.byCode(bookingCodeOf(input.code));
-  if (!booking || booking.listingId !== ctx.listing.id) return { verdict: "invalid", message: "No booking with that code for this event", booking: null };
+  const q = await readLookup(input.code);
+  if (!q) throw badRequest(LOOKUP_HINT);
+  if (q.by === "phone") {
+    const { guests } = await guestsByPhone(ctx, q.value, now);
+    if (!guests.length) return { verdict: "invalid", message: `No booking for ${q.value} at this event`, booking: null };
+    if (guests.length > 1) return { verdict: "invalid", message: `${guests.length} guests booked with ${q.value}: pick one`, booking: null, choices: guests };
+    const booking = await repo.bookings.byId(guests[0].id);
+    if (booking) return scanBooking(ctx, booking, now);
+  }
+  const booking = q.by === "code" ? await repo.bookings.byCode(q.value) : null;
+  if (!booking || booking.listingId !== ctx.listing.id) return { verdict: "invalid", message: "No booking with that ID for this event", booking: null };
   return scanBooking(ctx, booking, now);
 }
 

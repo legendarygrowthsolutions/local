@@ -305,6 +305,12 @@ export async function cancelQuote(b: Booking, now = new Date()): Promise<CancelQ
   const hoursLeft = (start - now.getTime()) / 3_600_000;
   const refundBase = b.price.total - b.price.convenienceFee - b.price.gstOnFee;
   if (b.price.total === 0) return { allowed: true, refundAmount: 0, refundPct: 0, reason: "Free booking, cancel anytime" };
+  // Bought on another site and imported by the organiser: that seller has the money, and the organiser's
+  // records match theirs. The guest asks them; the organiser can cancel it from their console.
+  if (b.importId) {
+    const via = b.soldVia?.trim();
+    return { allowed: false, refundAmount: 0, refundPct: 0, reason: `The organiser added this booking${via ? ` (sold via ${via})` : ""}. To cancel it or ask for a refund, contact them.` };
+  }
   if (isPayAtVenue(b)) {
     // Nothing came through the gateway, so there's nothing to refund; the policy window still applies.
     if (policy.policy !== "none" && hoursLeft < policy.hoursBefore) return { allowed: false, refundAmount: 0, refundPct: 0, reason: `Cancellations close ${policy.hoursBefore} h before the start` };
@@ -314,6 +320,10 @@ export async function cancelQuote(b: Booking, now = new Date()): Promise<CancelQ
   if (policy.policy === "none") return { allowed: false, refundAmount: 0, refundPct: 0, reason: "This booking is non-refundable" };
   if (hoursLeft < policy.hoursBefore)
     return { allowed: false, refundAmount: 0, refundPct: 0, reason: `Cancellations close ${policy.hoursBefore} h before the start` };
+  // Recorded by the organiser's team (paid at their desk): the same rules, but nothing came through tonite, so
+  // nothing is refunded from here (as when the organiser cancels it).
+  if (b.source === "host" && !b.paymentRef)
+    return { allowed: true, refundAmount: 0, refundPct: 0, reason: (b.amountDue ?? 0) > 0 ? "Nothing is refunded here: anything you paid the organiser is between you and them" : "You paid the organiser directly, so any refund is between you and them" };
   const pct = policy.policy === "full_until" ? 100 : policy.refundPct;
   return {
     allowed: true,

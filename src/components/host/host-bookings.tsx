@@ -3,7 +3,8 @@
 import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Download, Plus, Search } from "lucide-react";
+import Link from "next/link";
+import { Download, FileUp, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { HostAccess, HostSettings } from "@/contracts";
 import { useCheckIn, useHostBookings, useMarkPaid } from "@/lib/api/host-hooks";
@@ -24,8 +25,8 @@ const WHEN = [
   { id: "past", label: "Past" },
 ];
 
-/** `fixedTarget`: one event's bookings only (the event workspace), without the listing filter. */
-export function HostBookings({ access, settings, fixedTarget }: { access: HostAccess; settings: HostSettings; fixedTarget?: string }) {
+/** `fixedTarget`: one event's bookings only (the event workspace), without the listing filter. `importHref`: where to bring in bookings sold elsewhere from a sheet. */
+export function HostBookings({ access, settings, fixedTarget, importHref }: { access: HostAccess; settings: HostSettings; fixedTarget?: string; importHref?: string }) {
   const money = access.money;
   const sp = useSearchParams();
   const [when, setWhen] = useState(sp.get("when") ?? "upcoming");
@@ -83,6 +84,13 @@ export function HostBookings({ access, settings, fixedTarget }: { access: HostAc
         <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!data?.items.length} className="h-10 rounded-full">
           <Download className="size-4" /> CSV
         </Button>
+        {importHref && (
+          <Button asChild variant="secondary" size="sm" className="h-10 rounded-full">
+            <Link href={importHref}>
+              <FileUp className="size-4" /> Import
+            </Link>
+          </Button>
+        )}
         {canRecord && (
           <Button size="sm" onClick={() => setRecord(true)} className="h-10 rounded-full">
             <Plus className="size-4" /> Record
@@ -93,6 +101,7 @@ export function HostBookings({ access, settings, fixedTarget }: { access: HostAc
         <Chip active={source === ""} onClick={() => setSource("")} className="h-8 text-[13px]">All sources</Chip>
         <Chip active={source === "online"} onClick={() => setSource("online")} className="h-8 text-[13px]">Online</Chip>
         <Chip active={source === "host"} onClick={() => setSource("host")} className="h-8 text-[13px]">Recorded at venue</Chip>
+        {(importHref || source === "import") && <Chip active={source === "import"} onClick={() => setSource("import")} className="h-8 text-[13px]">Imported</Chip>}
         <Chip active={pay === "venue"} onClick={() => setPay(pay === "venue" ? "" : "venue")} className="h-8 text-[13px]">Pay at venue</Chip>
         {money && (
           <Chip active={due} onClick={() => setDue(!due)} className="h-8 text-[13px]">Amount due</Chip>
@@ -121,7 +130,7 @@ export function HostBookings({ access, settings, fixedTarget }: { access: HostAc
                   <p className="truncate font-semibold">{b.customer}</p>
                   {(b.source === "host" || b.payAtVenue || (b.amountDue ?? 0) > 0 || b.rescheduledCount > 0) && (
                     <p className="flex flex-wrap gap-1 py-0.5 text-[11px] font-semibold leading-4 [&>span]:whitespace-nowrap [&>span]:rounded [&>span]:px-1">
-                      {b.source === "host" && <span className="bg-field text-muted">DESK</span>}
+                      {b.source === "host" && (b.imported ? <span className="max-w-full truncate bg-field text-muted">{b.soldVia ? `VIA ${b.soldVia.toUpperCase()}` : "IMPORTED"}</span> : <span className="bg-field text-muted">DESK</span>)}
                       {b.dueAtVenue && <span className="bg-urgent-tint text-urgent">CASH AT VENUE{b.amountDue !== null ? ` ${formatINR(b.amountDue)}` : ""}</span>}
                       {b.payAtVenue && !b.dueAtVenue && b.status !== "no_show" && <span className="bg-free-tint text-free">Paid at venue</span>}
                       {!b.payAtVenue && b.amountDue !== null && b.amountDue > 0 && <span className="bg-warn-tint text-warn">DUE {formatINR(b.amountDue)}</span>}

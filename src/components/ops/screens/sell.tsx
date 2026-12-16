@@ -1,23 +1,24 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, CreditCard, X } from "lucide-react";
-import type { OpsBookingView, OpsSaleItem, OpsScanResult, OpsSellResult, WalletMethod } from "@/contracts/festival";
-import { opsFetch, type OpsApiError } from "@/lib/ops/api";
+import type { OpsBookingView, OpsSaleItem, OpsSellResult, WalletMethod } from "@/contracts/festival";
+import type { OpsApiError } from "@/lib/ops/api";
 import { priceSale, saleThings, type PricedThing } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
+import { isMobile } from "@/lib/ops/lookup";
+import { useFindGuest } from "@/lib/ops/use-find-guest";
 import { Kbd, roveArrows, useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { usePricedCart } from "@/lib/ops/use-priced-cart";
 import { audienceLabel, bestDiscount, ruleValueLabel } from "@/lib/discounts/engine";
 import { cn } from "@/lib/utils";
+import { GuestPicker } from "../boxoffice/parts";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, ErrorNote, Field, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
 
-const PHONE = /^[6-9]\d{9}$/;
 /** The guest's working card: add-ons they buy go straight onto it (a phone-less walk-in can't have them loaded later). */
 const cardOf = (g: OpsBookingView | null | undefined) => g?.cards.find((c) => c.status === "active")?.uid ?? null;
 const KIND: Record<OpsSaleItem["kind"], string> = { entry: "Entry", addon: "Add-on", pass: "Pass" };
@@ -50,10 +51,14 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
     setPhone(g?.phone ?? "");
     setCardUid(cardOf(g));
   };
-  const findGuest = useMutation({
-    mutationFn: (code: string) => opsFetch<OpsScanResult>(path("scan"), { body: { code, boothId: booth?.id ?? null } }),
-    onSuccess: (r) => (r.booking && r.verdict !== "invalid" ? adopt(r.booking) : toast.error(r.message || "That ticket isn't valid for this event")),
-    onError: () => toast.error("Couldn't find that booking"),
+  // A ticket read, a booking ID or a mobile number. A number with no booking: a walk-in sale to that number.
+  const finder = useFindGuest({
+    onGuest: adopt,
+    // Only typed numbers get here, and the box for them shows only while no guest is picked.
+    onNoBooking: (p) => {
+      setPhone(p);
+      toast.message(`No booking for ${p}. Selling to them as a walk-in.`);
+    },
   });
 
   // Same rules and total as the server: priceFestivalCart on channel "counter", at the server's clock.
@@ -73,7 +78,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
   const problem =
     cart.isEmpty ? null
     : !priced.ok ? priced.messages[0]
-    : !guest && phone && !PHONE.test(phone) ? "Enter a 10-digit mobile number, or leave it empty"
+    : !guest && phone && !isMobile(phone) ? "Enter a 10-digit mobile number, or leave it empty"
     : comp && note.trim().length < 2 ? "Write why this is complimentary"
     : null;
 
@@ -83,7 +88,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
       setCardUid(uid);
       toast.success(`Add-ons will go on card ${uid}`);
     },
-    ticket: (code) => (done || sell.busy ? toast.message("Finish this sale first") : findGuest.mutate(code)),
+    ticket: (code) => (done || sell.busy ? toast.message("Finish this sale first") : finder.find(code)),
     block: true,
   });
 
@@ -128,6 +133,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
   const restart = (g: OpsBookingView | null) => {
     cart.clear();
     adopt(g);
+    finder.clear();
     setMethod("cash");
     setNote("");
     setDone(null);
@@ -215,10 +221,11 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
           <GuestStrip guest={guest} onClear={() => adopt(null)} />
         ) : (
           <Card className="text-base">
-            <p><b>New walk-in.</b> <span className="text-muted">Selling to someone who already has a ticket? Scan it first.</span></p>
-            <ManualEntry label="Type booking code" placeholder="Booking code" button="Find" shortcut="b" disabled={findGuest.isPending} onSubmit={(v) => findGuest.mutate(v.replace(/^LOCAL:/i, ""))} />
+            <p><b>New walk-in.</b> <span className="text-muted">Selling to someone who already has a ticket? Scan it, or find them by booking ID or mobile number.</span></p>
+            <GuestEntry shortcut="b" disabled={finder.pending} onFind={(q) => finder.find(q.value)} />
           </Card>
         )}
+        {!guest && finder.choices && <GuestPicker guests={finder.choices.guests} phone={finder.choices.phone} onPick={finder.pick} cards={state.cardsInUse} />}
         <SectionTitle>{state.todaySessionId ? "Today" : "On sale"}</SectionTitle>
         {todays.length === 0 && <Card className="text-base text-muted">Nothing is on sale at the counter for today.</Card>}
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" onKeyDown={roveArrows}>{todays.map(renderItem)}</ul>

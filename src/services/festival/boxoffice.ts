@@ -1,69 +1,50 @@
 import "server-only";
 import type { z } from "zod";
-import { CASH_PURSE, type Booking, type OpsBookingView, type OpsCardSummary, type OpsFindGuestResult, type OpsFindGuestSchema, type OpsGuestTagSchema } from "@/contracts";
+import { CASH_PURSE, type OpsBookingView, type OpsCardSummary, type OpsFindGuestResult, type OpsFindGuestSchema, type OpsGuestTagSchema } from "@/contracts";
 import { phoneKey, tagKey, tagLabel } from "@/lib/discounts/engine";
+import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { repo } from "@/repositories";
 import { badRequest, notFound } from "../errors";
+import { readLookup } from "../lookup";
 import { isSharedWalkIn } from "./config";
-import { bookingCodeOf } from "./gate";
-import { guestView } from "./guest";
-import { ENTITLED } from "./lines";
+import { guestsByPhone, guestView } from "./guest";
 import type { OpsContext } from "./ops-context";
 import { assertAnyOps, LOOKUP_PERMISSIONS, opsError, TAG_PERMISSIONS } from "./state";
 import { knownTags } from "./tags";
 import { writeOpsEvent } from "./wallet";
 
 /**
- * The box office: people walk up with a booking (they show the QR or say the code or their mobile
+ * The box office: people walk up with a booking (they show the QR or say the booking ID or their mobile
  * number) or with nothing (a walk-in). `findGuest` turns what they say into the guest: everything they
  * hold across all their bookings for the event, and their cards. Selling more is `sellAtCounter`,
  * adding money `topupCard`, and linking a card with everything on it `issueCard` / `loadCredits`.
  */
-
-const CODE = /^LCL[A-Z0-9]{4,12}$/;
 
 export async function findGuest(ctx: OpsContext, input: z.infer<typeof OpsFindGuestSchema>, now = new Date()): Promise<OpsFindGuestResult> {
   assertAnyOps(ctx, [...LOOKUP_PERMISSIONS, "sell"]);
   return searchGuests(ctx, input, now);
 }
 
-/** `findGuest` without its permission check, for callers that have made their own (an event stall finding whose add-on to use). */
+/**
+ * `findGuest` without its permission check, for callers that have made their own (an event stall finding whose
+ * add-on to use; the issue and sell screens). The query is read as everywhere else (lib/ops/lookup.ts): a booking ID
+ * in any form, or a mobile number.
+ */
 export async function searchGuests(ctx: OpsContext, input: z.infer<typeof OpsFindGuestSchema>, now = new Date()): Promise<OpsFindGuestResult> {
   const listingId = ctx.listing.id;
-  const code = bookingCodeOf(input.query);
-  if (CODE.test(code)) {
-    const booking = await repo.bookings.byCode(code);
+  const q = await readLookup(input.query);
+  if (!q) throw badRequest(LOOKUP_HINT);
+  if (q.by === "code") {
+    const booking = await repo.bookings.byCode(q.value);
     const view = booking && booking.listingId === listingId ? await guestView(ctx, { bookingId: booking.id }, now) : null;
     return { by: "code", guests: view ? [view] : [], cards: [], phone: null };
   }
-  const phone = phoneKey(input.query);
-  if (!phone) throw badRequest("Enter a booking code (LCL…) or a 10-digit mobile number");
-
-  const guests: OpsBookingView[] = [];
-  const seen = new Set<string>();
-  const add = (v: OpsBookingView | null) => {
-    if (!v || v.bookingIds.some((id) => seen.has(id)) || seen.has(v.id)) return;
-    for (const id of [v.id, ...v.bookingIds]) seen.add(id);
-    guests.push(v);
-  };
-  // Their own account: every confirmed booking they hold for the event, as one guest.
-  const account = await repo.users.byPhone(phone);
-  if (account && !isSharedWalkIn(account)) add(await guestView(ctx, { userId: account.id }, now));
-  // Bookings made for them under another account: a counter sale without an account (the shared walk-in one), or a friend who booked with their number.
-  // The search covers every event (it can't be limited to this one), so read on past the first page: a regular with many
-  // bookings elsewhere must not hide the one made here.
-  const typed: Booking[] = [];
-  for (let offset = 0, total = 1; offset < total && offset < 1000; offset += 100) {
-    const page = await repo.bookings.search({ q: phone, statuses: ENTITLED, offset, limit: 100 });
-    total = page.total;
-    typed.push(...page.items.filter((b) => b.listingId === listingId && phoneKey(b.attendee?.phone) === phone));
-    if (!page.items.length) break;
-  }
-  for (const b of typed) add(await guestView(ctx, { bookingId: b.id }, now));
+  const phone = q.value;
+  const { guests, account } = await guestsByPhone(ctx, phone, now);
 
   // Cards already issued to this number here that no guest above carries (a walk-in who only ever topped up).
   const shown = new Set(guests.flatMap((g) => g.cards.map((c) => c.id)));
-  const own = account && !isSharedWalkIn(account) ? (await repo.festival.cards.byUser(account.id, listingId)).filter((c) => !shown.has(c.id)) : [];
+  const own = account ? (await repo.festival.cards.byUser(account.id, listingId)).filter((c) => !shown.has(c.id)) : [];
   const balances = await repo.festival.balances.listByCards(own.map((c) => c.id));
   const cards: OpsCardSummary[] = own.map((c) => ({ id: c.id, uid: c.uid, status: c.status, holderName: c.holderName, cash: balances.find((x) => x.cardId === c.id && x.purse === CASH_PURSE)?.balance ?? 0 }));
   return { by: "phone", guests, cards, phone };

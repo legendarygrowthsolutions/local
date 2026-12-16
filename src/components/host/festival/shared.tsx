@@ -204,10 +204,13 @@ export const festivalApi = {
 // --- Words -------------------------------------------------------------------
 
 export const CHANNELS: [SalesChannel, string][] = [
-  ["both", "Online + counter"],
-  ["online", "Online only"],
-  ["counter", "Counter only"],
+  ["both", "On the site and at the venue"],
+  ["online", "On the site only"],
+  ["counter", "At the venue only"],
 ];
+
+/** Under the "Sold where" choice when it is "At the venue only". */
+export const VENUE_ONLY_HINT = "Shown on the event page with its price, but not bookable on the site. Staff sell it at the venue; credits from a pass still work.";
 
 /** Booth types in the order they are listed, in plain language (from the contract's notes). */
 export const BOOTH_TYPES: { type: BoothType; label: string; plural: string; about: string }[] = [

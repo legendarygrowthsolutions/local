@@ -13,7 +13,9 @@ import { formatINR } from "@/lib/pricing";
 import { dateStripParts, formatDate, formatMins, todayIST } from "@/lib/time";
 import { qs } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
-import { inputCls } from "./ops-ui";
+import { METHOD_LABEL, inputCls } from "./ops-ui";
+
+const SOURCE_LABEL: Record<HostReport["sources"][number]["source"], string> = { online: "Booked online", host: "Recorded at the venue", import: "Imported (sold elsewhere)" };
 
 const RANGES: [ReportRange, string][] = [["7d", "7 days"], ["30d", "30 days"], ["90d", "90 days"], ["custom", "Custom"]];
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -72,7 +74,7 @@ export function HostReports({ money, fixedTarget }: { money: boolean; fixedTarge
           </p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label="Bookings" value={r.summary.bookings} trend={r.summary.trend.bookings} trendSuffix=" vs previous period" />
-            {money ? <Kpi dark label="Ticket value" value={inr(r.summary.gross, "₹0")} trend={r.summary.trend.gross} sub={`${inr(r.summary.onlineGross, "₹0")} online · ${inr(r.summary.offlineGross, "₹0")} at the venue`} /> : <Kpi label="Court hours" value={r.summary.courtHours} />}
+            {money ? <Kpi dark label="Ticket value" value={inr(r.summary.gross, "₹0")} trend={r.summary.trend.gross} sub={`${inr(r.summary.onlineGross, "₹0")} online · ${inr(r.summary.offlineGross, "₹0")} at the venue${r.summary.importedGross ? ` · ${inr(r.summary.importedGross, "₹0")} imported` : ""}`} /> : <Kpi label="Court hours" value={r.summary.courtHours} />}
             <Kpi label="Guests" value={r.summary.uniqueGuests} sub={`${r.summary.repeatRate}% came back (${r.summary.repeatGuests})`} />
             <Kpi label="Cancelled" value={`${r.summary.cancelRate}%`} sub={`${r.summary.cancelled} of ${r.summary.bookings + r.summary.cancelled}${money && r.summary.refunds ? ` · ${inr(r.summary.refunds)} refunded` : ""}${r.summary.noShows ? ` · ${r.summary.noShows} no-show${r.summary.noShows === 1 ? "" : "s"}` : ""}`} />
           </div>
@@ -86,7 +88,7 @@ export function HostReports({ money, fixedTarget }: { money: boolean; fixedTarge
           )}
 
           <Panel title="Bookings by day">
-            <Bars rows={r.byDay.map((d) => ({ key: d.date, label: dateStripParts(d.date).day, title: `${formatDate(d.date)}: ${d.bookings} bookings${d.gross !== null ? `, ${formatINR(d.gross)}` : ""} (${d.online} online, ${d.host} at the venue)`, a: d.online, b: d.host }))} legend={["Online", "At the venue"]} dense={r.days > 31} />
+            <Bars rows={r.byDay.map((d) => ({ key: d.date, label: dateStripParts(d.date).day, title: `${formatDate(d.date)}: ${d.bookings} bookings${d.gross !== null ? `, ${formatINR(d.gross)}` : ""} (${d.online} online, ${d.host} at the venue${d.imported ? `, ${d.imported} imported` : ""})`, a: d.online, b: d.host + d.imported }))} legend={["Online", r.sources.some((s) => s.source === "import") ? "At the venue or imported" : "At the venue"]} dense={r.days > 31} />
           </Panel>
 
           <div className="grid gap-5 lg:grid-cols-2">
@@ -134,7 +136,20 @@ export function HostReports({ money, fixedTarget }: { money: boolean; fixedTarge
 
           <div className="grid gap-5 lg:grid-cols-2">
             <Panel title="Where bookings come from">
-              <SimpleTable rows={[...r.sources.map((s) => ({ k: s.source === "online" ? "Booked online" : "Recorded at the venue", n: s.bookings, v: s.gross })), ...r.methods.map((m) => ({ k: `  ${({ online: "Online", cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary", free: "Free" } as Record<string, string>)[m.method] ?? m.method}`, n: m.bookings, v: m.gross }))]} money={money} />
+              <SimpleTable
+                rows={r.sources.flatMap((s) => [
+                  { k: SOURCE_LABEL[s.source], n: s.bookings, v: s.gross },
+                  // Imports, by where they were sold.
+                  ...(s.source === "import" ? r.soldVia.map((x) => ({ k: `  ${x.via}`, n: x.bookings, v: x.gross })) : []),
+                ])}
+                money={money}
+              />
+              {r.methods.length > 0 && (
+                <>
+                  <p className="border-t border-line px-4 pb-1 pt-3 text-xs font-semibold text-muted md:px-5">Paid by</p>
+                  <SimpleTable rows={r.methods.map((m) => ({ k: METHOD_LABEL[m.method] ?? m.method, n: m.bookings, v: m.gross }))} money={money} />
+                </>
+              )}
             </Panel>
             <Panel title="Top guests">
               {r.topGuests.length ? (
@@ -175,8 +190,9 @@ function SimpleTable({ rows, money }: { rows: { k: string; n: number; v: number 
         {rows.map((x, i) => (
           <tr key={i} className="border-t border-line first:border-0">
             <td className={cn("px-4 py-2.5 md:px-5", x.k.startsWith("  ") && "pl-8 text-muted md:pl-9")}>{x.k.trim()}</td>
-            <td className="px-2 py-2.5 text-right tabular-nums">{x.n}</td>
-            {money && <td className="px-4 py-2.5 text-right tabular-nums md:px-5">{inr(x.v, "₹0")}</td>}
+            {/* Fixed widths, so two of these tables one under the other keep their numbers in line. */}
+            <td className="w-14 px-2 py-2.5 text-right tabular-nums">{x.n}</td>
+            {money && <td className="w-28 px-4 py-2.5 text-right tabular-nums md:px-5">{inr(x.v, "₹0")}</td>}
           </tr>
         ))}
       </tbody>

@@ -4,6 +4,7 @@ import { rootDb } from "@/db/client";
 import * as M from "@/db/mappers";
 import { FESTIVAL_DEMO as D, seedFestivalDemo } from "@/db/seed/festival-demo";
 import { newId } from "@/lib/crypto";
+import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { repo } from "@/repositories";
 import { makeUser, setupTestDb } from "@/test/db";
 import { cancelBooking, holdBooking, payBooking } from "../bookings";
@@ -220,6 +221,21 @@ describe("the box office finds the guest", () => {
     expect(await findGuest(desk, OpsFindGuestSchema.parse({ query: p }), DAY1)).toMatchObject({ guests: [], cards: [{ id: loose.id, cash: 200 }] });
     expect(await refusal(findGuest(desk, OpsFindGuestSchema.parse({ query: "hello" }), DAY1))).toMatchObject({ status: 400 });
     expect(await refusal(findGuest(await staffCtx(["stats"], null), OpsFindGuestSchema.parse({ query: u.phone }), DAY1))).toMatchObject({ status: 403 });
+  });
+
+  it("reads the booking ID in every form and the number however it is typed; anything else is told what to type", async () => {
+    const u = await makeUser({ name: "Kavya" });
+    const b = await buy(u, pick([T.entry[0], 1]));
+    expect(b.code).toMatch(/^LCL[A-Z2-9]{6}$/);
+    const find = (query: string) => findGuest(desk, OpsFindGuestSchema.parse({ query }), DAY1);
+    for (const query of [b.code.toLowerCase(), `LOCAL:${b.code}`, `bk-${b.code}`, `bk_${b.code}`, `https://tonite.in/book/done/bk-${b.code}`, `HTTPS://STAGING.TONITE.IN/ME/BOOKINGS/BK-${b.code}/`, `https://tonite.in/book/done/${b.id}?paid=1`])
+      expect(await find(query), query).toMatchObject({ by: "code", phone: null, guests: [{ id: b.id }] });
+    for (const query of [`+91 ${u.phone.slice(0, 5)} ${u.phone.slice(5)}`, `0${u.phone}`, `91-${u.phone}`])
+      expect(await find(query), query).toMatchObject({ by: "phone", phone: u.phone, guests: [{ id: b.id }] });
+    // A well-formed ID that isn't one: nobody, by code.
+    expect(await find("LCLZZZZZZ")).toEqual({ by: "code", guests: [], cards: [], phone: null });
+    expect(await refusal(find("hello there"))).toMatchObject({ status: 400, message: LOOKUP_HINT });
+    expect(await refusal(find(`https://evil.example/${b.code}`))).toMatchObject({ status: 400, message: LOOKUP_HINT });
   });
 });
 
