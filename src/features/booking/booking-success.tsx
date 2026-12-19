@@ -8,6 +8,7 @@ import { useDraftStore } from "@/stores/booking-draft";
 import { formatINR } from "@/lib/pricing";
 import { JoinClubCard } from "@/components/club/join-club";
 import { TicketActions, TicketCard } from "./ticket";
+import { venueTba } from "@/lib/source-terms";
 
 function Check() {
   return (
@@ -27,7 +28,8 @@ function Check() {
 }
 
 /** `clubMember`: already in tonite membership, so the join card is not shown. */
-export function BookingSuccess({ booking, clubMember = true }: { booking: BookingView; clubMember?: boolean }) {
+/** `sentBy`: what really goes out for this booking (the page works it out from the configured providers). */
+export function BookingSuccess({ booking, clubMember = true, sentBy = { email: false, text: false } }: { booking: BookingView; clubMember?: boolean; sentBy?: { email: boolean; text: boolean } }) {
   // The draft for this listing is done with.
   useEffect(() => {
     const key = booking.listingId ? `e:${booking.listingId}` : `v:${booking.venueId}`;
@@ -35,7 +37,11 @@ export function BookingSuccess({ booking, clubMember = true }: { booking: Bookin
   }, [booking.listingId, booking.venueId]);
 
   const requested = booking.status === "requested";
-  const channels = booking.attendee?.email ? "SMS, WhatsApp & email" : "SMS & WhatsApp";
+  const what = booking.kind === "venue" ? "booking" : "ticket";
+  const tba = venueTba(booking.venueName);
+  const sent = [sentBy.email && booking.attendee?.email ? `emailed your ${what} to ${booking.attendee.email}` : null, sentBy.text ? "texted you the details" : null].filter(Boolean).join(" and ");
+  const lead = tba ? `Your spot is reserved. The venue isn't announced yet; we'll update your ${what} when it is.` : `Your spot is reserved. Your ${what} is below with the venue and entry time.`;
+  const after = sent ? ` We've ${sent}. It's also saved in My bookings.` : ` It's saved in My bookings, so you can open it anytime.`;
   const atVenue = booking.dueAtVenue && (booking.amountDue ?? 0) > 0;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-[20px] px-5 pb-7 pt-7">
@@ -45,8 +51,8 @@ export function BookingSuccess({ booking, clubMember = true }: { booking: Bookin
           <h1 className="font-display text-[30px] font-medium leading-tight">{requested ? "Request sent." : "You\u2019re booked."}</h1>
           <p className="mt-1 text-sm text-muted">
             {requested
-              ? "The host will confirm shortly. We'll text you."
-              : `Your spot is reserved. The venue and when to arrive are on your ${booking.kind === "venue" ? "booking" : "ticket"} below, and we've sent ${booking.kind === "venue" ? "it" : "your tickets"} by ${channels}.`}
+              ? "The host will confirm shortly. You'll see their answer in My bookings and your inbox."
+              : lead + after}
           </p>
           {atVenue && (
             <p className="mt-2 text-sm font-semibold text-urgent">

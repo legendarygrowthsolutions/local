@@ -10,7 +10,7 @@ export default async function CouponsPage() {
   await requireAdminPage();
   const [coupons, cities] = await Promise.all([listCouponsAdmin(), repo.cities.listAll()]);
   return (
-    <AdminPage title="Coupons" sub="Discount codes guests enter at checkout. Limit them by city, dates, order value and how many times they can be used." wide>
+    <AdminPage title="Coupons" sub="Codes guests type at checkout. Limit them by city, dates, order value and number of uses. Price cuts that need no code live in Discounts." wide>
       <CouponManager coupons={coupons} cities={cities.map((c) => ({ id: c.id, name: c.name }))} />
     </AdminPage>
   );

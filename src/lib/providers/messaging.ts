@@ -118,6 +118,13 @@ export interface Delivery {
   body: string;
 }
 
+/** Whether booking messages of this kind actually go out by text with the configured provider (apitxt sends login codes only). */
+export function textsBookingMessages(kind: MessageKind, provider = smsProvider()): boolean {
+  if (provider === "dev" || provider === "twilio") return true;
+  if (provider === "msg91") return !!templates(process.env.MSG91_TEMPLATES)[kind];
+  return false;
+}
+
 /**
  * Send one booking message. Throws ServiceError(502) when the provider refused; returns `skipped`
  * when nothing can be sent (no provider in production, or MSG91 without a DLT template for this kind).

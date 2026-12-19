@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { ListingCard as Card } from "@/contracts";
-import { featuredMeta } from "@/components/listing/featured-meta";
 import { Cover } from "@/components/ui/cover";
 import { CategoryIcon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -67,10 +66,10 @@ export function HeroCarousel({ slides, featured }: { slides: Card[]; featured: b
               </button>
             ))}
           </div>
-          <button aria-label="Previous slide" onClick={() => api?.scrollPrev()} className={cn(ROUND, "absolute -left-4 top-1/2 -mt-5 max-md:hidden")}>
+          <button aria-label="Previous slide" onClick={() => api?.scrollPrev()} className={cn(ROUND, "absolute bottom-4 right-[4.5rem] size-10 max-md:hidden")}>
             <ArrowLeft className="size-5" strokeWidth={2.4} aria-hidden />
           </button>
-          <button aria-label="Next slide" onClick={() => api?.scrollNext()} className={cn(ROUND, "absolute -right-4 top-1/2 -mt-5 max-md:hidden")}>
+          <button aria-label="Next slide" onClick={() => api?.scrollNext()} className={cn(ROUND, "absolute bottom-4 right-4 size-10 max-md:hidden")}>
             <ArrowRight className="size-5" strokeWidth={2.4} aria-hidden />
           </button>
         </>
@@ -122,7 +121,11 @@ function Slide({ card: c, i, featured, label }: { card: Card; i: number; feature
           >
             {c.title}
           </h2>
-          <p className="line-clamp-2 text-[15px] font-semibold opacity-80">{featuredMeta(c)}</p>
+          {/* When and where can clamp; the price gets its own line so it is never cut off. */}
+          <div className="flex flex-col gap-0.5">
+            <p className="line-clamp-2 text-[15px] font-semibold opacity-80">{[c.whenLabel, c.areaName].filter(Boolean).join(" · ")}</p>
+            <p className="text-[15px] font-bold">{c.priceFrom === null ? "Free" : `from ${c.priceLabel.replace(" onwards", "")}`}</p>
+          </div>
           <span className="mt-1 inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border-2 border-plum bg-plum px-4 text-[15px] font-semibold text-cream shadow-[4px_4px_0_rgb(71_9_55/0.3)] transition-transform duration-150 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5">
             {cta} <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
           </span>

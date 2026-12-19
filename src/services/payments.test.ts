@@ -26,7 +26,7 @@ const sign = (secret: string, data: string) => createHmac("sha256", secret).upda
 /** A tiny fake of the Razorpay API, driven through fetch. */
 const gw = {
   orders: new Map<string, { amount: number; account: string }>(),
-  payments: new Map<string, { id: string; order_id: string; amount: number; currency: string; status: string; method: string }>(),
+  payments: new Map<string, { id: string; order_id: string; amount: number; currency: string; status: string; method: string; fee?: number }>(),
   refunds: [] as { payment: string; amount: number; account?: string }[],
   failRefunds: false,
   calls: [] as string[],
@@ -66,9 +66,9 @@ const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
 });
 
 /** What a guest's browser would do: pay in the Razorpay sheet, then hand us the signed result. */
-function payInSheet(orderId: string, status: "authorized" | "captured" | "failed" = "authorized", amount?: number, secret = SECRET) {
+function payInSheet(orderId: string, status: "authorized" | "captured" | "failed" = "authorized", amount?: number, secret = SECRET, fee?: number) {
   const id = `pay_${++n}`;
-  gw.payments.set(id, { id, order_id: orderId, amount: amount ?? gw.orders.get(orderId)!.amount, currency: "INR", status, method: "upi" });
+  gw.payments.set(id, { id, order_id: orderId, amount: amount ?? gw.orders.get(orderId)!.amount, currency: "INR", status, method: "upi", ...(fee === undefined ? {} : { fee }) });
   return { razorpayOrderId: orderId, razorpayPaymentId: id, razorpaySignature: sign(secret, `${orderId}|${id}`) };
 }
 
@@ -162,6 +162,23 @@ describe("Razorpay checkout", () => {
     expect(await handleRazorpayWebhook(body, sign(HOOK, body))).toEqual({ outcome: "refunded" });
     expect(gw.refunds).toEqual([{ payment: paid.razorpayPaymentId, amount: Math.round(b.price.total * 100) }]);
     expect((await repo.bookings.byId(b.id))!.status).toBe("expired");
+  });
+});
+
+describe("an account that passes Razorpay's fee on to the buyer", () => {
+  it("confirms a payment of the order amount plus Razorpay's fee, and still refuses any other amount", async () => {
+    const { u, b } = await heldBooking();
+    const order = await startCheckout(u.id, b.id);
+    // ₹3 fee on top, as Razorpay reports it: amount = order + fee.
+    const r = await payBooking(u.id, b.id, payInSheet(order.orderId, "captured", order.amount + 300, SECRET, 300));
+    expect(r).toMatchObject({ outcome: "success", booking: { status: "confirmed" } });
+
+    const other = await heldBooking();
+    const o2 = await startCheckout(other.u.id, other.b.id);
+    // More than the order with no fee to explain it, or a "fee" that doesn't add up: refused.
+    expect(await err(payBooking(other.u.id, other.b.id, payInSheet(o2.orderId, "captured", o2.amount + 300)))).toMatchObject({ status: 400, code: "payment_mismatch" });
+    expect(await err(payBooking(other.u.id, other.b.id, payInSheet(o2.orderId, "captured", o2.amount + 500, SECRET, 300)))).toMatchObject({ status: 400, code: "payment_mismatch" });
+    expect((await repo.bookings.byId(other.b.id))!.status).not.toBe("confirmed");
   });
 });
 

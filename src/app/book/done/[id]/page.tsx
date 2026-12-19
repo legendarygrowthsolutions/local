@@ -7,6 +7,8 @@ import { BookingSuccess } from "@/features/booking/booking-success";
 import { clubStatus } from "@/services/club";
 import { realId } from "@/lib/url-id-server";
 import { urlId } from "@/lib/url-id";
+import { emailProvider } from "@/lib/providers/email";
+import { textsBookingMessages } from "@/lib/providers/messaging";
 
 export const metadata: Metadata = { title: "You're booked." };
 
@@ -17,5 +19,7 @@ export default async function DonePage({ params }: { params: Promise<{ id: strin
   const booking = await or404(getMyBooking(user.id, id));
   if (booking.status === "held" || booking.status === "pending_payment") redirect(`/book/pay/${urlId(id)}`);
   const { member } = await clubStatus(user.id);
-  return <BookingSuccess booking={booking} clubMember={member} />;
+  // Say only what really goes out: email through Resend when an address was given, a text only where the provider sends booking messages.
+  const sentBy = { email: emailProvider() !== "none" && !!booking.attendee?.email, text: textsBookingMessages("guest_confirmed") };
+  return <BookingSuccess booking={booking} clubMember={member} sentBy={sentBy} />;
 }

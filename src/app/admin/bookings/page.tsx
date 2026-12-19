@@ -56,43 +56,55 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
           Search
         </button>
       </form>
-      <p className="text-sm text-muted">{data.total.toLocaleString("en-IN")} bookings</p>
+      <p className="text-sm text-muted">
+        {data.total.toLocaleString("en-IN")} {data.total === 1 ? "booking" : "bookings"} · newest first
+      </p>
       {data.items.length === 0 ? (
         <EmptyState title="No bookings match" />
       ) : (
         <div className="overflow-x-auto rounded-[20px] border border-line bg-surface">
-          <table className="w-full min-w-[960px] text-sm">
+          {/* Fits ~700px without scrolling; if it must scroll, Status and Cancel stay pinned on the right. */}
+          <table className="w-full min-w-[680px] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs text-muted">
                 <th className="px-4 py-3 font-semibold">Booking</th>
                 <th className="px-3 py-3 font-semibold">Customer</th>
-                <th className="px-3 py-3 font-semibold">When</th>
-                <th className="px-3 py-3 font-semibold">Ticket value</th>
-                <th className="px-3 py-3 font-semibold">Fees</th>
-                <th className="px-3 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3" />
+                <th className="px-3 py-3 font-semibold">Booked</th>
+                <th className="px-3 py-3 text-right font-semibold">Paid</th>
+                <th className="sticky right-0 bg-surface px-4 py-3 font-semibold">Status</th>
               </tr>
             </thead>
             <tbody>
               {data.items.map((b) => (
-                <tr key={b.id} className="border-b border-line last:border-0">
-                  <td className="max-w-72 px-4 py-3">
-                    <p className="truncate font-semibold">{b.title}</p>
-                    <p className="truncate text-xs text-muted">
+                <tr key={b.id} className="border-b border-line align-top last:border-0">
+                  <td className="min-w-48 px-4 py-3">
+                    <p className="font-semibold leading-snug">{b.title}</p>
+                    <p className="mt-0.5 text-xs text-muted">
                       <span className="font-mono">{b.code}</span> · {b.venueName} · {b.city}
                     </p>
                   </td>
                   <td className="px-3 py-3">
                     <p className="font-medium">{b.customer}</p>
-                    <p className="text-xs text-muted">+91 {b.phone}</p>
+                    {b.phone && <p className="whitespace-nowrap text-xs text-muted">+91 {b.phone}</p>}
                   </td>
-                  <td className="px-3 py-3 text-ink-2">{formatWhen(b.startsAt)}</td>
-                  <td className="px-3 py-3 tabular-nums">{formatINR(b.ticketValue, { free: "Free" })}</td>
-                  <td className="px-3 py-3 tabular-nums text-muted">{b.fees ? formatINR(b.fees) : "Nil"}</td>
                   <td className="px-3 py-3">
-                    <BookingStatusPill status={b.status} />
+                    <p className="whitespace-nowrap text-ink-2">{formatWhen(b.createdAt)}</p>
+                    <p className="whitespace-nowrap text-xs text-muted">For {formatWhen(b.startsAt)}</p>
                   </td>
-                  <td className="px-4 py-3 text-right">{["confirmed", "requested", "checked_in"].includes(b.status) && <RefundButton id={b.id} code={b.code} ticketValue={b.ticketValue} />}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">
+                    <p className="whitespace-nowrap">{formatINR(b.ticketValue, { free: "Free" })}</p>
+                    <p className="whitespace-nowrap text-xs text-muted">{b.fees ? `+ ${formatINR(b.fees)} fees` : "No fees"}</p>
+                  </td>
+                  <td className="sticky right-0 bg-surface px-4 py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <BookingStatusPill status={b.status} />
+                      {["confirmed", "requested", "checked_in"].includes(b.status) && (
+                        <div className="-ml-3">
+                          <RefundButton id={b.id} code={b.code} ticketValue={b.ticketValue} />
+                        </div>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

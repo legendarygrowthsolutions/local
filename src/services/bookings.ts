@@ -1,6 +1,7 @@
 import "server-only";
 import { bookingSeller } from "./seller";
 import { comingSoon, eventOnSale } from "@/lib/site-mode";
+import { isFromElsewhere, sourcePolicy } from "@/lib/source-terms";
 import { isPayAtVenue, NO_SHOW_LIMIT, termsToAccept, type Booking, type Entitlement, type HoldRequest, type Listing, type PayRequest, type RescheduleRequest, type Session, type TicketType } from "@/contracts";
 import { repo } from "@/repositories";
 import { computePrice, couponAmount, formatINR } from "@/lib/pricing";
@@ -318,6 +319,8 @@ export async function cancelQuote(b: Booking, now = new Date()): Promise<CancelQ
     const via = b.soldVia?.trim();
     return { allowed: false, refundAmount: 0, refundPct: 0, reason: `The organiser added this booking${via ? ` (sold via ${via})` : ""}. To cancel it or ask for a refund, contact them.` };
   }
+  // An event shown from another platform: its own terms apply, not a tonite booking type's policy.
+  if (isFromElsewhere(listing)) return { allowed: false, refundAmount: 0, refundPct: 0, reason: `${sourcePolicy(listing!.thingsToKnow)} To ask about a refund, contact support.` };
   if (isPayAtVenue(b)) {
     // Nothing came through the gateway, so there's nothing to refund; the policy window still applies.
     if (policy.policy !== "none" && hoursLeft < policy.hoursBefore) return { allowed: false, refundAmount: 0, refundPct: 0, reason: `Cancellations close ${policy.hoursBefore} h before the start` };
@@ -378,6 +381,7 @@ export async function rescheduleQuote(b: Booking, now = new Date()): Promise<Res
   const host = target ? await repo.hosts.byId(target.hostId) : null;
   const tpl = target ? await repo.templates.byId(target.templateId) : null;
   if (!target || !host || !tpl) return none("This booking can't be moved");
+  if (b.listingId && isFromElsewhere(target)) return none("Changes to this booking follow the organiser's terms. Contact support to ask.");
   if (b.listingId && isFestival(target as Listing)) return none(FESTIVAL_FIXED_DAYS);
   const policy = effectiveReschedule(host, tpl);
   const pol = { hoursBefore: policy.hoursBefore, maxTimes: policy.maxTimes };

@@ -10,58 +10,96 @@ import { Wordmark } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn, SITE_NAME } from "@/lib/utils";
 
-// Wireframes 21–22 order and labels.
-const NAV: { href: string; label: string; badge?: "hosts" | "listings" | "reviews"; exact?: boolean }[] = [
-  { href: "/admin", label: "Overview", exact: true },
-  { href: "/admin/hosts", label: "Host applications", badge: "hosts" },
-  { href: "/admin/listings", label: "Listing moderation", badge: "listings" },
-  { href: "/admin/templates", label: "Journey templates" },
-  { href: "/admin/categories", label: "Categories & tags" },
-  { href: "/admin/cities", label: "Cities & areas" },
-  { href: "/admin/bookings", label: "Bookings & refunds" },
-  { href: "/admin/users", label: "Users" },
-  { href: "/admin/payouts", label: "Payouts & fees" },
-  { href: "/admin/coupons", label: "Coupons" },
-  { href: "/admin/discounts", label: "Discounts" },
-  { href: "/admin/broadcasts", label: "Broadcasts" },
-  { href: "/admin/homepage", label: "Homepage & banners" },
-  { href: "/admin/guides", label: "City guides" },
-  { href: "/admin/blog", label: "Blog" },
-  { href: "/admin/events", label: "Event sync" },
-  { href: "/admin/places", label: "Places" },
-  { href: "/admin/claims", label: "Business claims" },
-  { href: "/admin/imports", label: "Imports" },
-  { href: "/admin/reviews", label: "Reviews & ratings", badge: "reviews" },
+type NavItem = { href: string; label: string; badge?: "hosts" | "listings" | "reviews"; exact?: boolean; hint?: string };
+
+// Grouped so the list scans in sections, like the host console's "Account" group.
+const NAV: { label?: string; items: NavItem[] }[] = [
+  { items: [{ href: "/admin", label: "Overview", exact: true }] },
+  {
+    label: "Approvals",
+    items: [
+      { href: "/admin/hosts", label: "Host applications", badge: "hosts" },
+      { href: "/admin/listings", label: "Listing moderation", badge: "listings" },
+      { href: "/admin/claims", label: "Business claims" },
+      { href: "/admin/reviews", label: "Reviews & ratings", badge: "reviews" },
+    ],
+  },
+  {
+    label: "Sales",
+    items: [
+      { href: "/admin/bookings", label: "Bookings & refunds" },
+      { href: "/admin/payouts", label: "Payouts & fees" },
+      { href: "/admin/coupons", label: "Coupons", hint: "Codes guests type at checkout" },
+      { href: "/admin/discounts", label: "Discounts", hint: "Applied on their own, no code needed" },
+    ],
+  },
+  {
+    label: "People",
+    items: [
+      { href: "/admin/users", label: "Users" },
+      { href: "/admin/broadcasts", label: "Broadcasts" },
+    ],
+  },
+  {
+    label: "Content",
+    items: [
+      { href: "/admin/homepage", label: "Homepage & banners" },
+      { href: "/admin/guides", label: "City guides" },
+      { href: "/admin/blog", label: "Blog" },
+      { href: "/admin/places", label: "Places" },
+    ],
+  },
+  {
+    label: "Data",
+    items: [
+      { href: "/admin/events", label: "Event sync" },
+      { href: "/admin/imports", label: "Imports" },
+    ],
+  },
+  {
+    label: "Setup",
+    items: [
+      { href: "/admin/templates", label: "Journey templates" },
+      { href: "/admin/categories", label: "Categories & tags" },
+      { href: "/admin/cities", label: "Cities & areas" },
+    ],
+  },
 ];
 
 type Badges = { hosts: number; listings: number; reviews?: number };
 
 function AdminNav({ badges, pathname, onNav }: { badges: Badges; pathname: string; onNav?: () => void }) {
-  const active = (n: (typeof NAV)[number]) => (n.exact ? pathname === n.href : pathname.startsWith(n.href));
+  const active = (n: NavItem) => (n.exact ? pathname === n.href : pathname.startsWith(n.href));
   return (
     <nav aria-label="Superadmin" className="flex flex-col gap-0.5">
-      {NAV.map((n) => {
-        const on = active(n);
-        const count = n.badge ? badges[n.badge] ?? 0 : 0;
-        return (
-          <Link
-            key={n.href}
-            href={n.href}
-            onClick={onNav}
-            aria-current={on ? "page" : undefined}
-            className={cn("relative flex h-10 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors", on ? "text-spark-ink" : "text-feature-muted hover:bg-white/6 hover:text-white")}
-          >
-            {on && <m.span layoutId="admin-nav" className="absolute inset-0 rounded-lg bg-spark" />}
-            <span className="relative flex-1">{n.label}</span>
-            {count > 0 && (
-              <span className={cn("relative rounded-full px-2 py-0.5 text-[11px] font-semibold", n.badge === "hosts" ? "bg-cream text-plum" : on ? "bg-plum/15 text-spark-ink" : "bg-white/12 text-white")}>
-                {count}
-                <span className="sr-only"> waiting</span>
-              </span>
-            )}
-          </Link>
-        );
-      })}
+      {NAV.map((g, gi) => (
+        <div key={g.label ?? gi} role={g.label ? "group" : undefined} aria-label={g.label} className="flex flex-col gap-0.5">
+          {g.label && <p className="px-3 pt-4 pb-1 text-[11px] font-medium text-feature-muted">{g.label}</p>}
+          {g.items.map((n) => {
+            const on = active(n);
+            const count = n.badge ? badges[n.badge] ?? 0 : 0;
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                onClick={onNav}
+                title={n.hint}
+                aria-current={on ? "page" : undefined}
+                className={cn("relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors", on ? "text-spark-ink" : "text-feature-muted hover:bg-white/6 hover:text-white")}
+              >
+                {on && <m.span layoutId="admin-nav" className="absolute inset-0 rounded-lg bg-spark" />}
+                <span className="relative flex-1">{n.label}</span>
+                {count > 0 && (
+                  <span className={cn("relative rounded-full px-2 py-0.5 text-[11px] font-semibold", n.badge === "hosts" ? "bg-cream text-plum" : on ? "bg-plum/15 text-spark-ink" : "bg-white/12 text-white")}>
+                    {count}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 }
@@ -102,6 +140,9 @@ export function AdminShell({ badges, userName, children }: { badges: Badges; use
       <Sheet open={open} onOpenChange={setOpen} title="Superadmin" className="bg-feature text-white">
         <div className="pb-6">
           <AdminNav badges={badges} pathname={pathname} onNav={() => setOpen(false)} />
+          <Link href="/" onClick={() => setOpen(false)} className="mt-4 flex h-9 items-center gap-2 px-3 text-sm text-feature-muted hover:text-white">
+            <ExternalLink className="size-4" /> Open {SITE_NAME}
+          </Link>
         </div>
       </Sheet>
     </div>

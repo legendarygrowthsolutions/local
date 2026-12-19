@@ -35,7 +35,7 @@ export default async function AdminOverviewPage() {
         ))}
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi dark label="Ticket value sold · 30 days" value={<CountUp value={o.kpis.gmv30} format="inr" />} sub={`${o.kpis.bookings30} bookings`} />
+        <Kpi dark label="Ticket value sold · 30 days" value={<CountUp value={o.kpis.gmv30} format="inr" />} sub={`${o.kpis.bookings30} ${o.kpis.bookings30 === 1 ? "booking" : "bookings"}`} />
         <Kpi label="Convenience fees · 30 days" value={<CountUp value={o.kpis.fees30} format="inr" />} sub="Platform revenue, excl. GST" />
         <Kpi label="Bookings starting today" value={<CountUp value={o.kpis.bookingsToday} />} />
         <Kpi label="Live listings" value={<CountUp value={o.kpis.liveListings} />} sub={`${o.kpis.approvedHosts} hosts · ${o.kpis.users} users`} />
@@ -50,7 +50,7 @@ export default async function AdminOverviewPage() {
                     {c.city} {!c.active && <span className="ml-1 rounded bg-field px-1.5 py-0.5 text-[11px] font-medium text-muted">Inactive</span>}
                   </span>
                   <span className="tabular-nums text-muted">
-                    {formatINR(c.gmv)} · {c.bookings} bookings
+                    {formatINR(c.gmv)} · {c.bookings} {c.bookings === 1 ? "booking" : "bookings"}
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-field">

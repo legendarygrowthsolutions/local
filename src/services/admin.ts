@@ -310,7 +310,7 @@ export async function listModeration(tab: ModerationTab, opts: ModerationOpts = 
       featured: l.featuredRank !== null,
       reviewNote: l.reviewNote ?? null,
       createdAt: l.createdAt,
-      publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : `/${city(l.cityId)?.slug}/e/${l.slug}`) : null,
+      publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : city(l.cityId)?.active ? `/${city(l.cityId)!.slug}/e/${l.slug}` : null) : null,
       checks: [
         { label: "Host approved", ok: host?.status === "approved" },
         { label: paid ? "Paid tickets: host KYC verified" : "Free listing (no KYC needed)", ok: !paid || host?.kycStatus === "verified" },
@@ -357,7 +357,7 @@ export async function listModeration(tab: ModerationTab, opts: ModerationOpts = 
       featured: v.featuredRank !== null,
       reviewNote: v.reviewNote ?? null,
       createdAt: "",
-      publicHref: v.status === "live" ? `/${city(v.cityId)?.slug}/v/${v.slug}` : null,
+      publicHref: v.status === "live" && city(v.cityId)?.active ? `/${city(v.cityId)!.slug}/v/${v.slug}` : null,
       checks: [
         { label: "Host approved", ok: host?.status === "approved" },
         { label: paid ? "Paid slots: host KYC verified" : "Free courts", ok: !paid || host?.kycStatus === "verified" },

@@ -73,7 +73,8 @@ export default async function MePage() {
 
       <div className="flex flex-col gap-[20px] lg:grid lg:grid-cols-2 lg:items-start lg:gap-5">
         <nav aria-label="Preferences" className="overflow-hidden rounded-[20px] border border-line bg-surface">
-          <Link href="/me/inbox" className={item}>
+          {/* Inbox, Saved and Notification settings are in the sidebar on wide screens, so they show here on phones only. */}
+          <Link href="/me/inbox" className={`${item} lg:hidden`}>
             Inbox
             {unread > 0 && (
               <span className="ml-auto grid h-[22px] min-w-[22px] place-items-center rounded-full bg-brand px-1.5 text-xs font-semibold text-surface">
@@ -85,13 +86,13 @@ export default async function MePage() {
           <Link href={`/city?next=/${city?.slug ?? ""}`} className={item}>
             City<span className="ml-auto text-[13px] text-muted">{city?.name ?? "Choose"}</span>
           </Link>
-          <Link href="/me/saved" className={item}>
-            Saved experiences
+          <Link href="/me/saved" className={`${item} lg:hidden`}>
+            Saved
           </Link>
           <Link href="/me/edit" className={item}>
             Interests<span className="ml-auto max-w-[60%] truncate text-[13px] text-muted">{interests.length ? interests.join(", ") : "Add some"}</span>
           </Link>
-          <Link href="/me/notifications" className={item}>
+          <Link href="/me/notifications" className={`${item} lg:hidden`}>
             Notification settings
           </Link>
           <Link href="/join" className={item}>

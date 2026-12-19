@@ -24,6 +24,12 @@ export interface RazorpayPayment {
   currency: string;
   status: "created" | "authorized" | "captured" | "refunded" | "failed";
   method?: string;
+  /**
+   * Razorpay's fee on this payment, in paise, GST included (`tax` is that GST). When the account passes the fee on to
+   * the buyer ("customer fee bearer"), `amount` is the order amount plus this fee.
+   */
+  fee?: number | null;
+  tax?: number | null;
 }
 
 /** One Razorpay account's credentials: the platform's (from env) or a host's own. */

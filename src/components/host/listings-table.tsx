@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 import { ListingStatus } from "./bits";
 import { urlId } from "@/lib/url-id";
 
+// Listing gets the spare width; the rest are just wide enough for their values.
+const COLS = "md:grid-cols-[minmax(0,1fr)_104px_104px_112px_88px]";
+
 const FILTERS = [
   { id: "all", label: "All" },
   { id: "live", label: "Live" },
@@ -52,9 +55,8 @@ export function ListingsTable({ initial, money, canEdit, canSetup }: { initial: 
         />
       ) : (
         <div className="overflow-hidden rounded-[20px] border border-line bg-surface">
-          <div className="hidden grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_124px] gap-4 border-b border-line px-5 py-3 text-xs font-medium text-muted md:grid">
+          <div className={cn("hidden gap-4 border-b border-line px-5 py-3 text-xs font-medium text-muted md:grid", COLS)}>
             <span>Listing</span>
-            <span>Booking type</span>
             <span>Sold</span>
             <span>{money ? "Revenue" : ""}</span>
             <span>Status</span>
@@ -62,17 +64,21 @@ export function ListingsTable({ initial, money, canEdit, canSetup }: { initial: 
           </div>
           <ul className="divide-y divide-line">
             {rows.map((r, i) => (
-              <m.li key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.02 } }} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 md:grid-cols-[minmax(0,1.6fr)_1fr_110px_110px_100px_124px] md:px-5">
+              <m.li key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.02 } }} className={cn("grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 md:px-5", COLS)}>
                 <div className="min-w-0">
                   {r.kind === "event" ? (
                     // The event workspace: its bookings, check-in, reports, discounts and event tools.
-                    <Link href={`/host/listings/${urlId(r.id)}`} className="block truncate font-semibold underline-offset-2 hover:underline">
+                    <Link href={`/host/listings/${urlId(r.id)}`} title={r.title} className="line-clamp-2 font-semibold underline-offset-2 hover:underline">
                       {r.title}
                     </Link>
                   ) : (
-                    <p className="truncate font-semibold">{r.title}</p>
+                    <p title={r.title} className="line-clamp-2 font-semibold">
+                      {r.title}
+                    </p>
                   )}
-                  <p className="truncate text-sm text-muted">{r.whenLabel}</p>
+                  <p className="text-sm text-muted">
+                    {r.typeLabel} · {r.whenLabel}
+                  </p>
                   {r.pendingReview && <p className="mt-1 text-xs font-semibold text-warn">Edit in review · guests see the live version</p>}
                   {r.status === "rejected" && r.reviewNote && (
                     <p className="mt-1 flex items-start gap-1.5 text-sm text-danger">
@@ -80,7 +86,6 @@ export function ListingsTable({ initial, money, canEdit, canSetup }: { initial: 
                     </p>
                   )}
                 </div>
-                <span className="text-sm text-ink-2 max-md:hidden">{r.templateName}</span>
                 <span className="text-sm tabular-nums max-md:hidden">{r.soldLabel}</span>
                 <span className="text-sm tabular-nums max-md:hidden">{r.revenue === null ? "" : formatINR(r.revenue)}</span>
                 <span className="justify-self-end md:justify-self-start">
@@ -92,14 +97,14 @@ export function ListingsTable({ initial, money, canEdit, canSetup }: { initial: 
                     {r.revenue !== null && ` · ${formatINR(r.revenue)}`}
                   </span>
                   {r.publicHref && (
-                    <Link href={r.publicHref} target="_blank" className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`View ${r.title} on tonite`}>
+                    <Link href={r.publicHref} target="_blank" title="Open public page" className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`View ${r.title} on tonite`}>
                       <ExternalLink className="size-4" />
                     </Link>
                   )}
                   {r.eventTools && canSetup && (
                     <Link
                       href={r.eventTools.href}
-                      title={r.eventTools.on ? "Event tools (on)" : "Event tools: per-day entry, add-ons, passes, tap cards, booths and staff"}
+                      title={r.eventTools.on ? "Event tools (on)" : "Event tools: day passes, tap cards, booths and staff"}
                       className={cn("flex h-9 items-center justify-center gap-1.5 rounded-lg max-md:px-2.5 md:w-9", r.eventTools.on ? "bg-tint text-brand-ink hover:bg-tint-hover" : "max-md:border max-md:border-line-strong hover:bg-field")}
                       aria-label={`Event tools for ${r.title}${r.eventTools.on ? " (on)" : ""}`}
                     >
@@ -108,7 +113,7 @@ export function ListingsTable({ initial, money, canEdit, canSetup }: { initial: 
                     </Link>
                   )}
                   {canEdit && (
-                    <Link href={r.editHref} className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${r.title}`}>
+                    <Link href={r.editHref} title="Edit listing" className="grid size-9 place-items-center rounded-lg hover:bg-field" aria-label={`Edit ${r.title}`}>
                       <Pencil className="size-4" />
                     </Link>
                   )}

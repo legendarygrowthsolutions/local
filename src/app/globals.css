@@ -235,6 +235,12 @@
   transform: translate(-1px, -1px);
   box-shadow: 5px 5px 0 var(--v2-btn-shadow);
 }
+/* Disabled: flat, with no shadow, so it doesn't look ready to press. */
+[data-design="v2"] [data-btn]:disabled {
+  box-shadow: none;
+  border-color: transparent;
+  cursor: not-allowed;
+}
 [data-design="v2"] [data-btn]:active:not(:disabled) {
   transform: translate(2px, 2px);
   box-shadow: none;

@@ -17,6 +17,13 @@ function greeting(now = new Date()) {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
+/** The Next payout tile's line: waiting on the host's details, overdue, or the due date. */
+function payoutSub(next: { date: string; overdue: boolean; needsAccount: boolean } | null) {
+  if (!next) return "No payout scheduled";
+  if (next.needsAccount) return "Add payout details to get paid";
+  return next.overdue ? `Overdue since ${formatDate(next.date).split(", ")[1]}` : formatDate(next.date);
+}
+
 /** Wireframe 19 */
 export default async function HostOverview({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const ctx = await requireHostPage("/host");
@@ -66,7 +73,9 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
         )}
         <Kpi label="Listing views" value={<CountUp value={d.week.views} />} trend={d.week.viewsTrend} />
         {ctx.perms.has("payouts") ? (
-          <Kpi dark label="Next payout" value={<CountUp value={d.kpis.nextPayout?.amount ?? 0} format="inr" />} sub={d.kpis.nextPayout ? formatDate(d.kpis.nextPayout.date) : "No payout scheduled"} />
+          <Link href="/host/payouts" className="grid rounded-2xl">
+            <Kpi dark label="Next payout" value={<CountUp value={d.kpis.nextPayout?.amount ?? 0} format="inr" />} sub={payoutSub(d.kpis.nextPayout)} />
+          </Link>
         ) : (
           <Kpi dark label="Waiting for review" value={d.pendingReview} sub="Listings sent to the tonite team" />
         )}
@@ -107,7 +116,7 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
                         {l.title}
                       </Link>
                     </td>
-                    <td className="px-3 py-3.5">{l.templateName}</td>
+                    <td className="px-3 py-3.5 text-ink-2">{l.typeLabel}</td>
                     <td className="px-3 py-3.5">{l.whenLabel}</td>
                     <td className="px-3 py-3.5">
                       {pctSold !== null ? (

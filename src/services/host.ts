@@ -19,7 +19,7 @@ import { ServiceError, badRequest, conflict, notFound } from "./errors";
 import { assertCan, assertCanAny, can, permissionsFor } from "./host-permissions";
 import { hostSlugFrom, slugify, uniqueSlug } from "@/lib/slug";
 // From the file, not the folder's index: festival/setup imports this module.
-import { bumpOpsVersion, isFestival } from "./festival/config";
+import { bumpOpsVersion, eventToolsApply, isFestival } from "./festival/config";
 import { bookingsForPhone, readLookup } from "./lookup";
 import { LOOKUP_HINT, readQuery } from "@/lib/ops/lookup";
 import { queueReviewAlert } from "./review-emails";
@@ -186,6 +186,8 @@ export interface HostListingRow {
   status: Listing["status"];
   whenLabel: string;
   templateName: string;
+  /** The booking type in a host's words ("Tickets", "Timed entry"), not the template's internal name. */
+  typeLabel: string;
   sold: number;
   capacity: number;
   soldLabel: string;
@@ -235,6 +237,24 @@ export interface HostBookingRow {
 
 const targets = hostTargets;
 
+/** A short, plain name for how a listing is booked, for host tables. */
+export function bookingTypeLabel(tpl: Pick<JourneyTemplate, "bookingMode" | "schedule"> | undefined): string {
+  switch (tpl?.bookingMode) {
+    case "none":
+      return "Free listing";
+    case "rsvp":
+      return "Free RSVP";
+    case "registration":
+      return "Team entry";
+    case "slot":
+      return "Court booking";
+    case "ticketed":
+      return tpl.schedule === "date_range" ? "Timed entry" : tpl.schedule === "multi_day" ? "Multi-day tickets" : tpl.schedule === "recurring" ? "Tickets, many dates" : "Tickets";
+    default:
+      return "Listing";
+  }
+}
+
 export function bookingRow(ctx: HostContext, b: Booking, now: Date): HostBookingRow {
   return {
     id: b.id,
@@ -273,6 +293,7 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
     repo.bookings.listForTargets(listings.map((l) => l.id), venues.map((v) => v.id)),
     repo.venues.resources(venues.map((v) => v.id)),
   ]);
+  // Only cities that are switched on have public pages (a hidden city's pages 404), so no link for the rest.
   const citySlug = (id: string) => cities.find((c) => c.id === id)?.slug ?? "";
   const rows: HostListingRow[] = [];
   for (const l of listings) {
@@ -295,15 +316,16 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
       status: ended ? "ended" : l.status,
       whenLabel: next ? (ls.length > 1 ? `${formatWhen(next.startsAt, now)} · ${ls.length} dates` : formatWhen(next.startsAt, now)) : "No dates",
       templateName: tpl.name,
+      typeLabel: bookingTypeLabel(tpl),
       sold,
       capacity,
-      soldLabel: tpl.bookingMode === "none" ? "Free listing" : capacity ? `${sold} / ${capacity}` : `${sold}`,
+      soldLabel: tpl.bookingMode === "none" ? "Not booked here" : capacity ? `${sold} / ${capacity}` : `${sold}`,
       revenue: money(ctx, lb.reduce((s, b) => s + b.price.subtotal - b.price.discount, 0)),
-      publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : `/${citySlug(l.cityId)}/e/${l.slug}`) : null,
+      publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : citySlug(l.cityId) ? `/${citySlug(l.cityId)}/e/${l.slug}` : null) : null,
       editHref: `/host/listings/${urlId(l.id)}/edit`,
       reviewNote: l.reviewNote ?? null,
       pendingReview: pending.has(l.id),
-      eventTools: l.festival || (tpl.bookingMode === "ticketed" && ls.length > 0) ? { href: `/host/listings/${urlId(l.id)}/festival`, on: isFestival(l) } : null,
+      eventTools: eventToolsApply(l, tpl.bookingMode, ls) ? { href: `/host/listings/${urlId(l.id)}/festival`, on: isFestival(l) } : null,
     });
   }
   const today = istParts(now).ymd;
@@ -325,11 +347,12 @@ export async function listHostListings(ctx: HostContext, now = new Date()): Prom
       status: v.status,
       whenLabel: `${vr.length} ${vr.length === 1 ? "court" : "courts"} · ${v.hoursLabel}`,
       templateName: templates.find((t) => t.id === v.templateId)?.name ?? "Court slots",
+      typeLabel: "Court booking",
       sold: weekB.length,
       capacity: Math.round(weeklyHours),
       soldLabel: `${weekB.length} this week`,
       revenue: money(ctx, vb.reduce((s, b) => s + b.price.subtotal - b.price.discount, 0)),
-      publicHref: v.status === "live" ? `/${citySlug(v.cityId)}/v/${v.slug}` : null,
+      publicHref: v.status === "live" && citySlug(v.cityId) ? `/${citySlug(v.cityId)}/v/${v.slug}` : null,
       editHref: `/host/listings/${urlId(v.id)}/edit`,
       reviewNote: v.reviewNote ?? null,
       pendingReview: pending.has(v.id),

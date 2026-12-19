@@ -9,7 +9,7 @@ export default async function AdminDiscountsPage() {
   const admin = await requireAdminPage();
   const view = await discountsView({ hostId: null, userId: admin.id });
   return (
-    <AdminPage title="Discounts" sub="Platform-wide discounts on tickets booked online, applied without a code: for everyone, for first-time customers, or for people tagged as members." wide>
+    <AdminPage title="Discounts" sub="Platform-wide price cuts that apply on their own, with no code: for everyone, first-time customers, or tagged members. Codes guests type at checkout live in Coupons." wide>
       <DiscountManager view={view} api="/api/admin/discounts" />
     </AdminPage>
   );

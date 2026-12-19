@@ -42,6 +42,12 @@ describe("event workspace tabs", () => {
     expect(await keys(owner, showId)).not.toContain("stats");
   });
 
+  it("hides Event tools for a one-night show, and offers them once it runs over two days", async () => {
+    expect(await keys(owner, showId)).not.toContain("setup");
+    const twoDays = (await makeListing({ listing: { hostId: D.hostId, title: "Weekend Fest", status: "live", templateId: "tpl_ticket_multi" }, sessionDays: [20, 21] })).listing.id;
+    expect(await keys(owner, twoDays)).toContain("setup");
+  });
+
   it("shows only the tabs a role allows", async () => {
     const boxOffice = await createTeamRole(owner, { name: "Box office", permissions: ["bookings", "record", "checkin"] });
     expect(await keys(await member({ roleId: boxOffice.id }), D.listingId)).toEqual(["bookings", "checkin"]);

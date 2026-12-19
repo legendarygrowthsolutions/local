@@ -132,7 +132,8 @@ function Shell() {
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-lg font-semibold leading-tight">{state.listing.title}</p>
-                  <p className="truncate text-sm text-muted">
+                  {/* Wraps rather than truncating: on a phone the staff name is the part that got cut. */}
+                  <p className="text-sm leading-snug text-muted">
                     <b className={today ? "text-brand-ink" : "text-warn"}>{today ? today.label : "Not an event day"}</b> · {state.me.name ?? "Staff"}{state.me.isManager ? " (manager)" : ""}
                   </p>
                 </div>

@@ -34,6 +34,17 @@ export function entryItemKeys(tickets: Pick<TicketType, "kind" | "itemKey">[]): 
 export const isFestival = (listing: Pick<Listing, "festival">) => festivalOf(listing) !== null;
 
 /**
+ * Whether to offer Event tools for a listing: one that already has them (on, or set up and switched off),
+ * or a ticketed event whose dates fall on more than one day. A one-night show doesn't need passes and booths.
+ * The page itself stays reachable either way.
+ */
+export function eventToolsApply(listing: Pick<Listing, "festival">, bookingMode: string | undefined, sessions: Pick<Session, "startsAt">[]) {
+  if (listing.festival) return true;
+  if (bookingMode !== "ticketed") return false;
+  return new Set(sessions.map((s) => fromISO(s.startsAt).ymd)).size > 1;
+}
+
+/**
  * Tell staff devices their prices / options may be stale (see "Stale prices" in contracts/festival).
  * Call after ANY change to ticket prices, counter prices, menu items, booths, wallet settings or
  * staff permissions, in the same transaction as the change. Returns the new version.

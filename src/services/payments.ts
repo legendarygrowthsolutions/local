@@ -87,7 +87,12 @@ export async function confirmCheckout(userId: string, id: string, r: { razorpayO
 export async function settle(rec: PaymentRecord, paymentId: string, now = new Date()): Promise<{ outcome: "success" | "failed" | "refunded"; booking: Booking }> {
   const razorpay = await gatewayForPayment(rec);
   const p = await razorpay.fetchPayment(paymentId);
-  if (p.order_id !== rec.orderId || p.amount !== toPaise(rec.amount) || p.currency !== "INR") throw badRequest("That payment doesn't match this booking", "payment_mismatch");
+  // The payment must be for this order and pay exactly its amount. An account set to pass Razorpay's fee on to the
+  // buyer charges the order amount plus that fee (e.g. ₹118 + ₹3 = ₹121), which Razorpay reports as `fee`.
+  const expected = toPaise(rec.amount);
+  const fee = typeof p.fee === "number" && p.fee > 0 && p.fee < p.amount ? p.fee : 0;
+  const paysOrder = p.amount === expected || p.amount - fee === expected;
+  if (p.order_id !== rec.orderId || !paysOrder || p.currency !== "INR") throw badRequest("That payment doesn't match this booking", "payment_mismatch");
 
   if (p.status === "failed") {
     await repo.transaction(async () => {

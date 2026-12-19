@@ -8,6 +8,7 @@ import { getListingDetail } from "@/services/discover";
 import { or404 } from "@/lib/or404";
 import { SaveButton } from "@/components/listing/save-button";
 import { ShareButton } from "@/components/listing/share-button";
+import { venueTba } from "@/lib/source-terms";
 import { About, directionsUrl, Fact, HostCard, MapCard, Pills, Section, ThingsToKnow } from "@/components/listing/detail-parts";
 import { DetailHero } from "@/components/listing/detail-hero";
 import { StickyCta } from "@/components/listing/sticky-cta";
@@ -85,6 +86,7 @@ export default async function EventPage({ params }: { params: Params }) {
   // The ticket list below is the one the listing was imported from, which may not be the cheapest platform.
   const primaryPlatform = externalBooking(listing.externalUrl, false)?.platform ?? null;
   const multi = sessions.length > 1;
+  const tba = venueTba(listing.venueName);
   // Workshops run in batches; shows, garba nights and day passes just have dates.
   const batches = d.category.slug === "workshops";
   const dateFact =
@@ -140,7 +142,7 @@ export default async function EventPage({ params }: { params: Params }) {
                 title={listing.venueName ?? listing.address ?? d.city.name}
                 sub={[d.area?.name, d.city.name].filter(Boolean).join(", ")}
                 action={
-                  listing.lat != null && listing.lng != null ? (
+                  listing.lat != null && listing.lng != null && !tba ? (
                   <Link href={directionsUrl(listing.lat, listing.lng)} target="_blank" rel="noopener noreferrer" className="flex-none text-[13px] font-semibold text-brand hover:underline">
                     Directions
                   </Link>
@@ -202,7 +204,9 @@ export default async function EventPage({ params }: { params: Params }) {
             )}
 
             <Section title="Location">
-              {listing.lat != null && listing.lng != null ? (
+              {tba ? (
+                <p className="text-sm text-muted">The organiser hasn&apos;t announced the venue yet. It will show here, and on your ticket, once they do.</p>
+              ) : listing.lat != null && listing.lng != null ? (
                 <MapCard lat={listing.lat} lng={listing.lng} label={listing.venueName ?? listing.address ?? ""} address={listing.address ?? ""} />
               ) : (
                 <p className="text-sm text-muted">{listing.address ?? "Location shared on booking"}</p>

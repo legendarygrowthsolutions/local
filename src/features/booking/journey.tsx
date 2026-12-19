@@ -32,6 +32,7 @@ import { TermsAgree } from "./terms-agree";
 import { draftKey, type JourneyTarget } from "./types";
 import { useDraftHydrated } from "./use-hydrated";
 import { urlId } from "@/lib/url-id";
+import { isFromElsewhere, sourcePolicy } from "@/lib/source-terms";
 
 /** `payDirect`: Razorpay's script URL when "Proceed to pay" should open Checkout here (no separate payment screen). */
 export function Journey({ target, payDirect = null }: { target: JourneyTarget; payDirect?: string | null }) {
@@ -248,7 +249,9 @@ function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect:
   const stepperAt = current.id === "select" ? 0 : 1;
 
   const policy =
-    tpl.cancellation.policy === "none"
+    target.kind === "e" && isFromElsewhere(target.detail.listing)
+      ? sourcePolicy(target.detail.listing.thingsToKnow)
+      : tpl.cancellation.policy === "none"
       ? "Non-refundable."
       : tpl.cancellation.policy === "full_until"
         ? `Free cancellation up to ${tpl.cancellation.hoursBefore} hours before the start. Fees are non-refundable.`
@@ -392,8 +395,17 @@ function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect:
             {fest && <p className="rounded-xl bg-field px-3 py-2 text-sm">{target.detail.card.whenLabel}</p>}
             {fest && showOrder && <FestivalBreakdown pick={fest.pick} cart={fest.cart} />}
             {fest && festProblem && current.id !== "review" && <p className="rounded-xl bg-danger-tint px-3 py-2 text-[13px] font-semibold text-danger">{festProblem}</p>}
+            <div className="flex items-baseline justify-between border-t border-line pt-4">
+              <span className="text-sm text-muted">{summary}</span>
+              {hint ? <span className="text-sm font-medium text-muted">{hint}</span> : <span className="text-2xl font-semibold">{total === null ? "-" : formatINR(total, { free: "Free" })}</span>}
+            </div>
+            <Button size="lg" block disabled={ctaDisabled} loading={ctaLoading} onClick={onCta} className="font-semibold">
+              {ctaLabel}
+            </Button>
+            {!hint && current.id !== "review" && total !== null && total > 0 && <p className="-mt-2 text-center text-xs text-muted">{tpl.fees.convenienceFeePct === 0 && tpl.fees.convenienceFeeFlat === 0 ? "No booking fee" : "Convenience fee and GST shown at review"}</p>}
+            {/* Below the button, so adding a ticket never moves the button out from under the cursor. */}
             {current.id !== "review" && target.kind === "e" && ticketSel && ticketSel.lines.length > 0 && (
-              <ul className="flex flex-col gap-1.5 text-sm">
+              <ul className="flex flex-col gap-1.5 border-t border-line pt-3 text-sm text-muted">
                 {ticketSel.lines.map((l) => (
                   <li key={l.t.id} className="flex justify-between gap-2">
                     <span>
@@ -404,14 +416,6 @@ function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect:
                 ))}
               </ul>
             )}
-            <div className="flex items-baseline justify-between border-t border-line pt-4">
-              <span className="text-sm text-muted">{summary}</span>
-              {hint ? <span className="text-sm font-medium text-muted">{hint}</span> : <span className="text-2xl font-semibold">{total === null ? "-" : formatINR(total, { free: "Free" })}</span>}
-            </div>
-            <Button size="lg" block disabled={ctaDisabled} loading={ctaLoading} onClick={onCta} className="font-semibold">
-              {ctaLabel}
-            </Button>
-            {!hint && current.id !== "review" && total !== null && total > 0 && <p className="-mt-2 text-center text-xs text-muted">{tpl.fees.convenienceFeePct === 0 && tpl.fees.convenienceFeeFlat === 0 ? "No booking fee" : "Convenience fee and GST shown at review"}</p>}
           </div>
         </aside>
       </div>

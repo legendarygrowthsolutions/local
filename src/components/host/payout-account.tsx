@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { Landmark, ShieldCheck } from "lucide-react";
@@ -9,12 +9,18 @@ import { api } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { formatINR } from "@/lib/pricing";
 
 type Draft = { method: "bank" | "upi"; holderName: string; accountNumber: string; confirmNumber: string; ifsc: string; bankName: string; upiId: string };
 const input = "h-12 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_4px_var(--color-tint)]";
 
-/** "Paid to" card on the payouts page, with a sheet to add or change where payouts go. */
-export function PayoutAccountCard({ label, holderName, kycStatus }: { label: string | null; holderName: string | null; kycStatus: string }) {
+const PayoutSheetContext = createContext<{ open: () => void } | null>(null);
+
+/**
+ * Holds the "Where should we pay you?" sheet for the payouts page, so both the "Paid to" card and the
+ * missing-details banner can open it.
+ */
+export function PayoutAccountProvider({ holderName, children }: { holderName: string | null; children: React.ReactNode }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const save = useMutation({
@@ -35,20 +41,11 @@ export function PayoutAccountCard({ label, holderName, kycStatus }: { label: str
     !!draft &&
     draft.holderName.trim().length >= 2 &&
     (draft.method === "upi" ? draft.upiId.includes("@") : draft.accountNumber.length >= 9 && draft.confirmNumber === draft.accountNumber && draft.ifsc.length === 11 && !!draft.bankName.trim());
+  const open = () => setDraft({ method: "bank", holderName: holderName ?? "", accountNumber: "", confirmNumber: "", ifsc: "", bankName: "", upiId: "" });
 
   return (
-    <div className="flex flex-col gap-1 rounded-[20px] border border-line bg-surface p-5">
-      <p className="text-xs font-medium text-muted">Paid to</p>
-      <p className="flex items-center gap-2 font-semibold">
-        <Landmark className="size-4 text-brand" /> {label ?? "No payout details yet"}
-      </p>
-      {holderName && <p className="text-xs text-muted">{holderName}</p>}
-      <p className="flex items-center gap-1.5 text-xs text-muted">
-        <ShieldCheck className={cn("size-3.5", kycStatus === "verified" ? "text-free" : "text-warn")} /> KYC {kycStatus === "verified" ? "verified" : kycStatus === "pending" ? "in review" : "not started"}
-      </p>
-      <Button size="sm" variant={label ? "secondary" : "primary"} className="mt-2 w-fit" onClick={() => setDraft({ method: "bank", holderName: holderName ?? "", accountNumber: "", confirmNumber: "", ifsc: "", bankName: "", upiId: "" })}>
-        {label ? "Change details" : "Add payout details"}
-      </Button>
+    <PayoutSheetContext.Provider value={{ open }}>
+      {children}
       <Sheet
         open={!!draft}
         onOpenChange={(o) => !o && setDraft(null)}
@@ -113,6 +110,49 @@ export function PayoutAccountCard({ label, holderName, kycStatus }: { label: str
           </div>
         )}
       </Sheet>
+    </PayoutSheetContext.Provider>
+  );
+}
+
+function useOpenPayoutSheet() {
+  const ctx = useContext(PayoutSheetContext);
+  if (!ctx) throw new Error("Wrap the payout account card in PayoutAccountProvider");
+  return ctx.open;
+}
+
+/** "Paid to" card on the payouts page. Opens the sheet to add or change where payouts go. */
+export function PayoutAccountCard({ label, holderName, kycStatus }: { label: string | null; holderName: string | null; kycStatus: string }) {
+  const open = useOpenPayoutSheet();
+  return (
+    <div className="flex flex-col gap-1 rounded-[20px] border border-line bg-surface p-5">
+      <p className="text-xs font-medium text-muted">Paid to</p>
+      <p className="flex items-center gap-2 font-semibold">
+        <Landmark className="size-4 text-brand" /> {label ?? "No payout details yet"}
+      </p>
+      {holderName && <p className="text-xs text-muted">{holderName}</p>}
+      <p className="flex items-center gap-1.5 text-xs text-muted">
+        <ShieldCheck className={cn("size-3.5", kycStatus === "verified" ? "text-free" : "text-warn")} /> KYC {kycStatus === "verified" ? "verified" : kycStatus === "pending" ? "in review" : "not started"}
+      </p>
+      <Button size="sm" variant={label ? "secondary" : "primary"} className="mt-2 w-fit" onClick={open}>
+        {label ? "Change details" : "Add payout details"}
+      </Button>
+    </div>
+  );
+}
+
+/** Top-of-page nudge when the host hasn't told us where to pay them. */
+export function PayoutDetailsBanner({ waiting }: { waiting: number | null }) {
+  const open = useOpenPayoutSheet();
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-danger-line bg-danger-tint p-4">
+      <Landmark className="size-5 shrink-0 text-danger" aria-hidden />
+      <p className="flex-1 text-sm text-ink">
+        <b>Add your bank or UPI details so we can pay you.</b>
+        {waiting ? ` ${formatINR(waiting)} is waiting.` : ""}
+      </p>
+      <Button size="sm" onClick={open}>
+        Add payout details
+      </Button>
     </div>
   );
 }

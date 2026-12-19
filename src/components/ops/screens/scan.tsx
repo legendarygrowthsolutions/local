@@ -227,10 +227,11 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
   return (
     <div className="grid gap-4 md:grid-cols-2 md:items-start">
       <div className={cn("flex flex-col gap-3", (result || admitted) && "order-last md:order-none")}>
-        <div className={cn("relative overflow-hidden rounded-[28px] bg-feature", live ? "aspect-[4/3] max-h-[44dvh] w-full" : "h-40")}>
+        <div className={cn("relative overflow-hidden rounded-[28px] bg-feature", live ? "aspect-[4/3] max-h-[44dvh] w-full" : "flex min-h-40 flex-col justify-center")}>
           <video ref={videoRef} muted playsInline className={cn("absolute inset-0 size-full object-cover", live ? "opacity-100" : "opacity-0")} aria-hidden />
-          {!live && <ScanLine className="absolute left-1/2 top-6 size-12 -translate-x-1/2 text-white/25" aria-hidden />}
-          <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-4 text-center text-white">
+          {/* Off: icon, hint and button stack in the flow so nothing overlaps. Live: hint and button sit over the video. */}
+          <div className={cn("flex flex-col items-center gap-2 p-4 text-center text-white", live ? "absolute inset-x-0 bottom-0" : "relative")}>
+            {!live && <ScanLine className="size-8 text-white/40" aria-hidden />}
             <p className="text-base [text-shadow:0_1px_4px_rgba(0,0,0,.6)]" aria-live="polite">{scan.isPending || byCard.isPending ? "Checking…" : CAMERA_HINT[cameraState]}</p>
             <KeyButton variant="onDark" size="lg" className="h-12" shortcut="v" onClick={() => setCamera(!live)} disabled={cameraState === "unsupported"}>
               {live ? <><CameraOff className="size-5" /> Stop camera</> : <><Camera className="size-5" /> Scan with camera</>}
@@ -319,10 +320,15 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
             {guestExtras}
           </>
         ) : (
-          <Card className="flex min-h-40 flex-col items-center justify-center gap-2 text-center">
-            <ScanLine className="size-10 text-brand" aria-hidden />
-            <p className="font-display text-2xl font-medium">Ready to scan</p>
-            <p className="text-base text-muted">{byQr ? (state.cardsInUse ? "Scan a ticket QR or tap the guest's card, or type their booking ID or mobile number" : "Scan a ticket QR, or type the guest's booking ID or mobile number") : "Scan a ticket QR to see what the guest holds. Entry is by tap card at this event."}</p>
+          // The camera box already says how to scan. This card only holds the place on wide screens, plus the
+          // one thing the box doesn't say: a tap-card gate, or that a card can be tapped too.
+          <Card className={cn("min-h-40 flex-col items-center justify-center gap-1 text-center", byQr && !state.cardsInUse ? "hidden md:flex" : "flex")}>
+            <p className="font-display text-2xl font-medium">Ready for the next guest</p>
+            {!byQr ? (
+              <p className="text-base text-muted">Entry is by tap card here. A ticket QR only shows what the guest holds.</p>
+            ) : state.cardsInUse ? (
+              <p className="text-base text-muted">You can also tap the guest&apos;s card on the reader.</p>
+            ) : null}
           </Card>
         )}
       </div>

@@ -220,7 +220,7 @@ export function Review({
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="Coupon code (try LOCAL10)"
+                placeholder="Coupon code"
                 className={cn(FIELD, "border-line-strong uppercase placeholder:normal-case")}
               />
             </label>

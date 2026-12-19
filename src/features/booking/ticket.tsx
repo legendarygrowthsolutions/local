@@ -8,6 +8,7 @@ import type { BookingView } from "@/services/bookings";
 import { formatINR } from "@/lib/pricing";
 import { formatDate, formatMins, formatRange, fromISO } from "@/lib/time";
 import { cn, SITE_NAME } from "@/lib/utils";
+import { venueTba } from "@/lib/source-terms";
 import { dayTitle, linesText } from "./festival-format";
 import { entryHowTo, useFestivalGuestInfo } from "./festival-info";
 
@@ -86,7 +87,9 @@ export function TicketCard({ booking, className }: { booking: BookingView; class
           <Kv label="Date" value={multiDay ? `${formatDate(booking.dateYmd).split(", ")[1]} – ${formatDate(endYmd).split(", ")[1]}` : formatDate(booking.dateYmd)} />
           <Kv label={venue ? "Time" : "Entry"} value={venue ? formatRange(booking.startsAt, booking.endsAt) : formatMins(fromISO(booking.startsAt).mins)} />
           <Kv label={venue ? "Court" : "Tickets"} value={booking.items.map((i) => `${i.qty > 1 ? `${i.qty} × ` : ""}${i.label}`).join(", ")} />
-          <Kv label="Venue" value={booking.venueName} />
+          <Kv label="Venue" value={venueTba(booking.venueName) ? "To be announced" : booking.venueName} />
+          {booking.attendee?.name && <Kv label="Name" value={booking.attendee.name} />}
+          {booking.price.total > 0 && <Kv label="Paid" value={formatINR(booking.price.total)} />}
         </dl>
       )}
       {unpaidAtVenue && (
@@ -161,12 +164,14 @@ export function TicketActions({ booking, mapsQuery }: { booking: BookingView; ma
         </span>
         Calendar
       </button>
-      <a href={`https://www.google.com/maps/search/?api=1&query=${q}`} target="_blank" rel="noopener noreferrer" className={act}>
-        <span className={icon}>
-          <MapPin className="size-5" aria-hidden />
-        </span>
-        Directions
-      </a>
+      {!venueTba(booking.venueName) && (
+        <a href={`https://www.google.com/maps/search/?api=1&query=${q}`} target="_blank" rel="noopener noreferrer" className={act}>
+          <span className={icon}>
+            <MapPin className="size-5" aria-hidden />
+          </span>
+          Directions
+        </a>
+      )}
       <button type="button" onClick={share} className={act}>
         <span className={icon}>
           <Share2 className="size-5" aria-hidden />

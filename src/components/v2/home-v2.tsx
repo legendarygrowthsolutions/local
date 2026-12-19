@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AnimatePresence, animate, m, useInView, useMotionValue, useSpring, useTransform, type MotionValue } from "motion/react";
+import { Fragment, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, m, useMotionValue, useSpring, useTransform, type MotionValue } from "motion/react";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronRight, MapPin, Search, Star, Ticket } from "lucide-react";
 import type { HomeRail, ListingCard as Card } from "@/contracts";
 import { Cover } from "@/components/ui/cover";
 import { CategoryIcon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { HeroCarousel } from "./hero-carousel";
-import { ComicPanels, LoopTrack, Street, TagCloud, type Tag } from "./sections";
+import { Street, TagCloud, type Tag } from "./sections";
+
+/** Rails shown on the home page; the rest are one tap away in "See what's on". */
+const MAX_RAILS = 4;
 import s from "./v2.module.css";
 import type { SpotlightProps } from "./home-data";
 import { formatINR } from "@/lib/pricing";
@@ -47,10 +50,8 @@ export function HomeV2(props: {
         <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 md:px-8">
           <Bento city={city} lineup={props.lineup} sports={props.sports} categories={categories} />
           {props.quickFilters.length > 0 && <Market city={city} filters={props.quickFilters} />}
-          <LoopTrack />
-          <Counter total={props.total} city={city} categories={categories} sports={props.sports} />
-          <ComicPanels />
-          {props.rails.map((r) => (
+          {/* Kept short on purpose: a few rails, then the way out. The illustrated story panels and the big counter were cut to reduce scrolling. */}
+          {props.rails.slice(0, MAX_RAILS).map((r) => (
             <RailV2 key={r.id} rail={r} />
           ))}
         </div>
@@ -131,10 +132,13 @@ function Hero({ city, categories, carousel }: { city: { slug: string; name: stri
       <div className={cn("relative z-10", split ? "mx-auto grid w-full max-w-[1280px] items-center gap-8 md:grid-cols-2 md:gap-9 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14" : "contents")}>
         <div className={cn("flex flex-col", split ? "items-start text-left" : "relative z-10 max-w-4xl items-center text-center")}>
           <h1 className={cn("font-medium tracking-[-0.04em]", split ? "text-[clamp(44px,min(6.4vw,12.5svh),92px)]" : "text-[clamp(48px,9vw,120px)]", "leading-[0.95]")}>
+            {/* A real space after each word, so screen readers and search engines read "From no plans to in tonite". */}
             {words.map((w, i) => (
-              <m.span key={w} className="mr-[0.22em] inline-block" initial={{ y: "0.6em", opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.06 * i, duration: 0.6, ease }}>
-                {w}
-              </m.span>
+              <Fragment key={w}>
+                <m.span className="inline-block" initial={{ y: "0.6em", opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.06 * i, duration: 0.6, ease }}>
+                  {w}
+                </m.span>{" "}
+              </Fragment>
             ))}
             <m.span className="relative inline-block whitespace-nowrap text-tangerine" initial={{ y: "0.6em", opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.28, duration: 0.6, ease }}>
               in tonite
@@ -570,78 +574,6 @@ function ProductCard({ card, className }: { card: Card; className?: string }) {
 /* ───────────── Counter ───────────── */
 
 /* Where the bubbles sit around the big number (desktop). */
-const BUBBLE_SPOTS = [
-  "left-[4%] top-[12%] -rotate-6",
-  "left-[14%] top-[46%] rotate-3",
-  "left-[6%] bottom-[10%] -rotate-3",
-  "right-[5%] top-[10%] rotate-6",
-  "right-[13%] top-[44%] -rotate-3",
-  "right-[4%] bottom-[12%] rotate-2",
-];
-
-function Counter({ total, city, categories, sports }: { total: number; city: { name: string }; categories: Cat[]; sports: Sport[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-120px" });
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!inView) return;
-    const c = animate(0, total, { duration: 1.8, ease: [0.16, 1, 0.3, 1], onUpdate: (v) => setN(Math.round(v)) });
-    return () => c.stop();
-  }, [inView, total]);
-  // Mix the biggest categories and sports so the bubbles say what the number is made of.
-  const bubbles = [
-    ...categories.filter((c) => c.count).map((c) => ({ key: c.id, label: c.name.toLowerCase(), count: c.count!, icon: c.icon })),
-    ...sports.map((s) => ({ key: s.id, label: s.name.toLowerCase(), count: s.count, icon: s.icon })),
-  ]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 6);
-  return (
-    <section ref={ref} className="relative flex flex-col items-center gap-4 overflow-hidden py-20 text-center md:min-h-[560px] md:justify-center">
-      {bubbles.map((b, i) => (
-        <m.span
-          key={b.key}
-          aria-hidden
-          initial={{ opacity: 0, scale: 0.4 }}
-          animate={inView ? { opacity: 1, scale: 1 } : undefined}
-          transition={{ delay: 0.5 + i * 0.12, type: "spring", stiffness: 360, damping: 16 }}
-          className={cn("absolute hidden md:block", BUBBLE_SPOTS[i])}
-        >
-          <span
-            className={cn(
-              s.bob,
-              STICKERS[i % STICKERS.length],
-              "inline-flex items-center gap-2 rounded-full border-2 border-(--v2-edge) px-4 py-2 text-[17px] font-semibold shadow-[3px_3px_0_var(--v2-edge)]",
-            )}
-            style={{ animationDelay: `${-i * 0.6}s` }}
-          >
-            <CategoryIcon name={b.icon} className="size-5" strokeWidth={2.4} />
-            <b className="tabular-nums">{b.count}</b> {b.label}
-          </span>
-        </m.span>
-      ))}
-      <p aria-label={String(total)} className="relative text-[clamp(96px,22vw,280px)] font-medium leading-[0.85] tracking-[-0.06em] tabular-nums">
-        {n.toLocaleString("en-IN")}
-      </p>
-      <p className="relative max-w-md text-balance text-xl text-(--v2-muted) md:text-2xl">things to do in {city.name}, listed on tonite.</p>
-      {/* phones: the bubbles sit in a row under the number */}
-      <div className="flex flex-wrap justify-center gap-2 md:hidden">
-        {bubbles.map((b, i) => (
-          <m.span
-            key={b.key}
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={inView ? { opacity: 1, scale: 1 } : undefined}
-            transition={{ delay: 0.4 + i * 0.08, type: "spring", stiffness: 360, damping: 16 }}
-            className={cn(STICKERS[i % STICKERS.length], "inline-flex items-center gap-1.5 rounded-full border-2 border-(--v2-edge) px-3 py-1.5 text-sm font-semibold", i % 2 ? "rotate-2" : "-rotate-2")}
-          >
-            <CategoryIcon name={b.icon} className="size-4" strokeWidth={2.4} />
-            <b className="tabular-nums">{b.count}</b> {b.label}
-          </m.span>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /* ───────────── Rails ───────────── */
 
 function RailV2({ rail }: { rail: HomeRail }) {

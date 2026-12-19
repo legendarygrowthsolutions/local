@@ -169,6 +169,8 @@ export async function hostPayouts(ctx: HostContext, now = new Date()) {
       net,
       payoutDate: payoutDue(from),
       status,
+      /** Due, and the payout date (IST) has passed. */
+      overdue: status === "due" && payoutDue(from) < today,
       paid: rec && { amount: rec.amount, deductions: rec.deductions, adjustment: rec.adjustment, reference: rec.reference, paidOn: rec.paidOn, method: METHOD_LABEL[rec.method], paidTo: rec.paidTo },
     };
   });
@@ -183,7 +185,8 @@ export async function hostPayouts(ctx: HostContext, now = new Date()) {
     kycStatus: ctx.host.kycStatus,
     /** True when guests pay into this host's own Razorpay account, so those bookings aren't paid out from here. */
     collectsDirectly: !!gateway?.enabled,
-    next: next && next.net > 0 ? { amount: next.net, date: next.payoutDate, label: next.label } : null,
+    // `overdue`: the payout date (IST) has passed. `needsAccount`: we can't pay until the host adds bank or UPI details.
+    next: next && next.net > 0 ? { amount: next.net, date: next.payoutDate, label: next.label, overdue: next.payoutDate < today, needsAccount: !account } : null,
     cycles,
     totalPaid: r2(paid.reduce((s, p) => s + p.amount, 0)),
     history: paid.map((p) => ({ id: p.id, label: cycleLabel(p.cycleFrom), amount: p.amount, reference: p.reference, paidOn: p.paidOn, method: METHOD_LABEL[p.method] })),

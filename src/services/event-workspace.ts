@@ -3,7 +3,7 @@ import type { HostPermission, Listing } from "@/contracts";
 import { repo } from "@/repositories";
 import { notFound } from "./errors";
 import { assertOperate, forbidden, hostTargets, inScope, type HostContext } from "./host";
-import { isFestival } from "./festival/config";
+import { eventToolsApply, isFestival } from "./festival/config";
 
 /**
  * The event workspace (`/host/listings/[id]/…`): everything for one event in one place. Each tab is a
@@ -39,8 +39,8 @@ export async function eventWorkspace(ctx: HostContext, listingId: string): Promi
 
   const [{ listings }, template, sessions] = await Promise.all([hostTargets(ctx), repo.templates.byId(listing.templateId), repo.listings.sessions([listing.id])]);
   const festival = isFestival(listing);
-  // Same rule as the Event tools icon on the Listings page: ticketed events with dates, or any event that already has them.
-  const toolsApply = !!listing.festival || (template?.bookingMode === "ticketed" && sessions.length > 0);
+  // Same rule as the Event tools icon on the Listings page: multi-day ticketed events, or any event that already has them.
+  const toolsApply = eventToolsApply(listing, template?.bookingMode, sessions);
 
   const tabs: WorkspaceTab[] = [];
   if (festival && has(ctx, "reports", "event_setup")) tabs.push({ key: "stats", label: "Live stats", suffix: "/festival/stats" });

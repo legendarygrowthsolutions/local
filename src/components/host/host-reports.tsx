@@ -25,20 +25,30 @@ const inr = (v: number | null, free = "") => (v === null ? "" : formatINR(v, { f
  * One hue (brand teal) for magnitude, a neutral for the second series, text in ink tokens: the
  * bars carry the numbers, the tables beneath carry the exact values.
  */
-/** `fixedTarget`: one event only (the event workspace), without the listing filter. */
-export function HostReports({ money, fixedTarget }: { money: boolean; fixedTarget?: string }) {
-  const [range, setRange] = useState<ReportRange>("30d");
+/**
+ * `fixedTarget`: one event only (the event workspace), without the listing filter.
+ * `eventSpan`: that event's first and last date, offered as "Event dates" (and picked first), since the
+ * other ranges look back from today and miss an event that hasn't happened yet.
+ */
+export function HostReports({ money, fixedTarget, eventSpan }: { money: boolean; fixedTarget?: string; eventSpan?: { from: string; to: string } | null }) {
+  const [range, setRange] = useState<ReportRange | "event">(eventSpan ? "event" : "30d");
   const [from, setFrom] = useState(todayIST().slice(0, 8) + "01");
   const [to, setTo] = useState(todayIST());
   const [target, setTarget] = useState(fixedTarget ?? "");
-  const params = { range, from: range === "custom" ? from : undefined, to: range === "custom" ? to : undefined, target: target || undefined };
+  const params =
+    range === "event" && eventSpan
+      ? { range: "custom" as const, from: eventSpan.from, to: eventSpan.to, target: target || undefined }
+      : { range: range === "event" ? ("30d" as const) : range, from: range === "custom" ? from : undefined, to: range === "custom" ? to : undefined, target: target || undefined };
+  const ranges: [ReportRange | "event", string][] = eventSpan ? [["event", "Event dates"], ...RANGES] : RANGES;
   const { data: r, error, isPending, isFetching, refetch } = useHostReport(params);
   const { data: targets } = useHostBookings({ when: "upcoming" });
+  // Court hours and extras only mean something for courts: events show tickets and check-ins instead.
+  const courts = !!r && (r.occupancy.length > 0 || r.summary.courtHours > 0);
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        {RANGES.map(([id, label]) => (
+        {ranges.map(([id, label]) => (
           <Chip key={id} active={range === id} onClick={() => setRange(id)}>
             {label}
           </Chip>
@@ -69,20 +79,34 @@ export function HostReports({ money, fixedTarget }: { money: boolean; fixedTarge
         <Skeleton className="h-[520px] rounded-[20px]" />
       ) : (
         <div className={cn("flex flex-col gap-5", isFetching && "opacity-70")}>
-          <p className="text-sm text-muted">
-            {formatDate(r.from, true)} to {formatDate(r.to, true)} · {r.days} days
-          </p>
+          <div>
+            <p className="text-sm text-muted">
+              {formatDate(r.from, true)} to {formatDate(r.to, true)} · {r.days} {r.days === 1 ? "day" : "days"}
+            </p>
+            <p className="text-xs text-subtle">Bookings count on the date they are for, not the day they were made.</p>
+          </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label="Bookings" value={r.summary.bookings} trend={r.summary.trend.bookings} trendSuffix=" vs previous period" />
-            {money ? <Kpi dark label="Ticket value" value={inr(r.summary.gross, "₹0")} trend={r.summary.trend.gross} sub={`${inr(r.summary.onlineGross, "₹0")} online · ${inr(r.summary.offlineGross, "₹0")} at the venue${r.summary.importedGross ? ` · ${inr(r.summary.importedGross, "₹0")} imported` : ""}`} /> : <Kpi label="Court hours" value={r.summary.courtHours} />}
+            {money ? (
+              <Kpi dark label="Ticket value" value={inr(r.summary.gross, "₹0")} trend={r.summary.trend.gross} sub={`${inr(r.summary.onlineGross, "₹0")} online · ${inr(r.summary.offlineGross, "₹0")} at the venue${r.summary.importedGross ? ` · ${inr(r.summary.importedGross, "₹0")} imported` : ""}`} />
+            ) : courts ? (
+              <Kpi label="Court hours" value={r.summary.courtHours} />
+            ) : (
+              <Kpi label="Tickets" value={r.summary.tickets} />
+            )}
             <Kpi label="Guests" value={r.summary.uniqueGuests} sub={`${r.summary.repeatRate}% came back (${r.summary.repeatGuests})`} />
             <Kpi label="Cancelled" value={`${r.summary.cancelRate}%`} sub={`${r.summary.cancelled} of ${r.summary.bookings + r.summary.cancelled}${money && r.summary.refunds ? ` · ${inr(r.summary.refunds)} refunded` : ""}${r.summary.noShows ? ` · ${r.summary.noShows} no-show${r.summary.noShows === 1 ? "" : "s"}` : ""}`} />
           </div>
           {money && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Kpi label="Court hours" value={r.summary.courtHours} sub={r.summary.tickets ? `${r.summary.tickets} tickets` : undefined} />
+              {courts ? <Kpi label="Court hours" value={r.summary.courtHours} sub={r.summary.tickets ? `${r.summary.tickets} tickets` : undefined} /> : <Kpi label="Tickets" value={r.summary.tickets} />}
               <Kpi label="Average per booking" value={inr(r.summary.avgTicket, "₹0")} />
-              <Kpi label="Extras sold" value={inr(r.summary.extras, "₹0")} sub="Rentals, lights, coaching" />
+              {/* Extras (rentals, lights, coaching) are a court thing: other listings see check-ins instead. */}
+              {courts || r.summary.extras ? (
+                <Kpi label="Extras sold" value={inr(r.summary.extras, "₹0")} sub="Rentals, lights, coaching" />
+              ) : (
+                <Kpi label="Checked in" value={r.summary.checkedIn} sub={`${r.summary.checkInRate}% of bookings so far`} />
+              )}
               <Kpi label="Still due at the venue" value={inr(r.summary.due, "₹0")} sub={r.summary.due ? `Pay-later, added charges${r.summary.payAtVenueDue ? ` and ${inr(r.summary.payAtVenueDue)} cash at venue` : ""}` : "All collected"} />
             </div>
           )}

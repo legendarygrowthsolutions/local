@@ -58,6 +58,15 @@ export function HostBookings({ access, settings, fixedTarget, importHref }: { ac
     URL.revokeObjectURL(a.href);
   };
 
+  // Inside one event the listing name is the same on every row, and so is the time when it has a single session.
+  const showTitle = !fixedTarget;
+  const showWhen = !fixedTarget || new Set(data?.items.map((b) => b.startsAt)).size > 1;
+  const cols = showTitle
+    ? "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_140px_90px_110px_minmax(120px,auto)]"
+    : showWhen
+      ? "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_140px_90px_110px_minmax(120px,auto)]"
+      : "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_90px_110px_minmax(120px,auto)]";
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -76,26 +85,29 @@ export function HostBookings({ access, settings, fixedTarget, importHref }: { ac
             ))}
           </Select>
         )}
-        <label className="relative ml-auto min-w-48 flex-1 md:max-w-xs md:flex-none">
+        <label className="relative ml-auto min-w-40 flex-1 md:max-w-xs">
           <span className="sr-only">Search bookings</span>
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
           <input value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="Name, phone or code" className="h-10 w-full rounded-full border border-line-strong bg-surface pl-10 pr-4 text-sm outline-none focus:border-brand" />
         </label>
-        <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!data?.items.length} className="h-10 rounded-full">
-          <Download className="size-4" /> CSV
-        </Button>
-        {importHref && (
-          <Button asChild variant="secondary" size="sm" className="h-10 rounded-full">
-            <Link href={importHref}>
-              <FileUp className="size-4" /> Import
-            </Link>
+        {/* Kept together so Record never ends up alone on a line. */}
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!data?.items.length} className="h-10 rounded-full">
+            <Download className="size-4" /> CSV
           </Button>
-        )}
-        {canRecord && (
-          <Button size="sm" onClick={() => setRecord(true)} className="h-10 rounded-full">
-            <Plus className="size-4" /> Record
-          </Button>
-        )}
+          {importHref && (
+            <Button asChild variant="secondary" size="sm" className="h-10 rounded-full">
+              <Link href={importHref}>
+                <FileUp className="size-4" /> Import
+              </Link>
+            </Button>
+          )}
+          {canRecord && (
+            <Button size="sm" onClick={() => setRecord(true)} className="h-10 rounded-full">
+              <Plus className="size-4" /> Record
+            </Button>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Chip active={source === ""} onClick={() => setSource("")} className="h-8 text-[13px]">All sources</Chip>
@@ -125,9 +137,9 @@ export function HostBookings({ access, settings, fixedTarget, importHref }: { ac
         <div className="overflow-hidden rounded-[20px] border border-line bg-surface">
           <ul className="divide-y divide-line">
             {data.items.map((b) => (
-              <li key={b.id} className={cn("grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-field/40 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_140px_90px_110px_minmax(120px,auto)] md:px-5")} onClick={() => setOpen(b.id)}>
+              <li key={b.id} className={cn("grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-field/40 md:px-5", cols)} onClick={() => setOpen(b.id)}>
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">{b.customer}</p>
+                  <p className="line-clamp-2 break-words font-semibold">{b.customer}</p>
                   {(b.source === "host" || b.payAtVenue || (b.amountDue ?? 0) > 0 || b.rescheduledCount > 0) && (
                     <p className="flex flex-wrap gap-1 py-0.5 text-[11px] font-semibold leading-4 [&>span]:whitespace-nowrap [&>span]:rounded [&>span]:px-1">
                       {b.source === "host" && (b.imported ? <span className="max-w-full truncate bg-field text-muted">{b.soldVia ? `VIA ${b.soldVia.toUpperCase()}` : "IMPORTED"}</span> : <span className="bg-field text-muted">DESK</span>)}
@@ -142,13 +154,23 @@ export function HostBookings({ access, settings, fixedTarget, importHref }: { ac
                   </p>
                 </div>
                 <div className="min-w-0 max-md:col-span-2 max-md:row-start-2">
-                  <p className="truncate text-sm">{b.title}</p>
-                  <p className="truncate text-xs text-muted">{b.label}</p>
+                  {showTitle ? (
+                    <>
+                      <p className="truncate text-sm" title={b.title}>
+                        {b.title}
+                      </p>
+                      <p className="line-clamp-2 text-xs text-muted">{b.label}</p>
+                    </>
+                  ) : (
+                    <p className="line-clamp-2 text-sm">{b.label}</p>
+                  )}
                 </div>
-                <span className="text-sm max-md:hidden">
-                  {b.whenLabel.split(" · ")[0]}
-                  <span className="block text-xs text-muted">{formatRange(b.startsAt, b.endsAt)}</span>
-                </span>
+                {showWhen && (
+                  <span className="text-sm max-md:hidden">
+                    {b.whenLabel.split(" · ")[0]}
+                    <span className="block text-xs text-muted">{formatRange(b.startsAt, b.endsAt)}</span>
+                  </span>
+                )}
                 <span className="text-sm tabular-nums max-md:hidden">{money && b.amount !== null ? formatINR(b.amount) : `${b.qty}×`}</span>
                 <span className="justify-self-end md:justify-self-start">
                   <BookingStatusPill status={b.status} />
