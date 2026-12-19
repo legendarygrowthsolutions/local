@@ -14,6 +14,9 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: file:./data/tonite.db
+      # Soft launch (src/lib/site-mode.ts): while SITE_MODE=coming-soon (in .env), these events are on sale anyway; their
+      # pages, sign-in, booking and My bookings open. Comma-separated event slugs. Remove when the whole site launches.
+      SITE_OPEN_EVENTS: decfy-2026
     ports:
       - "127.0.0.1:8160:3000"
     volumes:
