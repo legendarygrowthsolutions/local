@@ -216,7 +216,7 @@ describe("the host console", () => {
     expect(b.items.map((i) => [i.label, i.sessionId, i.qty, i.unitPrice])).toEqual([["Entry · Day 1", S1, 12, 150], ["Go-Karting ride · Day 1", S1, 2, 200]]);
     expect((await repo.festival.entitlements.byBooking(b.id)).map((e) => [e.kind, e.itemKey, e.qty])).toEqual([["entry", "entry", 12], ["addon", "go-karting", 2]]);
     // An add-on still needs entry, and online-only rules don't leak in.
-    expect(await err(createHostBooking(owner, { items: { kind: "listing", listingId: L, tickets: pick([T.movie[1], 1]) }, customer: { name: "No Entry" }, paymentMethod: "cash", notify: false }, NOW))).toMatchObject({ status: 400 });
+    expect(await err(createHostBooking(owner, { items: { kind: "listing", listingId: L, tickets: pick([T.movie[1], 1]) }, customer: { name: "No Entry", phone: "9000000001" }, paymentMethod: "cash", notify: false }, NOW))).toMatchObject({ status: 400 });
   });
 
   it("can't move or extend a festival booking, marks a no-show only after the last day, and revokes on cancel", async () => {

@@ -142,7 +142,7 @@ export function TransactionsScreen() {
             {data.rows.map((t) => {
               const refundable = (t.type === "charge" || t.type === "credit_use") && !t.refund && mayRefund(state.me.permissions, workBooths, t.boothId);
               return (
-                <li key={t.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                <li key={t.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                   <div className="min-w-0 text-base">
                     <p className="font-semibold">{title(t)}</p>
                     <p className="text-sm text-muted">
@@ -151,7 +151,7 @@ export function TransactionsScreen() {
                     {t.cardUid && <button type="button" onClick={() => nav.go({ tab: "lookup", uid: t.cardUid! })} className="inline-flex h-10 items-center font-mono text-sm font-semibold text-brand underline-offset-4 hover:underline">Card {t.cardUid}</button>}
                     {t.refund && <p className="text-sm font-medium text-warn">Refunded {clock(t.refund.at)}{t.refund.operatorName ? ` by ${t.refund.operatorName}` : ""}{t.refund.note ? `: “${t.refund.note}”` : ""}</p>}
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
+                  <div className="flex shrink-0 flex-row-reverse flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end sm:gap-1">
                     <span className={cn("text-lg font-semibold tabular-nums", t.refund && "text-muted line-through", !t.refund && t.amount > 0 && t.money && "text-free")}>{amountText(t)}</span>
                     {t.refund ? <span className="rounded-full bg-warn-tint px-2 py-0.5 text-xs font-semibold text-warn">Refunded</span> : refundable && <Button variant="secondary" className="h-11" onClick={() => setRefunding(t)}><Undo2 className="size-4" /> Refund</Button>}
                   </div>

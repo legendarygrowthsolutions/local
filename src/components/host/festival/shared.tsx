@@ -1,6 +1,6 @@
 "use client";
 
-import type { BoothType, EntryMode, FestivalSetup, FestivalSetupInput, OpsPermission, SalesChannel, WalletConfig, WalletPageConfig } from "@/contracts";
+import type { BoothType, EntryMode, FestivalSetup, FestivalSetupInput, GuestListAddResult, GuestListInput, GuestListsSetup, OpsPermission, SalesChannel, WalletConfig, WalletPageConfig } from "@/contracts";
 import { DEFAULT_WALLET_PAGE, ItemKeySchema, OPS_PERMISSIONS } from "@/contracts";
 import { api } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,8 @@ export interface DraftCell {
   /** null = unlimited. */
   qty: number | null;
   perOrderMax: number;
+  /** Add-ons: what this day is when days differ (the film showing). Blank = none. */
+  title: string;
 }
 export interface DraftItem {
   itemKey: string;
@@ -67,7 +69,7 @@ export interface Draft {
   passes: DraftPass[];
 }
 
-export const blankCell = (on = false): DraftCell => ({ on, price: null, counterPrice: null, qty: null, perOrderMax: 10 });
+export const blankCell = (on = false): DraftCell => ({ on, price: null, counterPrice: null, qty: null, perOrderMax: 10, title: "" });
 
 export function draftFrom(s: FestivalSetup): Draft {
   return {
@@ -86,7 +88,7 @@ export function draftFrom(s: FestivalSetup): Draft {
       cells: Object.fromEntries(
         s.sessions.map((day) => {
           const d = i.days.find((x) => x.sessionId === day.id);
-          return [day.id, d ? { on: true, price: d.price, counterPrice: d.counterPrice, qty: d.qty >= UNLIMITED ? null : d.qty, perOrderMax: d.perOrderMax } : blankCell()];
+          return [day.id, d ? { on: true, price: d.price, counterPrice: d.counterPrice, qty: d.qty >= UNLIMITED ? null : d.qty, perOrderMax: d.perOrderMax, title: d.title ?? "" } : blankCell()];
         }),
       ),
     })),
@@ -130,7 +132,7 @@ export function inputFrom(d: Draft, s: FestivalSetup): FestivalSetupInput {
         .filter((day) => i.cells[day.id]?.on)
         .map((day) => {
           const c = i.cells[day.id];
-          return { sessionId: day.id, price: c.price ?? 0, counterPrice: c.counterPrice, qty: c.qty ?? UNLIMITED, perOrderMax: c.perOrderMax };
+          return { sessionId: day.id, price: c.price ?? 0, counterPrice: c.counterPrice, qty: c.qty ?? UNLIMITED, perOrderMax: c.perOrderMax, ...(i.kind === "addon" && c.title?.trim() ? { title: c.title.trim() } : {}) };
         }),
     })),
     passes: passGroups(d.passes).flatMap((g) => g.passes).map((p) => ({
@@ -199,6 +201,12 @@ export const festivalApi = {
   addStaff: (id: string, body: unknown) => api<FestivalSetup>(`${base(id)}/staff`, { body }),
   updateStaff: (id: string, staffId: string, body: unknown) => api<FestivalSetup>(`${base(id)}/staff/${staffId}`, { method: "PATCH", body }),
   removeStaff: (id: string, staffId: string) => api<FestivalSetup>(`${base(id)}/staff/${staffId}`, { method: "DELETE" }),
+  guestLists: (id: string) => api<GuestListsSetup>(`${base(id)}/guest-lists`),
+  addGuestList: (id: string, body: GuestListInput) => api<GuestListsSetup>(`${base(id)}/guest-lists`, { body }),
+  updateGuestList: (id: string, listId: string, body: GuestListInput) => api<GuestListsSetup>(`${base(id)}/guest-lists/${listId}`, { method: "PUT", body }),
+  removeGuestList: (id: string, listId: string) => api<GuestListsSetup>(`${base(id)}/guest-lists/${listId}`, { method: "DELETE" }),
+  addGuests: (id: string, listId: string, people: string) => api<GuestListAddResult>(`${base(id)}/guest-lists/${listId}/members`, { body: { people } }),
+  removeGuest: (id: string, listId: string, memberId: string) => api<GuestListsSetup>(`${base(id)}/guest-lists/${listId}/members/${memberId}`, { method: "DELETE" }),
 };
 
 // --- Words -------------------------------------------------------------------

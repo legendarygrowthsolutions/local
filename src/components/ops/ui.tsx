@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { BadgeCheck, Ban, CircleAlert, CircleCheck, CreditCard, Delete, Keyboard, Minus, Plus, RefreshCw, TriangleAlert, WifiOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BadgeCheck, Ban, ChevronDown, CircleAlert, CircleCheck, CreditCard, Delete, Keyboard, Minus, Plus, RefreshCw, TriangleAlert, WifiOff } from "lucide-react";
 import type { OpsBookingView, OpsCardView, WalletMethod } from "@/contracts/festival";
 import { normaliseCardUid } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { creditLine, heldCredits } from "@/lib/ops/tap";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { Kbd, roveArrows, ShortcutLayer, useShortcut, useShortcutElement } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
+import { CameraScanButton } from "./camera-scan";
 
 /** "₹210", "₹220.50": whole rupees stay short, anything with paise shows both digits. */
 export const rupees = (n: number) => {
@@ -263,8 +264,9 @@ export function ManualEntry({ label, placeholder, onSubmit, disabled, button = "
  * server does (lib/ops/lookup.ts: a booking ID in any form, or a 10-digit mobile number) and hands over what it is;
  * anything else stays in the box with what to type. A handheld scanner's read never lands here: it is a ticket read.
  */
-export function GuestEntry({ onFind, label = "Type booking ID or mobile", placeholder = "Booking ID (LCL…) or mobile number", button = "Find", ...rest }: { onFind: (q: LookupQuery) => void; label?: string; placeholder?: string; disabled?: boolean; button?: string; shortcut?: string | string[] }) {
-  return (
+/** `camera`: also offer the phone's camera (screens that have no camera view of their own). */
+export function GuestEntry({ onFind, label = "Type booking ID or mobile", placeholder = "Booking ID or mobile", button = "Find", camera = true, ...rest }: { onFind: (q: LookupQuery) => void; label?: string; placeholder?: string; disabled?: boolean; button?: string; shortcut?: string | string[]; camera?: boolean }) {
+  const entry = (
     <ManualEntry
       {...rest}
       label={label}
@@ -276,6 +278,19 @@ export function GuestEntry({ onFind, label = "Type booking ID or mobile", placeh
         if (q) onFind(q);
       }}
     />
+  );
+  if (!camera) return entry;
+  return (
+    <div className="flex flex-col gap-1">
+      <CameraScanButton
+        disabled={rest.disabled}
+        onCode={(code) => {
+          const q = readQuery(code);
+          if (q) onFind(q);
+        }}
+      />
+      {entry}
+    </div>
   );
 }
 
@@ -437,5 +452,31 @@ export function CardFacts({ card, foodNote }: { card: OpsCardView; foodNote?: bo
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * Phones: a sale's items are a long list and the total sits under it. While the total is off screen, a bar at the bottom
+ * shows it and jumps to it. `targetId` is the element with the total and the pay button.
+ */
+export function TotalBar({ amount, count, targetId, label = "To collect" }: { amount: number; count: number; targetId: string; label?: string }) {
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    const el = document.getElementById(targetId);
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setHidden(e.isIntersecting), { rootMargin: "0px 0px -40px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [targetId, count]);
+  if (hidden || count === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex h-14 items-center justify-between gap-3 rounded-2xl bg-brand px-4 text-on-brand shadow-lift md:hidden"
+    >
+      <span className="text-sm font-semibold">{count} {count === 1 ? "item" : "items"} · {label}</span>
+      <span className="flex items-center gap-1 text-xl font-semibold tabular-nums">{rupees(amount)} <ChevronDown className="size-5" aria-hidden /></span>
+    </button>
   );
 }

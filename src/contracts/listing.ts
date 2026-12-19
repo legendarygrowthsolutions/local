@@ -32,6 +32,8 @@ export const TicketTypeSchema = z.object({
   featured: z.boolean().optional(),
   /** The heading this ticket is filed under in the event's ticket list; left out = not in a section. */
   section: z.string().nullable().optional(),
+  /** Multi-day add-ons: what this day of the item is ("Inception"), already part of `name` ("Movie Night: Inception"). */
+  dayTitle: z.string().nullable().optional(),
   // Festival fields (contracts/festival): kind, itemKey, counterPrice, channel, includes. All default, so plain tickets are `standard`.
   ...TicketFestivalFieldsSchema.shape,
 });

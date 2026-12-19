@@ -33,6 +33,11 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
   const [guest, setGuest] = useState<OpsBookingView | null>(initialGuest ?? null);
   const [walkIn, setWalkIn] = useState<{ name: string; phone: string } | null>(null);
   const [at, setAt] = useState<At>(initialGuest ? "guest" : "find");
+  // On a phone each step is longer than the screen: start every step (and every new guest) from the top, so what just
+  // happened ("Sold ₹368 …") is what staff see first.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [at]);
   const [found, setFound] = useState<OpsFindGuestResult | null>(null);
   const [sold, setSold] = useState<SaleDone | null>(null);
   const [linked, setLinked] = useState<LinkDone | null>(null);

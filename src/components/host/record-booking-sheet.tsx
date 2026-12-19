@@ -66,7 +66,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
   const endMins = startMins !== undefined ? startMins + slots * slotLen : undefined;
 
   const submit = () => {
-    const customer = { name: name.trim(), phone: phone || undefined };
+    const customer = { name: name.trim(), phone };
     const items: HostBookingInput["items"] =
       kind === "venue"
         ? { kind: "venue", resourceId: res!.resource.id, date, startMins: startMins!, endMins: endMins! }
@@ -87,14 +87,14 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
       },
     );
   };
-  const ready = name.trim().length >= 2 && (phone === "" || /^[6-9]\d{9}$/.test(phone)) && (kind === "venue" ? !!res && startMins !== undefined && chosenOk : !!listingId && Object.values(tickets).some((q) => q > 0));
+  const ready = name.trim().length >= 2 && /^[6-9]\d{9}$/.test(phone) && (kind === "venue" ? !!res && startMins !== undefined && chosenOk : !!listingId && Object.values(tickets).some((q) => q > 0));
 
   return (
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
       title="Record a booking"
-      description="A walk-in, a phone booking or a regular. The guest gets a confirmation if you enter a number."
+      description="A walk-in, a phone booking or a regular. Every booking needs the guest's mobile number."
       footer={
         <Button size="lg" block loading={create.isPending} disabled={!ready} onClick={submit}>
           {ready && computed !== null && method !== "complimentary" ? `Record · ${formatINR(price !== "" ? Number(price) : computed)}` : "Record booking"}
@@ -194,7 +194,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
           <Field label="Guest name">
             <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "venue" ? "Who's playing?" : "Guest's name"} />
           </Field>
-          <Field label="Mobile (optional)" hint={phone && !/^[6-9]\d{9}$/.test(phone) ? "10 digits" : undefined}>
+          <Field label="Mobile" hint={phone && !/^[6-9]\d{9}$/.test(phone) ? "10 digits" : undefined}>
             <input className={inputCls} inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="For their confirmation" />
           </Field>
         </div>

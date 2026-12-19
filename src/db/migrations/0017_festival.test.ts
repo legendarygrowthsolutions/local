@@ -59,7 +59,7 @@ describe("migration 0017 festival", () => {
     expect(Number((await db.selectFrom("ticketTypes").select((eb) => eb.fn.countAll().as("n")).executeTakeFirstOrThrow()).n)).toBe(before);
 
     // Everything after 0017 comes back with it (0018 adds GST to booths and the ledger).
-    expect(await migrateToLatest(db)).toEqual(["0017_festival", "0018_booth_gst", "0019_booth_vendor", "0020_listing_offers", "0021_play_sessions", "0022_discounts", "0023_booth_kot", "0024_listing_terms", "0025_otp_delivery", "0026_team_roles", "0027_ticket_gst", "0028_booking_gst", "0029_user_notifications", "0030_broadcasts", "0031_club_members", "0032_blog", "0033_place_editorial", "0034_host_gateway_accounts", "0035_listing_password", "0036_booth_counters", "0037_food_bills", "0038_ticket_featured", "0039_ticket_section", "0040_booking_import", "0041_sold_here"]);
+    expect(await migrateToLatest(db)).toEqual(["0017_festival", "0018_booth_gst", "0019_booth_vendor", "0020_listing_offers", "0021_play_sessions", "0022_discounts", "0023_booth_kot", "0024_listing_terms", "0025_otp_delivery", "0026_team_roles", "0027_ticket_gst", "0028_booking_gst", "0029_user_notifications", "0030_broadcasts", "0031_club_members", "0032_blog", "0033_place_editorial", "0034_host_gateway_accounts", "0035_listing_password", "0036_booth_counters", "0037_food_bills", "0038_ticket_featured", "0039_ticket_section", "0040_booking_import", "0041_sold_here", "0042_guest_lists"]);
     expect(await columns("booths")).toEqual(expect.arrayContaining(["gst_rate", "gst_inclusive"]));
     expect(await columns("wallet_ledger")).toContain("tax");
     expect(await columns("ticket_types")).toEqual(expect.arrayContaining(["kind", "item_key", "counter_price", "channel", "includes"]));

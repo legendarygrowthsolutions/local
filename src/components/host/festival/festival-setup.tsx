@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Booths } from "./booths";
 import { DaysPrices } from "./days-prices";
+import { GuestLists } from "./guest-lists";
 import { Passes } from "./passes";
 import { Staff } from "./staff";
 import { WalletSettings } from "./wallet";
@@ -22,6 +23,7 @@ const TABS = [
   { id: "wallet", label: "Entry & tap cards" },
   { id: "booths", label: "Booths & menus" },
   { id: "staff", label: "Staff" },
+  { id: "guests", label: "Guest lists" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -102,7 +104,7 @@ export function FestivalSetupScreen({ initial, adminView, walletUrl, walletPubli
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-medium leading-tight">Event tools</h2>
-            <p className="text-sm text-muted">Days and prices, passes, entry and tap cards, booths and staff.</p>
+            <p className="text-sm text-muted">Days and prices, passes, entry and tap cards, booths, staff and guest lists.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {live ? (
@@ -141,12 +143,13 @@ export function FestivalSetupScreen({ initial, adminView, walletUrl, walletPubli
       </div>
 
       <div role="tabpanel" className="flex flex-col gap-4">
-        {dirty && (tab === "booths" || tab === "staff") && <Note tone="warn">You have unsaved changes on another tab. Booths, menus and staff save as you go; prices, passes, entry and wallet settings need Save.</Note>}
+        {dirty && (tab === "booths" || tab === "staff" || tab === "guests") && <Note tone="warn">You have unsaved changes on another tab. Booths, menus, staff and guest lists save as you go; prices, passes, entry and wallet settings need Save.</Note>}
         {tab === "prices" && <DaysPrices setup={setup} draft={draft} setDraft={setDraft} />}
         {tab === "passes" && <Passes setup={setup} draft={draft} setDraft={setDraft} memberTags={memberTags} />}
         {tab === "wallet" && <WalletSettings draft={draft} setDraft={setDraft} walletUrl={walletUrl} walletPublic={walletPublic} savedPage={setup.config.walletPage?.enabled ?? false} />}
         {tab === "booths" && <Booths setup={setup} onSetup={mergeLive} />}
         {tab === "staff" && <Staff setup={setup} onSetup={mergeLive} adminView={adminView} />}
+        {tab === "guests" && <GuestLists listingId={id} />}
       </div>
 
       {dirty && (

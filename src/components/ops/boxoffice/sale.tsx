@@ -14,7 +14,7 @@ import { useOpsAction } from "@/lib/ops/use-ops-action";
 import type { usePricedCart } from "@/lib/ops/use-priced-cart";
 import { audienceLabel, bestDiscount, ruleValueLabel } from "@/lib/discounts/engine";
 import { cn } from "@/lib/utils";
-import { BigStepper, Card, ErrorNote, Field, KeyButton, MethodPicker, methodLabel, PayBlocked, PriceChangeNotice, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, KeyButton, MethodPicker, methodLabel, PayBlocked, PriceChangeNotice, rupees, SectionTitle, signal, UnsureRetry, TotalBar } from "../ui";
 
 const KIND: Record<OpsSaleItem["kind"], string> = { entry: "Entry", addon: "Add-on", pass: "Pass" };
 
@@ -76,7 +76,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
   const problem =
     cart.isEmpty ? null
     : !priced.ok ? priced.messages[0]
-    : !guest && phone && !isPhone(phone) ? "Enter a 10-digit mobile number, or leave it empty"
+    : !guest && !isPhone(phone) ? "Enter the walk-in's 10-digit mobile number"
     : comp && note.trim().length < 2 ? "Write why this is complimentary"
     : null;
   const editing = !sell.busy && !sell.unsure;
@@ -147,7 +147,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
         boothId: booth?.id ?? null,
         bookingId: guest?.id ?? null,
         // For an existing guest the server takes the name and phone from their booking.
-        ...(!guest && (name.trim() || phone) ? { customer: { name: name.trim(), phone } } : {}),
+        ...(!guest ? { customer: { name: name.trim(), phone } } : {}),
         lines: priced.lines.map((l) => ({ ticketTypeId: l.ticketTypeId, qty: l.qty })),
         method,
         ...(directCard ? { cardUid: directCard } : {}),
@@ -217,7 +217,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
           <Card className="flex flex-col gap-3">
             <SectionTitle>Walk-in</SectionTitle>
             <Field ref={nameBox} label="Name" value={name} onChange={(e) => onWalkIn({ name: e.target.value, phone })} maxLength={80} autoComplete="off" />
-            <Field ref={phoneBox} label={state.cardsInUse ? "Mobile (needed for a card)" : "Mobile (optional, for member discounts)"} value={phone} onChange={(e) => onWalkIn({ name, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} inputMode="numeric" autoComplete="off" />
+            <Field ref={phoneBox} label="Mobile" value={phone} onChange={(e) => onWalkIn({ name, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} inputMode="numeric" autoComplete="off" />
           </Card>
         )}
         <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
@@ -237,9 +237,9 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
           {!comp && discount && (
             <p className="mt-2 flex justify-between gap-3 border-t border-line pt-2 text-base font-semibold text-free"><span className="min-w-0 [overflow-wrap:anywhere]">{discount.name}</span><span className="tabular-nums">−{rupees(discount.amount)}</span></p>
           )}
-          <p className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><span className="text-base font-semibold">To collect</span><span className="text-4xl font-semibold tabular-nums">{rupees(collect)}</span></p>
+          <p id="ops-pay" className="mt-2 flex scroll-mt-40 items-baseline justify-between border-t border-line pt-2"><span className="text-base font-semibold">To collect</span><span className="text-4xl font-semibold tabular-nums">{rupees(collect)}</span></p>
           {comp && priced.total > 0 && <p className="text-sm text-warn">Complimentary: worth {rupees(priced.total)}, nothing collected.</p>}
-          {!comp && !member && memberRules.map((r) => <p key={r.id} className="text-sm text-muted">{audienceLabel(r)}: {ruleValueLabel(r)}. {guest ? "Applied from their number" : "Enter their mobile number"}; you confirm the new total before the sale.</p>)}
+          {!comp && !member && memberRules.map((r) => <p key={r.id} className="text-sm text-muted">{audienceLabel(r)}: {ruleValueLabel(r)}. Applied from their number if they have it; you confirm the new total before the sale.</p>)}
         </Card>
         {member && (
           <div role="alert" className="flex flex-col gap-1 rounded-2xl bg-feature p-4 text-white">
@@ -251,6 +251,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
         {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
         {sell.error && sell.error.code !== "stale_catalog" && <ErrorNote error={saleError(sell.error)} permission="sell" />}
         <PayBlocked />
+        <TotalBar amount={collect} count={priced.lines.reduce((n, l) => n + l.qty, 0)} targetId="ops-pay" />
         <KeyButton size="lg" block className="h-16 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} loading={sell.pending} disabled={cart.isEmpty || !!problem || !canPay} onClick={confirm}>
           {cart.isEmpty ? "Pick something to sell" : collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} and confirm` : "Confirm free sale"}
         </KeyButton>

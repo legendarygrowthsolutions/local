@@ -123,7 +123,8 @@ export function Combobox({
     if (el.showPopover && !el.matches(":popover-open")) el.showPopover();
     const place = () => {
       const r = btn.getBoundingClientRect();
-      const width = Math.min(Math.max(r.width, 208), window.innerWidth - EDGE * 2);
+      // At least wide enough for a full option name ("Food Court 1 (Food & drinks)"), never wider than the screen.
+      const width = Math.min(Math.max(r.width, 288), window.innerWidth - EDGE * 2);
       const below = window.innerHeight - r.bottom - GAP - EDGE;
       const above = r.top - GAP - EDGE;
       const up = below < Math.min(el.scrollHeight, 240) && above > below;
@@ -215,7 +216,8 @@ export function Combobox({
             <div className="flex flex-none items-center gap-2 border-b border-line px-3.5">
               <Search className="size-4 flex-none text-muted" aria-hidden />
               <input
-                autoFocus
+                // Typing to filter is for keyboards: on a touch screen focusing it would open the on-screen keyboard over the list.
+                autoFocus={window.matchMedia("(pointer: fine)").matches}
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);

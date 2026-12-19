@@ -72,6 +72,8 @@ export interface TicketTypesTable {
   featured?: number;
   /** See 0039_ticket_section. */
   section?: string | null;
+  /** See 0042_guest_lists. */
+  dayTitle?: string | null;
 }
 export interface VenuesTable {
   id: string; hostId: string; cityId: string; areaId: string; templateId: string; slug: string; name: string; summary: string;
@@ -145,6 +147,12 @@ export interface BroadcastsTable {
   recipients: number; sentBy: string | null; createdAt: string;
 }
 /** See 0031_club_members. */
+/** See 0042_guest_lists. `perks` is JSON GuestListPerks. */
+export interface GuestListsTable {
+  id: string; listingId: string; hostId: string; name: string; tag: string; perks: Json; ticketRuleId: string | null; stallRuleId: string | null;
+  active: Bool; sort: number; createdBy: string; createdAt: string;
+}
+export interface GuestListMembersTable { id: string; listId: string; listingId: string; phone: string; name: string | null; bookingId: string | null; addedBy: string; createdAt: string; removedAt: string | null }
 export interface ClubMembersTable {
   userId: string; cityId: string | null; source: string; bookingId: string | null; consentText: string; joinedAt: string; leftAt: string | null;
 }
@@ -314,6 +322,8 @@ export interface Database {
   userNotifications: UserNotificationsTable;
   broadcasts: BroadcastsTable;
   clubMembers: ClubMembersTable;
+  guestLists: GuestListsTable;
+  guestListMembers: GuestListMembersTable;
   guides: GuidesTable;
   guideItems: GuideItemsTable;
   blogAuthors: BlogAuthorsTable;

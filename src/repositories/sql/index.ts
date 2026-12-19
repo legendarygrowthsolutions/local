@@ -10,6 +10,7 @@ import type { BookingEvent, BrandSummary, InboxItem, NotificationRecord, OtpReco
 import { discountsRepository } from "./discounts";
 import { broadcastsRepository } from "./broadcasts";
 import { clubRepository } from "./club";
+import { guestListsRepository } from "./guest-lists";
 import { festivalListingMethods, festivalRepository } from "./festival";
 import { playRepository } from "./play";
 
@@ -369,6 +370,7 @@ export const sqlRepository: Repository = {
   discounts: discountsRepository,
   broadcasts: broadcastsRepository,
   club: clubRepository,
+  guestLists: guestListsRepository,
   play: playRepository,
 
   content: {

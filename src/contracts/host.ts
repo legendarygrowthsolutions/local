@@ -383,8 +383,8 @@ export const HostSettingsPatchSchema = HostSettingsSchema.partial();
 
 const customerSchema = z.object({
   name: z.string().trim().min(2, "Enter the guest's name").max(80),
-  /** Optional for walk-ins: without it the booking can't be messaged or found by the guest. */
-  phone: PhoneSchema.optional().or(z.literal("")),
+  /** Every booking carries the guest's mobile number: it is how they are messaged, found at the venue and shown their booking. */
+  phone: PhoneSchema,
 });
 
 export const HostBookingItemsSchema = z.union([

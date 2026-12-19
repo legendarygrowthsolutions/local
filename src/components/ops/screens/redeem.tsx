@@ -40,8 +40,8 @@ const TITLE: Record<OpsAddonGuest["verdict"], string> = { ok: "Can use it", used
  * An event stall (a movie hall, a ride) at an event without tap cards: scan the guest's ticket QR (or type their
  * booking ID or mobile number), see how many of this stall's add-on they have left, and take them.
  * A scan only shows; "Use" takes. `code` = a ticket read before the screen was open.
- * Staff who may also sell here (`sell`) can sell today's add-on to someone who has none (a guest just found, or a new
- * person by mobile number), take the money and use it in one step.
+ * Staff who may also sell here (`sell`) can sell today's add-on straight away (someone walks up: their mobile number, the
+ * money, done), or to a guest just found who has none left, and use it in one step.
  */
 export function RedeemScreen({ code }: { code?: string } = {}) {
   const { booth } = useOps();
@@ -55,7 +55,8 @@ function Redeem({ code: initialCode }: { code?: string }) {
   const { booth: maybeBooth, path, canPay, can, state } = useOps();
   const booth = maybeBooth!;
   /** Today's ticket for this stall's item at the counter price, when this operator may sell it. */
-  const onSale = can("sell") ? state.saleItems.find((i) => i.kind === "addon" && i.itemKey === booth.itemKey && i.sessionId === state.todaySessionId) ?? null : null;
+  const sellableToday = state.saleItems.find((i) => i.kind === "addon" && i.itemKey === booth.itemKey && i.sessionId === state.todaySessionId) ?? null;
+  const onSale = can("sell") ? sellableToday : null;
   const [sellTo, setSellTo] = useState<SellTo | null>(null);
   /** Nothing left to use: where they get one. Here when this operator can sell it today, else the box office. */
   const nextStep = (verdict: OpsAddonGuest["verdict"]) =>
@@ -179,7 +180,7 @@ function Redeem({ code: initialCode }: { code?: string }) {
 
   return (
     <div className="grid gap-4 md:grid-cols-2 md:items-start">
-      <div className={cn("flex flex-col gap-3", (guest || done) && "order-last md:order-none")}>
+      <div className={cn("flex flex-col gap-3", (guest || done || sellTo || noBooking || (found && found.length > 1)) && "order-last md:order-none")}>
         <div className={cn("relative overflow-hidden rounded-[28px] bg-feature", live ? "aspect-[4/3] max-h-[44dvh] w-full" : "flex min-h-40 flex-col justify-center")}>
           <video ref={videoRef} muted playsInline className={cn("absolute inset-0 size-full object-cover", live ? "opacity-100" : "opacity-0")} aria-hidden />
           {/* Off: icon, hint and button stack in the flow so nothing overlaps. Live: hint and button sit over the video. */}
@@ -191,7 +192,7 @@ function Redeem({ code: initialCode }: { code?: string }) {
             </KeyButton>
           </div>
         </div>
-        <GuestEntry shortcut={["/", "b"]} onFind={(q) => lookup(q.value)} />
+        <GuestEntry camera={false} shortcut={["/", "b"]} onFind={(q) => lookup(q.value)} />
         {find.error && <ErrorNote error={find.error} permission="charge" />}
         <PayBlocked />
       </div>
@@ -281,9 +282,21 @@ function Redeem({ code: initialCode }: { code?: string }) {
             </ul>
           </Card>
         ) : (
-          <Card className="flex min-h-40 flex-col items-center justify-center gap-1 text-center">
-            <p className="font-display text-2xl font-medium">Ready for the next guest</p>
-            <p className="text-base text-muted">Scan the guest&apos;s ticket QR to use their {booth.name}</p>
+          <Card className="flex min-h-40 flex-col items-center justify-center gap-3 text-center">
+            <div>
+              <p className="font-display text-2xl font-medium">Ready for the next guest</p>
+              <p className="text-base text-muted">
+                Scan the guest&apos;s ticket QR to use their {booth.name}
+                {onSale ? ", or sell one now." : "."}
+              </p>
+            </div>
+            {onSale ? (
+              <KeyButton size="lg" block className="h-16 text-lg font-semibold" shortcut="s" onClick={() => setSellTo({ walkIn: true })}>
+                Sell {booth.name} · {rupees(onSale.price)}
+              </KeyButton>
+            ) : sellableToday && !can("sell") ? (
+              <p className="text-sm text-muted">To sell {booth.name} here, the event manager gives you “Sell tickets and add-ons”.</p>
+            ) : null}
           </Card>
         )}
       </div>
@@ -291,13 +304,15 @@ function Redeem({ code: initialCode }: { code?: string }) {
   );
 }
 
-type SellTo = { bookingId: string; name: string } | { phone: string };
+/** A guest just found, a number searched with no booking behind it, or someone who walked up (number typed at the sale). */
+type SellTo = { bookingId: string; name: string } | { phone: string } | { walkIn: true };
 
 /** Sell today's add-on at the stall and use it at once: how many, how it was paid, then one confirm. */
 function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: string; price: number; remaining: number }; onCancel: () => void; onSold: (r: OpsAddonSellResult) => void }) {
   const { booth: maybeBooth, path, canPay, can, state } = useOps();
   const booth = maybeBooth!;
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("phone" in to ? to.phone : "");
   const [qty, setQty] = useState(1);
   const [method, setMethod] = useState<WalletMethod>("cash");
   /** A member discount the server found for this buyer: the lower total, confirmed by pressing the button again. */
@@ -307,13 +322,17 @@ function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: s
   const listed = Math.round(item.price * qty * 100) / 100;
   const total = offer && offer.qty === qty ? offer.total : listed;
   const collect = method === "complimentary" ? 0 : total;
-  const isNew = "phone" in to;
+  const isNew = !("bookingId" in to);
+  const walkIn = "walkIn" in to;
+  const digits = phone.replace(/\D/g, "").slice(-10);
+  const phoneOk = /^[6-9]\d{9}$/.test(digits);
 
   const confirm = () => {
     if (!canPay) return;
+    if (isNew && !phoneOk) return void toast.error("Enter the guest's 10-digit mobile number");
     sell.run(
       path("addon", "sell"),
-      { boothId: booth.id, ...(isNew ? { customer: { name: name.trim(), phone: to.phone } } : { bookingId: to.bookingId }), qty, method, expectedTotal: collect, version: state.version },
+      { boothId: booth.id, ...("bookingId" in to ? { bookingId: to.bookingId } : { customer: { name: name.trim(), phone: digits } }), qty, method, expectedTotal: collect, version: state.version },
       {
         onSuccess: (r) => {
           signal("ok");
@@ -337,8 +356,9 @@ function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: s
     <Card className="flex flex-col gap-3">
       <div>
         <p className="font-display text-2xl font-medium leading-tight">Sell {booth.name}</p>
-        <p className="text-base text-muted">{isNew ? `New guest · ${to.phone}` : to.name} · {item.name} · {rupees(item.price)} each · used straight away</p>
+        <p className="text-base text-muted">{"bookingId" in to ? to.name : walkIn ? "New guest" : `New guest · ${to.phone}`} · {item.name} · {rupees(item.price)} each · used straight away</p>
       </div>
+      {walkIn && <Field label="Mobile number" value={phone} inputMode="tel" autoFocus maxLength={14} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" />}
       {isNew && <Field label="Name (optional)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Guest name" />}
       <div className="flex items-center justify-between gap-3 rounded-2xl bg-field p-2 pl-4">
         <span className="text-lg font-semibold">How many?</span>
@@ -348,7 +368,7 @@ function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: s
       {offer && offer.qty === qty && method !== "complimentary" && <p role="status" className="rounded-xl bg-free-tint px-3 py-2 text-base font-semibold text-free">{offer.name}: {rupees(listed)} becomes {rupees(offer.total)}. Confirm again.</p>}
       {sell.error && sell.error.code !== "stale_catalog" && sell.error.code !== "discount_applies" && <ErrorNote error={sell.error} permission="sell" />}
       <PayBlocked />
-      <KeyButton size="lg" block className="h-16 min-w-0 whitespace-normal text-lg font-semibold" shortcut="Enter" loading={sell.pending} disabled={!canPay} onClick={confirm}>
+      <KeyButton size="lg" block className="h-16 min-w-0 whitespace-normal text-lg font-semibold" shortcut="Enter" loading={sell.pending} disabled={!canPay || (isNew && !phoneOk)} onClick={confirm}>
         {collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} · sell and use ${qty}` : `Give ${qty} free and use`}
       </KeyButton>
       <KeyButton size="lg" block variant="ghost" className="h-12" shortcut="Escape" disabled={sell.pending} onClick={onCancel}>Back</KeyButton>

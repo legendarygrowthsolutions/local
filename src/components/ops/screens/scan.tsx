@@ -238,7 +238,7 @@ export function ScanScreen({ code: initialCode }: { code?: string }) {
             </KeyButton>
           </div>
         </div>
-        <GuestEntry shortcut={["/", "b"]} onFind={(q) => lookup(q.value)} />
+        <GuestEntry camera={false} shortcut={["/", "b"]} onFind={(q) => lookup(q.value)} />
         {scan.error && <ErrorNote error={scan.error} permission="scan" />}
       </div>
 

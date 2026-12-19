@@ -31,7 +31,7 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { 
   const run = useBulkSchedule();
   const canPrice = access.priceOverride;
   const times = timeOptions(0, 1440, 30);
-  const ready = resourceIds.length > 0 && endMins > startMins && to >= from && (action === "block" || (name.trim().length >= 2 && (phone === "" || /^[6-9]\d{9}$/.test(phone))));
+  const ready = resourceIds.length > 0 && endMins > startMins && to >= from && (action === "block" || (name.trim().length >= 2 && /^[6-9]\d{9}$/.test(phone)));
 
   const submit = () =>
     run.mutate(
@@ -45,7 +45,7 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { 
         endMins,
         skipConflicts: skip,
         reason: action === "block" ? reason : undefined,
-        customer: action === "book" ? { name: name.trim(), phone: phone || undefined } : undefined,
+        customer: action === "book" ? { name: name.trim(), phone } : undefined,
         paymentMethod: action === "book" ? method : undefined,
         price: action === "book" && canPrice && price !== "" ? Number(price) : undefined,
         notify,
@@ -137,7 +137,7 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { 
               <Field label="Guest name">
                 <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
-              <Field label="Mobile (optional)">
+              <Field label="Mobile">
                 <input className={inputCls} inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} />
               </Field>
             </div>

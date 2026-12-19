@@ -85,6 +85,8 @@ function Shell() {
       // Leaving a screen whose action is pending or unsure would drop its frozen request (and its key).
       if (locked) return void toast.warning(WAIT);
       setAt((a) => ({ view: v, n: a.n + 1, boothId }));
+      // A new screen starts at its top (on a phone the last one was often scrolled far down).
+      window.scrollTo({ top: 0 });
     },
     [boothId, locked],
   );
@@ -158,6 +160,7 @@ function Shell() {
                       disabled={locked}
                       onChange={(val) => {
                         setBooth(val);
+                        window.scrollTo({ top: 0 });
                         // Don't keep focus on the dropdown: a card read lands as typing, and must not reopen or re-pick it.
                         requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.blur());
                       }}
@@ -174,19 +177,22 @@ function Shell() {
                 <OpsLogout compact blocked={locked} onBlocked={() => toast.warning(WAIT)} />
               </div>
               {/* This row scrolls sideways, which clips anything drawn outside a tab, so the focus ring is drawn inside it. */}
-              <nav aria-label="Screens" onKeyDown={roveArrows} className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+              <nav aria-label="Screens" onKeyDown={roveArrows} className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-2 sm:mx-0 sm:gap-2 sm:px-0">
                 {tabs.map((t, i) => {
                   const Icon = TAB_ICON[t];
                   const on = view.tab === t;
                   return (
-                    <button key={t} type="button" aria-current={on ? "page" : undefined} aria-disabled={locked || undefined} onClick={() => go({ tab: t })} className={cn("flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-base font-semibold", locked && !on && "opacity-40", on ? "bg-brand text-on-brand focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand),inset_0_0_0_4px_var(--color-surface)]" : "bg-field text-ink-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)]")}>
-                      <Icon className="size-5" /> {TAB_LABEL[t]}
+                    <button key={t} type="button" aria-current={on ? "page" : undefined} aria-disabled={locked || undefined} onClick={() => go({ tab: t })} className={cn(
+                      // Phones: icon over a short label, the tabs sharing the width, so all of them are in view. Wider: icon beside the label.
+                      "flex h-14 min-w-[3.75rem] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[11px] font-semibold sm:h-12 sm:flex-none sm:flex-row sm:gap-2 sm:px-4 sm:text-base",
+                      locked && !on && "opacity-40", on ? "bg-brand text-on-brand focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand),inset_0_0_0_4px_var(--color-surface)]" : "bg-field text-ink-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand)]")}>
+                      <Icon className="size-5" /> <span className="text-center leading-tight sm:whitespace-nowrap">{TAB_LABEL[t]}</span>
                       {i < 9 && <Kbd k={`Alt+${i + 1}`} />}
                     </button>
                   );
                 })}
                 {!tabs.includes(view.tab) && (
-                  <span aria-current="page" className="flex h-12 shrink-0 items-center gap-2 rounded-xl bg-brand px-4 text-base font-semibold text-on-brand">{TAB_LABEL[view.tab]}</span>
+                  <span aria-current="page" className="flex h-14 min-w-[3.75rem] flex-1 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-1.5 text-[11px] font-semibold text-on-brand sm:h-12 sm:flex-none sm:px-4 sm:text-base">{TAB_LABEL[view.tab]}</span>
                 )}
               </nav>
             </div>

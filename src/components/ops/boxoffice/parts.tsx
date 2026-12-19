@@ -9,6 +9,7 @@ import { cardCredits, hasTag, holdings, isPhone, readQuery, type Holding } from 
 import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { roveArrows, useShortcut } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
+import { CameraScanButton } from "../camera-scan";
 import { Card, ErrorNote, Field, fieldCls, KeyButton, MemberTags, rupees, SectionTitle } from "../ui";
 
 export type Step = "find" | "guest" | "add" | "link";
@@ -119,10 +120,11 @@ export function FindStep({ busy, error, result, onFind, onPick, onWalkIn, cards 
           <p className="font-display text-2xl font-medium">Who is it?</p>
           <p className="text-base text-muted">Scan their ticket QR, or type their booking ID or mobile number.</p>
         </div>
+        <CameraScanButton disabled={busy} onCode={(code) => (setWalkIn(false), setQ(code), onFind(code))} />
         <form className="flex gap-2" onSubmit={submit}>
           <label className="min-w-0 flex-1">
             <span className="sr-only">Booking ID or mobile number</span>
-            <input ref={box} autoFocus value={q} onChange={(e) => setQ(e.target.value.toUpperCase())} placeholder="Booking ID (LCL…) or mobile number" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cn(fieldCls, "font-mono tracking-wider placeholder:font-sans placeholder:tracking-normal")} />
+            <input ref={box} autoFocus value={q} onChange={(e) => setQ(e.target.value.toUpperCase())} placeholder="ID or mobile" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={cn(fieldCls, "font-mono tracking-wider placeholder:font-sans placeholder:tracking-normal")} />
           </label>
           <Button type="submit" size="lg" loading={busy} disabled={!read}>
             <Search className="size-5" /> Find
@@ -145,10 +147,10 @@ export function FindStep({ busy, error, result, onFind, onPick, onWalkIn, cards 
         <Card className="flex flex-col gap-3">
           <SectionTitle>New walk-in</SectionTitle>
           <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" autoFocus={walkIn} />
-          <Field label={cards ? "Mobile (needed for a card)" : "Mobile (optional, for member discounts)"} value={shownPhone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
-          {shownPhone && !isPhone(shownPhone) && <p className="text-sm font-semibold text-danger">Enter a 10-digit mobile number, or leave it empty.</p>}
-          {!shownPhone && <p className="text-sm text-muted">{cards ? "No number is fine for a sale. A tap card needs one: every card belongs to a person." : "No number is fine for a sale. Member discounts and tags need one."}</p>}
-          <KeyButton size="lg" block className="h-14" shortcut="Enter" disabled={!!shownPhone && !isPhone(shownPhone)} onClick={() => onWalkIn({ name: name.trim(), phone: shownPhone })}>
+          <Field label="Mobile" value={shownPhone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
+          {shownPhone && !isPhone(shownPhone) && <p className="text-sm font-semibold text-danger">Enter a 10-digit mobile number.</p>}
+          {!shownPhone && <p className="text-sm text-muted">Every booking needs the guest&apos;s mobile number{cards ? ", and so does a tap card" : ""}.</p>}
+          <KeyButton size="lg" block className="h-14" shortcut="Enter" disabled={!isPhone(shownPhone)} onClick={() => onWalkIn({ name: name.trim(), phone: shownPhone })}>
             <UserPlus className="size-5" /> Start walk-in sale
           </KeyButton>
         </Card>
@@ -220,7 +222,7 @@ export function GuestSummary({ guest, entryMode, allTags, onTag, tagBusy, tagErr
       <div className="rounded-3xl bg-feature p-5 text-white">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-display text-3xl font-medium leading-tight [overflow-wrap:anywhere]">{guest.name}</p>
+            <p className="font-display text-2xl font-medium leading-tight [overflow-wrap:anywhere] sm:text-3xl">{guest.name}</p>
             <p className="text-base opacity-90">{guest.phone ? `${guest.phone} · ` : "No number · "}<span className="font-mono">{guest.code}</span></p>
             <MemberTags tags={guest.memberTags} onDark className="mt-1.5" />
           </div>

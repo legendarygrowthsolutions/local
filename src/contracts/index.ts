@@ -18,3 +18,4 @@ export * from "./contact";
 export * from "./broadcast";
 export * from "./club";
 export * from "./blog";
+export * from "./guest-list";

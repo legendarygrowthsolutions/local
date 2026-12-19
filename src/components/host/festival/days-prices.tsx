@@ -126,7 +126,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
                   </td>
                   {days.map((d) => (
                     <td key={d.id} className="px-3 py-4">
-                      <Cell cell={item.cells[d.id] ?? blankCell()} sold={soldOf(item.itemKey, d.id)} what={`${item.name} ${d.label}`} venueOnly={item.channel === "counter"} onPatch={(p) => patchCell(item.itemKey, d.id, p)} onToggle={(on) => toggleDay(item, d.id, on)} />
+                      <Cell cell={item.cells[d.id] ?? blankCell()} sold={soldOf(item.itemKey, d.id)} what={`${item.name} ${d.label}`} venueOnly={item.channel === "counter"} addon={item.kind === "addon"} onPatch={(p) => patchCell(item.itemKey, d.id, p)} onToggle={(on) => toggleDay(item, d.id, on)} />
                     </td>
                   ))}
                 </tr>
@@ -151,6 +151,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
                     sold={soldOf(item.itemKey, d.id)}
                     what={`${item.name} ${d.label}`}
                     venueOnly={item.channel === "counter"}
+                    addon={item.kind === "addon"}
                     title={<><span className="font-semibold">{d.label}</span> <span className="text-sm text-muted">{formatDate(d.day)}</span></>}
                     onPatch={(p) => patchCell(item.itemKey, d.id, p)}
                     onToggle={(on) => toggleDay(item, d.id, on)}
@@ -171,7 +172,7 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
       >
         <label className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="text-sm font-semibold">Add an add-on</span>
-          <span className="text-xs text-muted">An extra people buy on top of entry: a movie night, a DJ set, a ride.</span>
+          <span className="text-xs text-muted">An extra people buy on top of entry: a movie night, a DJ set, a ride. Two screenings a day? Add one per screening (“Screening 1 · 6 PM”, “Screening 2 · 9 PM”) and fill in each day&apos;s film under What&apos;s on.</span>
           <input value={newName} onChange={(e) => setNewName(e.target.value.slice(0, 60))} placeholder="Name, e.g. Movie Night" className="h-11 rounded-xl border border-line-strong px-3.5 outline-none focus:border-brand" aria-label="Add-on name" />
         </label>
         <Button type="submit" variant="secondary">
@@ -226,7 +227,7 @@ function ItemHead({ item, sections, sold, firstDay, multiDay, onPatch, onCopy, o
   );
 }
 
-function Cell({ cell, sold, what, title, venueOnly = false, onPatch, onToggle }: { cell: DraftCell; sold: number; what: string; title?: React.ReactNode; venueOnly?: boolean; onPatch: (p: Partial<DraftCell>) => void; onToggle: (on: boolean) => void }) {
+function Cell({ cell, sold, what, title, venueOnly = false, addon = false, onPatch, onToggle }: { cell: DraftCell; sold: number; what: string; title?: React.ReactNode; venueOnly?: boolean; addon?: boolean; onPatch: (p: Partial<DraftCell>) => void; onToggle: (on: boolean) => void }) {
   // Sold only at the venue there's one price; a counter price left over from before stays visible so it can be cleared.
   const showCounter = !venueOnly || cell.counterPrice !== null;
   const stopped = cell.on && cell.qty !== null && cell.qty <= sold;
@@ -251,6 +252,12 @@ function Cell({ cell, sold, what, title, venueOnly = false, onPatch, onToggle }:
               <NumInput value={cell.qty} onChange={(qty) => onPatch({ qty: qty === null ? null : Math.min(9998, qty) })} label={`${what} stock`} placeholder="No limit" />
             </Labelled>
           </div>
+          {addon && (
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-[11px] font-medium text-muted">What&apos;s on (optional)</span>
+              <input value={cell.title} onChange={(e) => onPatch({ title: e.target.value.slice(0, 60) })} aria-label={`${what}: what's on`} placeholder="e.g. Inception" className="h-9 w-full rounded-lg border border-line-strong px-2.5 text-sm outline-none focus:border-brand" />
+            </label>
+          )}
           <p className={cn("text-xs", stopped ? "font-semibold text-warn" : "text-muted")}>
             {sold} sold{cell.qty !== null && ` of ${cell.qty}`}
             {stopped && " · sales stopped"}

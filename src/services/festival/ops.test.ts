@@ -17,6 +17,9 @@ import { handover, recentActivity } from "./handover";
 import { sellAtCounter } from "./sales";
 import { opsState } from "./state";
 import { festivalStats } from "./stats";
+
+/** A sale input as older devices sent it (no number for a walk-in), past the schema that now refuses it. */
+const legacySale = (x: Record<string, unknown>) => x as Parameters<typeof sellAtCounter>[1];
 import { blockCard, chargeCard, getCard, issueCard, linkCardHolder, loadCredits, refundEntry, replaceCard, setCardTag, topupCard, useCredit } from "./wallet";
 
 // Day 1 of the demo festival (23-26 Dec 2026, 16:00-23:00 IST), gates open.
@@ -828,14 +831,18 @@ describe("counter sales", () => {
   it("the cart rules still apply, and the permissions", async () => {
     const v = await version();
     const sell = (ctx: OpsContext, extra: Record<string, unknown>) => refusal(sellAtCounter(ctx, OpsSellSchema.parse({ method: "cash", version: v, idempotencyKey: key(), ...extra }), DAY1));
+    const someone = { customer: { name: "New", phone: "9811100001" } };
+    // Every walk-in sale needs the guest's number.
+    expect(() => OpsSellSchema.parse({ method: "cash", version: v, idempotencyKey: key(), lines: pick([T.entry[0], 1]), expectedTotal: 150 })).toThrow();
+    expect(() => OpsSellSchema.parse({ method: "cash", version: v, idempotencyKey: key(), customer: { name: "No number", phone: "" }, lines: pick([T.entry[0], 1]), expectedTotal: 150 })).toThrow();
     // An add-on alone, for someone with no entry.
-    expect(await sell(desk, { lines: pick([T.dj[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 400 });
-    expect(await sell(desk, { lines: pick(["t_nope", 1]), expectedTotal: 0 })).toMatchObject({ status: 400 });
+    expect(await sell(desk, { ...someone, lines: pick([T.dj[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 400 });
+    expect(await sell(desk, { ...someone, lines: pick(["t_nope", 1]), expectedTotal: 0 })).toMatchObject({ status: 400 });
     expect(await sell(desk, { bookingId: "bk_nope", lines: pick([T.entry[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 404 });
     const cancelled = await book((await makeUser()).id, pick([T.entry[0], 1]), { status: "cancelled" });
     expect(await sell(desk, { bookingId: cancelled.id, lines: pick([T.dj[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 409, code: "booking_invalid" });
-    expect(await sell(stall, { lines: pick([T.entry[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 403 });
-    expect(await sell(desk, { boothId: B.food, lines: pick([T.entry[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 403 });
+    expect(await sell(stall, { ...someone, lines: pick([T.entry[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 403 });
+    expect(await sell(desk, { ...someone, boothId: B.food, lines: pick([T.entry[0], 1]), expectedTotal: 150 })).toMatchObject({ status: 403 });
   });
 
   it("a complimentary sale collects nothing and stays out of the cash columns", async () => {
@@ -873,8 +880,9 @@ describe("counter sales", () => {
   });
 
   it("phone-less walk-ins share an account but never each other's bookings, cards or add-ons", async () => {
+    // Sales made before every walk-in needed a number: the schema refuses them now, but such bookings exist and must keep working.
     const walk = async (name: string, lines: { ticketTypeId: string; qty: number }[], expectedTotal: number, extra: Record<string, unknown> = {}) =>
-      sellAtCounter(desk, OpsSellSchema.parse({ boothId: B.desk, customer: { name, phone: "" }, lines, method: "cash", expectedTotal, version: await version(), idempotencyKey: key(), ...extra }), DAY1);
+      sellAtCounter(desk, legacySale({ boothId: B.desk, customer: { name, phone: "" }, lines, method: "cash", expectedTotal, version: await version(), idempotencyKey: key(), ...extra }), DAY1);
     const a = await walk("Stranger A", pick([T.entry[0], 1], [T.movie[0], 1]), 400);
     const b = await walk("Stranger B", pick([T.entry[0], 3], [T.dj[0], 1]), 600);
     const shared = (await repo.users.byPhone(`walkin-${D.hostId}`))!;

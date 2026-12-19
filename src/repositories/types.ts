@@ -881,6 +881,7 @@ export interface Repository {
   broadcasts: BroadcastsRepository;
   /** tonite membership (0031_club_members). */
   club: ClubRepository;
+  guestLists: GuestListsRepository;
   /** Open games players post at sports venues (see PlayRepository). */
   play: PlayRepository;
   media: {
@@ -891,6 +892,34 @@ export interface Repository {
 }
 
 /** A person (by phone) carrying a member tag with an organiser; `hostId` null = given by the platform. */
+/** A guest list of one event (0042_guest_lists; contracts/guest-list). */
+export interface GuestList {
+  id: string; listingId: string; hostId: string; name: string;
+  /** The member tag (key) everyone on the list carries. Fixed when the list is made. */
+  tag: string;
+  perks: import("@/contracts/guest-list").GuestListPerks;
+  /** The discount rules the list keeps for its tag (tickets, food stalls); null = none. */
+  ticketRuleId: string | null; stallRuleId: string | null;
+  active: boolean; sort: number; createdBy: string; createdAt: string;
+}
+export type GuestListMember = import("@/db/tables").GuestListMembersTable;
+export interface GuestListsRepository {
+  byListing(listingId: string): Promise<GuestList[]>;
+  byId(id: string): Promise<GuestList | null>;
+  insert(l: GuestList): Promise<GuestList>;
+  update(l: GuestList): Promise<GuestList>;
+  /** The list and every row of its members. */
+  remove(id: string): Promise<void>;
+  members: {
+    /** Every member row of the event's lists, removed ones included, oldest first. */
+    byListing(listingId: string): Promise<GuestListMember[]>;
+    byList(listId: string): Promise<GuestListMember[]>;
+    byId(id: string): Promise<GuestListMember | null>;
+    insert(m: GuestListMember): Promise<GuestListMember>;
+    update(id: string, patch: Partial<Omit<GuestListMember, "id" | "listId" | "listingId">>): Promise<void>;
+  };
+}
+
 export interface MemberTag { hostId: string | null; phone: string; tag: string; name: string | null; createdAt: string }
 
 /** Discount rules and member tags (0022_discounts; rules in lib/discounts/engine). */

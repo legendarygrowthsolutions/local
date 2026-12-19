@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { User } from "@/contracts";
+import { HostBookingInputSchema, type User } from "@/contracts";
 import { repo } from "@/repositories";
 import { makeUser, setupTestDb } from "@/test/db";
 import { attendee, makeListing, makeVenue } from "@/test/fixtures";
@@ -51,14 +51,15 @@ describe("host-recorded bookings", () => {
     expect(log.find((n) => n.audience === "host")).toBeUndefined(); // own action, alerts.hostBookings is off by default
   });
 
-  it("walk-ins without a number go to the host's shared account; pay-later leaves the amount due", async () => {
+  it("every walk-in needs a number, which is their account; pay-later leaves the amount due", async () => {
     const owner = await ctxFor("u_venue");
     const { resourceId } = await makeVenue("ops2");
-    const b = await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 600, endMins: 660 }, customer: { name: "No Phone" }, paymentMethod: "pay_later", notify: true });
+    const items = { kind: "venue" as const, resourceId, date: day(1), startMins: 600, endMins: 660 };
+    expect(HostBookingInputSchema.safeParse({ items, customer: { name: "No Phone" }, paymentMethod: "pay_later" }).success).toBe(false);
+    expect(HostBookingInputSchema.safeParse({ items, customer: { name: "No Phone", phone: "" }, paymentMethod: "pay_later" }).success).toBe(false);
+    const b = await createHostBooking(owner, { items, customer: { name: "Walk In", phone: "9000000001" }, paymentMethod: "pay_later", notify: false });
     expect(b.amountDue).toBe(600);
-    expect((await repo.users.byId(b.userId))?.phone).toBe(`walkin-${owner.host.id}`);
-    await flushNotifications();
-    expect(await repo.notifications.listByBooking(b.id)).toEqual([]);
+    expect((await repo.users.byId(b.userId))?.phone).toBe("9000000001");
     const s = await settleDue(owner, b.id, { method: "upi", amount: 200 });
     expect(s.booking.amountDue).toBe(400);
     const s2 = await settleDue(owner, b.id, { method: "upi" });
@@ -70,26 +71,26 @@ describe("host-recorded bookings", () => {
     const owner = await ctxFor("u_venue");
     const manager = await ctxFor("u_manager");
     const { resourceId } = await makeVenue("ops3");
-    await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 600, endMins: 660 }, customer: { name: "A" }, paymentMethod: "cash", notify: false });
-    expect(await err(createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 600, endMins: 660 }, customer: { name: "B" }, paymentMethod: "cash", notify: false }))).toMatchObject({ status: 409, code: "slot_unavailable" });
-    expect(await err(createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(-1), startMins: 600, endMins: 660 }, customer: { name: "B" }, paymentMethod: "cash", notify: false }))).toMatchObject({ status: 400 });
-    expect(await err(createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 720, endMins: 780 }, customer: { name: "B" }, paymentMethod: "card", notify: false }))).toMatchObject({ status: 400, message: expect.stringContaining("card") });
-    expect(await err(createHostBooking(manager, { items: { kind: "venue", resourceId, date: day(1), startMins: 720, endMins: 780 }, customer: { name: "B" }, paymentMethod: "cash", price: 1, notify: false }))).toMatchObject({ status: 403 });
+    await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 600, endMins: 660 }, customer: { name: "A", phone: "9000000001" }, paymentMethod: "cash", notify: false });
+    expect(await err(createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 600, endMins: 660 }, customer: { name: "B", phone: "9000000001" }, paymentMethod: "cash", notify: false }))).toMatchObject({ status: 409, code: "slot_unavailable" });
+    expect(await err(createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(-1), startMins: 600, endMins: 660 }, customer: { name: "B", phone: "9000000001" }, paymentMethod: "cash", notify: false }))).toMatchObject({ status: 400 });
+    expect(await err(createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(1), startMins: 720, endMins: 780 }, customer: { name: "B", phone: "9000000001" }, paymentMethod: "card", notify: false }))).toMatchObject({ status: 400, message: expect.stringContaining("card") });
+    expect(await err(createHostBooking(manager, { items: { kind: "venue", resourceId, date: day(1), startMins: 720, endMins: 780 }, customer: { name: "B", phone: "9000000001" }, paymentMethod: "cash", price: 1, notify: false }))).toMatchObject({ status: 403 });
     // Managers may record at the listed price; the owner can lock that down.
-    const m = await createHostBooking(manager, { items: { kind: "venue", resourceId, date: day(1), startMins: 720, endMins: 780 }, customer: { name: "B" }, paymentMethod: "cash", notify: false });
+    const m = await createHostBooking(manager, { items: { kind: "venue", resourceId, date: day(1), startMins: 720, endMins: 780 }, customer: { name: "B", phone: "9000000001" }, paymentMethod: "cash", notify: false });
     expect(m.price.total).toBe(600);
     await updateHostSettings(owner, { hostBookings: { ...hostSettings(owner.host).hostBookings, editBy: "owner" } });
     const locked = await ctxFor("u_manager");
-    expect(await err(createHostBooking(locked, { items: { kind: "venue", resourceId, date: day(1), startMins: 780, endMins: 840 }, customer: { name: "B" }, paymentMethod: "cash", notify: false }))).toMatchObject({ status: 403 });
+    expect(await err(createHostBooking(locked, { items: { kind: "venue", resourceId, date: day(1), startMins: 780, endMins: 840 }, customer: { name: "B", phone: "9000000001" }, paymentMethod: "cash", notify: false }))).toMatchObject({ status: 403 });
     await updateHostSettings(owner, { hostBookings: { ...hostSettings(owner.host).hostBookings, editBy: "all" } });
   });
 
   it("records event tickets with order limits lifted and a complimentary price of zero", async () => {
     const owner = await ctxFor("u_venue");
-    expect(await err(createHostBooking(owner, { items: { kind: "listing", listingId: "nope", tickets: [] }, customer: { name: "X" }, paymentMethod: "complimentary", notify: false }))).toMatchObject({ status: 400, message: expect.stringContaining("complimentary") });
+    expect(await err(createHostBooking(owner, { items: { kind: "listing", listingId: "nope", tickets: [] }, customer: { name: "X", phone: "9000000001" }, paymentMethod: "complimentary", notify: false }))).toMatchObject({ status: 400, message: expect.stringContaining("complimentary") });
     await updateHostSettings(owner, { hostBookings: { ...hostSettings(owner.host).hostBookings, methods: ["cash", "upi", "pay_later", "complimentary"] } });
     const { listing, tickets } = await makeListing({ listing: { hostId: "h_mumbai_5" }, tickets: [{ price: 300, qty: 40, perOrderMax: 2 }] });
-    const b = await createHostBooking(owner, { items: { kind: "listing", listingId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty: 10 }] }, customer: { name: "Corporate" }, paymentMethod: "complimentary", notify: false });
+    const b = await createHostBooking(owner, { items: { kind: "listing", listingId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty: 10 }] }, customer: { name: "Corporate", phone: "9000000001" }, paymentMethod: "complimentary", notify: false });
     expect(b).toMatchObject({ kind: "listing", status: "confirmed", price: { total: 0 } });
     expect(b.items[0].qty).toBe(10);
   });
@@ -106,7 +107,7 @@ describe("bulk book and block", () => {
   it("blocks a standing slot across weeks, skipping taken ones, and books a league in one group", async () => {
     const owner = await ctxFor("u_venue");
     const { venueId, resourceId } = await makeVenue("bulk1");
-    await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(3), startMins: 1080, endMins: 1140 }, customer: { name: "Taken" }, paymentMethod: "cash", notify: false });
+    await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(3), startMins: 1080, endMins: 1140 }, customer: { name: "Taken", phone: "9000000001" }, paymentMethod: "cash", notify: false });
     const r = await bulkSchedule(owner, { action: "block", resourceIds: [resourceId], from: day(1), to: day(6), weekdays: [], startMins: 1080, endMins: 1140, skipConflicts: true, reason: "Coaching", notify: false });
     expect(r.created).toBe(5);
     expect(r.skipped).toEqual([{ date: day(3), resourceId, resourceName: "Court A", reason: "already booked" }]);
@@ -181,7 +182,7 @@ describe("edits to a booking in progress", () => {
     await payBooking(u.id, online.id, { method: "upi", outcome: "success" });
     const r = await cancelByHost(owner, online.id, { reason: "Rain" });
     expect(r).toMatchObject({ refundAmount: 600, booking: { status: "refunded" } });
-    const offline = await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(2), startMins: 720, endMins: 780 }, customer: { name: "Cash Guy" }, paymentMethod: "pay_later", notify: false });
+    const offline = await createHostBooking(owner, { items: { kind: "venue", resourceId, date: day(2), startMins: 720, endMins: 780 }, customer: { name: "Cash Guy", phone: "9000000001" }, paymentMethod: "pay_later", notify: false });
     const r2 = await cancelByHost(owner, offline.id, {});
     expect(r2).toMatchObject({ refundAmount: 0, booking: { status: "cancelled", amountDue: 0 } });
     // Managers can't pick a refund other than the configured one.

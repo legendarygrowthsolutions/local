@@ -17,7 +17,7 @@ import { audienceLabel, bestDiscount, ruleValueLabel } from "@/lib/discounts/eng
 import { cn } from "@/lib/utils";
 import { GuestPicker } from "../boxoffice/parts";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, TotalBar } from "../ui";
 
 /** The guest's working card: add-ons they buy go straight onto it (a phone-less walk-in can't have them loaded later). */
 const cardOf = (g: OpsBookingView | null | undefined) => g?.cards.find((c) => c.status === "active")?.uid ?? null;
@@ -78,7 +78,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
   const problem =
     cart.isEmpty ? null
     : !priced.ok ? priced.messages[0]
-    : !guest && phone && !isMobile(phone) ? "Enter a 10-digit mobile number, or leave it empty"
+    : !guest && !isMobile(phone) ? "Enter the customer's 10-digit mobile number"
     : comp && note.trim().length < 2 ? "Write why this is complimentary"
     : null;
 
@@ -150,7 +150,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         boothId: booth?.id ?? null,
         bookingId: guest?.id ?? null,
         // For an existing guest the server takes the name and phone from their booking.
-        ...(!guest && (name.trim() || phone) ? { customer: { name: name.trim(), phone } } : {}),
+        ...(!guest ? { customer: { name: name.trim(), phone } } : {}),
         lines: priced.lines.map((l) => ({ ticketTypeId: l.ticketTypeId, qty: l.qty })),
         method,
         ...(askedCard ? { cardUid: askedCard } : {}),
@@ -244,7 +244,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
           <Card className="flex flex-col gap-3">
             <SectionTitle>Customer</SectionTitle>
             <Field ref={nameBox} label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
-            <Field ref={phoneBox} label="Mobile (optional)" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
+            <Field ref={phoneBox} label="Mobile" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
           </Card>
         )}
         <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
@@ -268,9 +268,9 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
           {!comp && discount && (
             <p className="mt-2 flex justify-between gap-3 border-t border-line pt-2 text-base font-semibold text-free"><span className="min-w-0 [overflow-wrap:anywhere]">{discount.name}</span><span className="tabular-nums">−{rupees(discount.amount)}</span></p>
           )}
-          <p className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><span className="text-base font-semibold">To collect</span><span className="text-4xl font-semibold tabular-nums">{rupees(collect)}</span></p>
+          <p id="ops-pay" className="mt-2 flex scroll-mt-40 items-baseline justify-between border-t border-line pt-2"><span className="text-base font-semibold">To collect</span><span className="text-4xl font-semibold tabular-nums">{rupees(collect)}</span></p>
           {comp && priced.total > 0 && <p className="text-sm text-warn">Complimentary: worth {rupees(priced.total)}, nothing collected.</p>}
-          {!comp && !member && memberRules.map((r) => <p key={r.id} className="text-sm text-muted">{audienceLabel(r)}: {ruleValueLabel(r)}. Enter their mobile number; you confirm the new total before the sale.</p>)}
+          {!comp && !member && memberRules.map((r) => <p key={r.id} className="text-sm text-muted">{audienceLabel(r)}: {ruleValueLabel(r)}. Applied from their number if they have it; you confirm the new total before the sale.</p>)}
         </Card>
         {member && (
           <div role="alert" className="flex flex-col gap-1 rounded-2xl bg-feature p-4 text-white">
@@ -282,6 +282,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
         {sell.error && sell.error.code !== "stale_catalog" && <ErrorNote error={saleError(sell.error)} permission="sell" />}
         <PayBlocked />
+        <TotalBar amount={collect} count={priced.lines.reduce((n, l) => n + l.qty, 0)} targetId="ops-pay" />
         <KeyButton size="lg" block className="h-16 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} loading={sell.pending} disabled={cart.isEmpty || !!problem || !canPay} onClick={confirm}>
           {cart.isEmpty ? "Pick something to sell" : collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} and confirm` : "Confirm free sale"}
         </KeyButton>

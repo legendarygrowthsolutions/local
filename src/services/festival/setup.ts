@@ -100,6 +100,15 @@ async function audit(ctx: HostContext, listingId: string, kind: string, data: Re
 // Read
 // ---------------------------------------------------------------------------
 
+/**
+ * A day of an item can carry its own title (the film showing that day: "Movie Night: Inception"). The ticket's name
+ * is the item's name with the title after a colon, so buyers, staff and reports see which one it is; the item's own
+ * name is that without the title.
+ */
+const SEP = ": ";
+const baseName = (t: Pick<TicketType, "name" | "dayTitle">) => (t.dayTitle && t.name.endsWith(`${SEP}${t.dayTitle}`) ? t.name.slice(0, -(SEP.length + t.dayTitle.length)) : t.name);
+const dayName = (name: string, title: string | null | undefined) => (title ? `${name}${SEP}${title}` : name);
+
 async function buildSetup(listing: Listing): Promise<FestivalSetup> {
   const id = listing.id;
   const [sessions, tickets, booths, boothItems, staff, opsVersion] = await Promise.all([
@@ -119,11 +128,11 @@ async function buildSetup(listing: Listing): Promise<FestivalSetup> {
     if ((t.kind !== "entry" && t.kind !== "addon") || !t.itemKey || !t.sessionId || !dayIndex.has(t.sessionId)) continue;
     let item = items.find((x) => x.itemKey === t.itemKey);
     if (!item) {
-      item = { itemKey: t.itemKey, name: t.name, description: t.description, kind: t.kind, channel: t.channel, featured: !!t.featured, section: t.section ?? "", days: [], sold: {} };
+      item = { itemKey: t.itemKey, name: baseName(t), description: t.description, kind: t.kind, channel: t.channel, featured: !!t.featured, section: t.section ?? "", days: [], sold: {} };
       items.push(item);
     }
     if (item.days.some((d) => d.sessionId === t.sessionId)) continue;
-    item.days.push({ sessionId: t.sessionId, price: t.price, counterPrice: t.counterPrice, qty: t.qty, perOrderMax: t.perOrderMax });
+    item.days.push({ sessionId: t.sessionId, price: t.price, counterPrice: t.counterPrice, qty: t.qty, perOrderMax: t.perOrderMax, ...(t.dayTitle ? { title: t.dayTitle } : {}) });
     item.sold[t.sessionId] = sold.get(t.id) ?? 0;
   }
   for (const item of items) item.days.sort((a, b) => dayIndex.get(a.sessionId)! - dayIndex.get(b.sessionId)!);
@@ -165,13 +174,13 @@ const fresh = async (listingId: string) => buildSetup((await repo.listings.byId(
 // Prices, passes, wallet, on / off
 // ---------------------------------------------------------------------------
 
-type Priced = Pick<TicketType, "name" | "description" | "price" | "counterPrice" | "qty" | "perOrderMax" | "channel" | "kind" | "itemKey" | "sessionId" | "includes" | "isPass"> & { featured: boolean; section: string | null };
+type Priced = Pick<TicketType, "name" | "description" | "price" | "counterPrice" | "qty" | "perOrderMax" | "channel" | "kind" | "itemKey" | "sessionId" | "includes" | "isPass"> & { featured: boolean; section: string | null; dayTitle: string | null };
 const pricedOf = (t: TicketType): Priced => ({
   name: t.name, description: t.description, price: t.price, counterPrice: t.counterPrice, qty: t.qty, perOrderMax: t.perOrderMax, channel: t.channel,
-  kind: t.kind, itemKey: t.itemKey, sessionId: t.sessionId, includes: t.includes, isPass: t.isPass, featured: !!t.featured, section: t.section ?? null,
+  kind: t.kind, itemKey: t.itemKey, sessionId: t.sessionId, includes: t.includes, isPass: t.isPass, featured: !!t.featured, section: t.section ?? null, dayTitle: t.dayTitle ?? null,
 });
 /** The fields worth showing in the audit trail. */
-const brief = (p: Priced) => ({ name: p.name, price: p.price, counterPrice: p.counterPrice, qty: p.qty, channel: p.channel, ...(p.kind === "pass" ? { group: p.itemKey } : {}), ...(p.includes ? { includes: p.includes } : {}), ...(p.featured ? { featured: true } : {}), ...(p.section ? { section: p.section } : {}) });
+const brief = (p: Priced) => ({ name: p.name, price: p.price, counterPrice: p.counterPrice, qty: p.qty, channel: p.channel, ...(p.kind === "pass" ? { group: p.itemKey } : {}), ...(p.includes ? { includes: p.includes } : {}), ...(p.featured ? { featured: true } : {}), ...(p.section ? { section: p.section } : {}), ...(p.dayTitle ? { dayTitle: p.dayTitle } : {}) });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -256,7 +265,7 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
       for (const d of cells)
         wanted.push({
           prev: cellOf(item.itemKey, d.sessionId),
-          next: { name: item.name, description: item.description, price: d.price, counterPrice: d.counterPrice, qty: d.qty, perOrderMax: d.perOrderMax, channel: item.channel, kind: item.kind, itemKey: item.itemKey, sessionId: d.sessionId, includes: null, isPass: false, featured: !!item.featured, section: item.section || null },
+          next: { name: dayName(item.name, d.title), description: item.description, price: d.price, counterPrice: d.counterPrice, qty: d.qty, perOrderMax: d.perOrderMax, channel: item.channel, kind: item.kind, itemKey: item.itemKey, sessionId: d.sessionId, includes: null, isPass: false, featured: !!item.featured, section: item.section || null, dayTitle: d.title || null },
         });
     }
     // Tiers of one product sit together (so `sort` runs through each group in turn), in the order sent.
@@ -265,7 +274,7 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
       if (p.id && !prev) throw badRequest(`“${p.name}” isn't one of this event's passes. Reload and try again.`);
       wanted.push({
         prev,
-        next: { name: p.name, description: p.description, price: p.price, counterPrice: p.counterPrice, qty: p.qty, perOrderMax: p.perOrderMax, channel: p.channel, kind: "pass", itemKey: groupOf(p), sessionId: null, includes: p.includes, isPass: true, featured: !!p.featured, section: p.section || null },
+        next: { name: p.name, description: p.description, price: p.price, counterPrice: p.counterPrice, qty: p.qty, perOrderMax: p.perOrderMax, channel: p.channel, kind: "pass", itemKey: groupOf(p), sessionId: null, includes: p.includes, isPass: true, featured: !!p.featured, section: p.section || null, dayTitle: null },
       });
     }
     if (new Set(wanted.filter((x) => x.prev).map((x) => x.prev!.id)).size !== wanted.filter((x) => x.prev).length) throw badRequest("The same pass is listed twice");

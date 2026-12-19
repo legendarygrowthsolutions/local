@@ -229,24 +229,24 @@ function AddonChip({ item, qty, max, onChange, day }: { item: FestivalSaleItem; 
   const price = formatINR(item.price, { free: "Free" });
   if (!item.available)
     return (
-      <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-subtle">
+      <span className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-[18px] border border-line px-3 py-1 text-[13px] text-subtle">
         {t.name} · {saleReason(item)}
       </span>
     );
   if (qty === 0)
     return (
-      <button type="button" onClick={() => onChange(1)} disabled={max <= 0} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong px-3 text-[13px] font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:text-subtle" aria-label={`Add ${t.name} for ${day}, ${price}`}>
-        <Plus className="size-3.5" aria-hidden /> {t.name} <span className="font-normal text-muted">{price}</span>
+      <button type="button" onClick={() => onChange(1)} disabled={max <= 0} className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-[18px] border border-line-strong px-3 py-1 text-left text-[13px] font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:text-subtle" aria-label={`Add ${t.name} for ${day}, ${price}`}>
+        <Plus className="size-3.5 shrink-0" aria-hidden /> <span className="min-w-0">{t.name}</span> <span className="shrink-0 whitespace-nowrap font-normal text-muted">{price}</span>
       </button>
     );
   return (
-    <span className="inline-flex h-9 items-center gap-1 rounded-full border border-brand bg-tint pl-3 pr-1 text-[13px] font-semibold text-brand-ink">
-      <Check className="size-3.5" aria-hidden /> {t.name} <span className="font-normal">{price}</span>
-      <button type="button" onClick={() => onChange(qty - 1)} className="ml-1 grid size-7 place-items-center rounded-full hover:bg-surface" aria-label={`One less ${t.name} for ${day}`}>
+    <span className="inline-flex min-h-9 max-w-full items-center gap-1 rounded-[18px] border border-brand bg-tint py-0.5 pl-3 pr-1 text-[13px] font-semibold text-brand-ink">
+      <Check className="size-3.5 shrink-0" aria-hidden /> <span className="min-w-0">{t.name}</span> <span className="shrink-0 whitespace-nowrap font-normal">{price}</span>
+      <button type="button" onClick={() => onChange(qty - 1)} className="ml-1 grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface" aria-label={`One less ${t.name} for ${day}`}>
         −
       </button>
       <span className="min-w-4 text-center tabular-nums" aria-live="polite">{qty}</span>
-      <button type="button" onClick={() => onChange(qty + 1)} disabled={qty >= max} className="grid size-7 place-items-center rounded-full hover:bg-surface disabled:opacity-40" aria-label={`One more ${t.name} for ${day}`}>
+      <button type="button" onClick={() => onChange(qty + 1)} disabled={qty >= max} className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface disabled:opacity-40" aria-label={`One more ${t.name} for ${day}`}>
         +
       </button>
     </span>

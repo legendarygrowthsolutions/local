@@ -167,7 +167,7 @@ export function FoodOrdersScreen() {
             {data.bills.map((b) => {
               const amount = counter ? b.total : b.parts.reduce((s, p) => s + p.total, 0);
               return (
-                <li key={b.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                <li key={b.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                   <div className="min-w-0 text-base">
                     {counter ? (
                       <>
@@ -189,7 +189,8 @@ export function FoodOrdersScreen() {
                     </p>
                     {b.refund && <p className="text-sm font-medium text-warn">Cancelled {clock(b.refund.at)}{b.refund.operatorName ? ` by ${b.refund.operatorName}` : ""}{b.refund.note ? `: “${b.refund.note}”` : ""}</p>}
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
+                  {/* Phones: amount and buttons in a row under the bill, so the items get the full width. */}
+                  <div className="flex shrink-0 flex-row-reverse flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end sm:gap-1">
                     <span className={cn("text-lg font-semibold tabular-nums", b.refund && "text-muted line-through")}>{rupees(amount)}</span>
                     {b.refund ? <span className="rounded-full bg-warn-tint px-2 py-0.5 text-xs font-semibold text-warn">Cancelled</span> : mayCancel && <Button variant="secondary" className="h-11" onClick={() => setCancelling(b)}><Undo2 className="size-4" /> Cancel bill</Button>}
                     {prints && <Button variant="ghost" className="h-11" onClick={() => print(b)} aria-label={`Print ${counter ? `bill ${b.billNo}` : `ticket for counter bill ${b.billNo}`}`}><Printer className="size-4" /> Reprint</Button>}

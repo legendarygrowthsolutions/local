@@ -154,7 +154,7 @@ export function BillsScreen() {
         ) : (
           <ul className={cn("flex flex-col divide-y divide-line", bills.isPlaceholderData && "opacity-60")} aria-busy={bills.isFetching}>
             {data.bills.map((b) => (
-              <li key={b.id} className="flex items-start justify-between gap-3 px-4 py-3">
+              <li key={b.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                 <div className="min-w-0 text-base">
                   <p className="font-semibold">{b.orderNo != null && <span className="text-brand-ink">#{b.orderNo} · </span>}{itemList(b)}</p>
                   <p className="text-sm text-muted">
@@ -163,7 +163,7 @@ export function BillsScreen() {
                   {b.cardUid && (can("lookup") ? <button type="button" onClick={() => nav.go({ tab: "lookup", uid: b.cardUid! })} className="inline-flex h-10 items-center font-mono text-sm font-semibold text-brand underline-offset-4 hover:underline">Card {b.cardUid}</button> : <p className="font-mono text-sm text-muted">Card {b.cardUid}</p>)}
                   {b.refund && <p className="text-sm font-medium text-warn">Refunded {clock(b.refund.at)}{b.refund.operatorName ? ` by ${b.refund.operatorName}` : ""}{b.refund.note ? `: “${b.refund.note}”` : ""}</p>}
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
+                <div className="flex shrink-0 flex-row-reverse flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end sm:gap-1">
                   <span className={cn("text-lg font-semibold tabular-nums", b.refund && "text-muted line-through")}>{rupees(b.amount)}</span>
                   {b.refund ? <span className="rounded-full bg-warn-tint px-2 py-0.5 text-xs font-semibold text-warn">Refunded</span> : refunds && <Button variant="secondary" className="h-11" onClick={() => setRefunding(b)}><Undo2 className="size-4" /> Refund</Button>}
                   {prints && b.orderNo != null && <Button variant="ghost" className="h-11" loading={reprinting === b.id} onClick={() => void reprint(b.id)} aria-label={`Print ticket for order ${b.orderNo}`}><Printer className="size-4" /> Reprint</Button>}

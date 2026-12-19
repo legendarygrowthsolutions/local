@@ -13,6 +13,9 @@ import { findGuest, setGuestTag } from "./boxoffice";
 import { admit, guestLookup, scanCode } from "./gate";
 import { sellAtCounter } from "./sales";
 import { opsState } from "./state";
+
+/** A sale input as older devices sent it (no number for a walk-in), past the schema that now refuses it. */
+const legacySale = (x: Record<string, unknown>) => x as Parameters<typeof sellAtCounter>[1];
 import { blockCard, chargeCard, getCard, issueCard, loadCredits, setCardTag, useCredit } from "./wallet";
 
 /**
@@ -203,9 +206,9 @@ describe("the box office finds the guest", () => {
     expect(byPhone.guests).toHaveLength(1);
     expect(byPhone.guests[0].bookingIds.sort()).toEqual([b.id, more.id].sort());
 
-    // Two phone-less walk-ins share one account; one of them later gives a number when buying more.
+    // Two phone-less walk-ins (sold before every walk-in needed a number) share one account; one of them later gives a number when buying more.
     const walk = async (lines: { ticketTypeId: string; qty: number }[], total: number, extra: Record<string, unknown>) =>
-      sellAtCounter(desk, OpsSellSchema.parse({ boothId: B.desk, lines, method: "cash", expectedTotal: total, version: await version(), idempotencyKey: key(), ...extra }), DAY1);
+      sellAtCounter(desk, legacySale({ boothId: B.desk, lines, method: "cash", expectedTotal: total, version: await version(), idempotencyKey: key(), ...extra }), DAY1);
     const strangerA = await walk(pick([T.entry[0], 1]), 150, { customer: { name: "Stranger A", phone: "" } });
     await walk(pick([T.entry[0], 2]), 300, { customer: { name: "Stranger C", phone: "" } });
     const typed = phone();
@@ -480,7 +483,7 @@ describe("VIPs at the food stalls", () => {
     const g = await makeUser();
     const gb = await buy(g, pick([T.entry[0], 1]));
     expect(await refusal(setGuestTag(desk, gb.id, OpsGuestTagSchema.parse({ tag: "platinum", on: true }), DAY1))).toMatchObject({ status: 400 });
-    const walkIn = await sellAtCounter(desk, OpsSellSchema.parse({ boothId: B.desk, customer: { name: "No number", phone: "" }, lines: pick([T.entry[0], 1]), method: "cash", expectedTotal: 150, version: await version(), idempotencyKey: key() }), DAY1);
+    const walkIn = await sellAtCounter(desk, legacySale({ boothId: B.desk, customer: { name: "No number", phone: "" }, lines: pick([T.entry[0], 1]), method: "cash", expectedTotal: 150, version: await version(), idempotencyKey: key() }), DAY1);
     expect(await refusal(setGuestTag(desk, walkIn.bookingId, OpsGuestTagSchema.parse({ tag: "vip", on: true }), DAY1))).toMatchObject({ status: 400, code: "phone_required" });
     expect(await refusal(setGuestTag(gate, gb.id, OpsGuestTagSchema.parse({ tag: "vip", on: true }), DAY1))).toMatchObject({ status: 403 });
   });

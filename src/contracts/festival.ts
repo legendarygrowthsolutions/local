@@ -653,7 +653,8 @@ export const OpsSellSchema = z.object({
   boothId: z.string().max(60).nullable().optional(),
   /** Sell to an existing guest (from a scan): a new booking for the same user, so it shows under their QR and cards. Else a new walk-in. */
   bookingId: z.string().max(60).nullable().optional(),
-  customer: z.object({ name: z.string().trim().max(80), phone: z.string().regex(/^[6-9]\d{9}$/).optional().or(z.literal("")) }).optional(),
+  /** A walk-in: their mobile number is required (every booking has one). */
+  customer: z.object({ name: z.string().trim().max(80), phone: z.string().regex(/^[6-9]\d{9}$/, "Enter the guest's 10-digit mobile number") }).optional(),
   lines: z.array(z.object({ ticketTypeId: z.string().max(60), qty: z.number().int().min(1).max(50) })).min(1).max(20),
   method: WalletMethodSchema,
   /** Put the add-ons just bought onto this card as credits. */
@@ -662,7 +663,7 @@ export const OpsSellSchema = z.object({
   version: Version,
   note: Note,
   idempotencyKey: Idem,
-});
+}).refine((v) => !!v.bookingId || !!v.customer, { message: "Enter the guest's mobile number", path: ["customer"] });
 
 export interface OpsCardView {
   card: WalletCard;
@@ -817,7 +818,11 @@ export const FestivalItemInputSchema = z.object({
   /** The heading guests see this under in the ticket list ("Rides"). Blank = not in a section. */
   section: z.string().trim().max(40).optional(),
   /** One price cell per day. A day left out means the item isn't offered that day. */
-  days: z.array(z.object({ sessionId: z.string().max(60), price: z.number().min(0).max(1_000_000), counterPrice: z.number().min(0).max(1_000_000).nullable(), qty: z.number().int().min(0).max(9999), perOrderMax: z.number().int().min(1).max(50) })).max(31),
+  days: z.array(z.object({
+    sessionId: z.string().max(60), price: z.number().min(0).max(1_000_000), counterPrice: z.number().min(0).max(1_000_000).nullable(), qty: z.number().int().min(0).max(9999), perOrderMax: z.number().int().min(1).max(50),
+    /** What this day of the item is, when days differ: the film showing ("Inception"). Buyers see "Movie Night: Inception". Blank = just the item's name. */
+    title: z.string().trim().max(60).optional(),
+  })).max(31),
 });
 export type FestivalItemInput = z.infer<typeof FestivalItemInputSchema>;
 
