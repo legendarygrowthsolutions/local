@@ -9,7 +9,8 @@ rsync -az --delete \
   --exclude node_modules --exclude .next --exclude data --exclude test-results --exclude playwright-report \
   --exclude email-previews --exclude '.env*' --exclude .git --exclude '*.tsbuildinfo' \
   ./ $HOST:~/$DIR/src/
-scp -q deploy/compose.yml deploy/build.env $HOST:~/$DIR/
+scp -q deploy/compose.yml deploy/build.env deploy/events-sync-cron.sh $HOST:~/$DIR/
+ssh $HOST "chmod +x ~/$DIR/events-sync-cron.sh"
 ssh $HOST "set -e; cd ~/$DIR && test -f .env || { echo 'missing ~/$DIR/.env: run deploy/make-env.sh first'; exit 1; }
   docker compose --env-file build.env build && docker compose --env-file build.env up -d && docker image prune -f >/dev/null
   sleep 5; docker compose --env-file build.env logs --tail 20 web"
