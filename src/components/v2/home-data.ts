@@ -1,11 +1,61 @@
 import "server-only";
 import type { City, User } from "@/contracts";
 import { getCategories } from "@/services/catalog";
-import { cityPageCounts, getHome } from "@/services/discover";
+import { cityPageCounts, getHome, getListingDetail } from "@/services/discover";
+import { HOME_SPOTLIGHT } from "@/lib/spotlight";
+import { fromISO } from "@/lib/time";
+import { urlId } from "@/lib/url-id";
+import { daysLabel } from "@/features/booking/festival-format";
+
+export interface SpotlightProps {
+  eyebrow: string;
+  tagline: string;
+  highlights: string[];
+  title: string;
+  href: string;
+  bookHref: string;
+  poster: string | null;
+  tone: number;
+  icon: string;
+  /** "23–26 Dec" */
+  dates: string;
+  venue: string;
+  priceFrom: number | null;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** The spotlight event for this city's home page (lib/spotlight.ts), while it is public and not over; else null. */
+async function spotlightFor(city: City, now = new Date()): Promise<SpotlightProps | null> {
+  const s = HOME_SPOTLIGHT;
+  if (!s || s.citySlug !== city.slug) return null;
+  const d = await getListingDetail(city.slug, s.slug, now).catch(() => null);
+  if (!d || d.template.bookingMode === "none" || !d.sessions.length) return null;
+  const startsAt = d.sessions.reduce((m, x) => (x.startsAt < m ? x.startsAt : m), d.sessions[0].startsAt);
+  const endsAt = d.sessions.reduce((m, x) => (x.endsAt > m ? x.endsAt : m), d.sessions[0].endsAt);
+  if (new Date(endsAt).getTime() <= now.getTime()) return null;
+  const entry = d.ticketTypes.filter((t) => t.channel !== "counter" && t.kind !== "addon" && t.price > 0).map((t) => t.price);
+  return {
+    eyebrow: s.eyebrow,
+    tagline: s.tagline,
+    highlights: s.highlights,
+    title: d.listing.title,
+    href: d.card.href,
+    bookHref: `/book/e/${urlId(d.listing.id)}`,
+    poster: d.listing.media[0] ?? null,
+    tone: d.card.tone,
+    icon: d.card.icon,
+    dates: daysLabel(d.sessions.map((x) => fromISO(x.startsAt).ymd)),
+    venue: [d.listing.venueName, d.area?.name].filter(Boolean).join(", "),
+    priceFrom: entry.length ? Math.min(...entry) : d.card.priceFrom,
+    startsAt,
+    endsAt,
+  };
+}
 
 /** Everything the home page shows. */
 export async function getHomeV2Props(city: City, user: User | null) {
-  const [home, { counts, entries }, allCats] = await Promise.all([getHome(city.slug, user), cityPageCounts(city), getCategories()]);
+  const [home, { counts, entries }, allCats, spotlight] = await Promise.all([getHome(city.slug, user), cityPageCounts(city), getCategories(), spotlightFor(city)]);
   const seen = new Set<string>();
   const pool = [...home.featured, ...home.quickFilters.flatMap((f) => f.items), ...home.rails.flatMap((r) => r.items)].filter((c) => !seen.has(c.id) && seen.add(c.id));
 
@@ -47,6 +97,7 @@ export async function getHomeV2Props(city: City, user: User | null) {
     quickFilters: home.quickFilters,
     rails: home.rails,
     carousel: { slides, featured: home.featured.length > 0 },
+    spotlight,
     // The fan is "Tonight's lineup" only when enough of today's events have posters; otherwise it says "Coming up".
     lineup: tonight.length >= 3 ? { tonight: true, posters: tonight } : { tonight: false, posters: fresh.length >= 3 ? fresh : events.slice(0, 5) },
     sports,

@@ -334,7 +334,10 @@ export function GuestReview({
   details,
   onBack,
   policy,
+  noFee,
 }: {
+  /** The listing charges no convenience fee: say so instead of promising fees at the next step. */
+  noFee?: boolean;
   card: ListingCard;
   title: string;
   where: string;
@@ -367,7 +370,7 @@ export function GuestReview({
           <span className="font-semibold">Subtotal</span>
           <span className="text-[17px] font-semibold tabular-nums">{formatINR(subtotal, { free: "Free" })}</span>
         </div>
-        {subtotal > 0 && <p className="text-[13px] text-muted">Convenience fee, GST and any offer you qualify for are added once your number is verified. Nothing is charged before you see the final total.</p>}
+        {subtotal > 0 && <p className="text-[13px] text-muted">{noFee ? "No booking fee. Any offer you qualify for is applied" : "Convenience fee, GST and any offer you qualify for are added"} once your number is verified. Nothing is charged before you see the final total.</p>}
       </section>
 
       {details && <DetailsCard details={details} />}

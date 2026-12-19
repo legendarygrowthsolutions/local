@@ -130,7 +130,7 @@ export interface FestivalDayPick {
 }
 
 export interface FestivalPick {
-  /** Everyone this order is for: never fewer than the passes in it. */
+  /** The most people admitted on any one day of this order (passes plus that day's entry tickets); at least 1. */
   people: number;
   /** Passes (that admit) in the order. */
   passQty: number;
@@ -152,21 +152,20 @@ const REASONS: Record<NonNullable<FestivalSaleItem["reason"]>, string> = {
 export const saleReason = (i: FestivalSaleItem) => (i.reason ? REASONS[i.reason] : null);
 
 /**
- * Turn the draft (people, picked days, pass and add-on quantities) into the order.
+ * Turn the draft (ticket quantities, and days opened for extras) into the order. Everything is a quantity the buyer
+ * picks; there is no head count.
  *
  * - Passes: `draft.tickets[passId]`, only for a tier that is on sale now.
- * - People: `draft.people` (default 1), never fewer than the passes.
- * - Day entry, per picked day: `people − passes` (pass holders are admitted by the pass and are never
- *   charged entry). On a day the buyer ALREADY holds entry for, nothing is added automatically:
- *   `draft.tickets[entryId]` holds any extra entry they add for friends (default 0).
- * - Add-ons: `draft.tickets[addonId]`, only on picked days.
+ * - Day entry: `draft.tickets[entryId]`, as many as they pick (pass holders don't need one).
+ * - Add-ons: `draft.tickets[addonId]`. Ones sold only at the venue are never ordered online.
+ * - A day is in the order when anything of it has a quantity, or it is in `draft.days` (opened to add extras
+ *   to a pass or to entry the buyer already holds).
  */
 export function festivalPick(tickets: CartTicket[], sessions: CartSession[], draft: Pick<Draft, "tickets" | "people" | "days">, held: HeldEntry = NO_HELD_ENTRY, now: Date = new Date()): FestivalPick {
   const items = festivalSaleItems(tickets, sessions, { channel: "online", now });
   const qtyOf = (id: string) => Math.max(0, Math.floor(draft.tickets[id] ?? 0));
   const passes = items.filter((i) => i.ticket.kind === "pass" && i.available);
   const passQty = passes.filter((i) => passAdmits(i.ticket)).reduce((s, i) => s + qtyOf(i.ticket.id), 0);
-  const people = Math.max(1, Math.floor(draft.people ?? 1), passQty);
   const picked = new Set(draft.days ?? []);
   const selection: CartSelection[] = [];
   const add = (ticketTypeId: string, qty: number) => void (qty > 0 && selection.push({ ticketTypeId, qty }));
@@ -187,8 +186,9 @@ export function festivalPick(tickets: CartTicket[], sessions: CartSession[], dra
       else if (!covered && !entry) reason = "At the venue only";
       else if (!covered && !entry!.available) reason = saleReason(entry!);
       const selectable = reason === null;
-      const selected = selectable && picked.has(session.id);
-      const entryQty = !selected || !entry?.available ? 0 : isHeld ? qtyOf(entry.ticket.id) : Math.max(0, people - passQty);
+      const wanted = picked.has(session.id) || ofDay.some((i) => i.reason !== "wrong_channel" && qtyOf(i.ticket.id) > 0);
+      const selected = selectable && wanted;
+      const entryQty = !selected || !entry?.available ? 0 : qtyOf(entry.ticket.id);
       return { session, entry, addons, selected, held: isHeld, selectable, reason, entryQty, passCovered: selected ? passQty : 0 };
     });
 
@@ -205,6 +205,7 @@ export function festivalPick(tickets: CartTicket[], sessions: CartSession[], dra
       if (day.entry === i) add(t.id, day.entryQty);
     } else if (i.reason !== "wrong_channel") add(t.id, qtyOf(t.id));
   }
+  const people = Math.max(1, ...days.map((d) => d.passCovered + d.entryQty));
   return { people, passQty, passes, days, heldPass: held.pass, selection };
 }
 
@@ -221,11 +222,15 @@ export function cartByDay(cart: CartResult, sessions: DaySession[]): FestivalDay
   );
 }
 
-/** "2 people · 3 days", "Season pass × 2", "Add-ons for Day 1". */
+/** "3 tickets · 2 days", "1 pass", "2 passes · extras on 1 day". */
 export function pickSummary(pick: FestivalPick): string {
-  const days = pick.days.filter((d) => d.selected).length;
-  if (pick.selection.length === 0) return days ? "Nothing to pay for yet" : "Pick your days";
-  const who = `${pick.people} ${pick.people === 1 ? "person" : "people"}`;
-  if (!days) return `${who} · ${pick.passes.length > 1 ? "pass" : "season pass"}`;
-  return `${who} · ${days} ${days === 1 ? "day" : "days"}${pick.passQty ? " · pass" : ""}`;
+  if (pick.selection.length === 0) return "Pick tickets";
+  const days = pick.days.filter((d) => d.selected && (d.entryQty > 0 || d.passCovered > 0 || d.held)).length;
+  const entries = pick.days.reduce((s, d) => s + d.entryQty, 0);
+  const parts = [
+    ...(pick.passQty ? [`${pick.passQty} ${pick.passQty === 1 ? "pass" : "passes"}`] : []),
+    ...(entries ? [`${entries} ${entries === 1 ? "ticket" : "tickets"}`] : []),
+    ...(days && !pick.passQty ? [`${days} ${days === 1 ? "day" : "days"}`] : []),
+  ];
+  return parts.join(" · ") || "Extras";
 }

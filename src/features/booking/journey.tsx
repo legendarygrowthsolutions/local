@@ -322,6 +322,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
                   details={reviewEditsDetails ? { attendee, onChange: (a) => patch({ attendee: a }), fields: reviewFields, showErrors } : undefined}
                   onBack={() => router.replace(stepHref("select"))}
                   policy={policy}
+                  noFee={tpl.fees.convenienceFeePct === 0 && tpl.fees.convenienceFeeFlat === 0}
                 >
                   {fest ? (
                     <FestivalBreakdown pick={fest.pick} cart={fest.cart} />
@@ -401,7 +402,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
             <Button size="lg" block disabled={ctaDisabled} loading={ctaLoading} onClick={onCta} className="font-semibold">
               {ctaLabel}
             </Button>
-            {!hint && current.id !== "review" && total !== null && total > 0 && <p className="-mt-2 text-center text-xs text-muted">Convenience fee and GST shown at review</p>}
+            {!hint && current.id !== "review" && total !== null && total > 0 && <p className="-mt-2 text-center text-xs text-muted">{tpl.fees.convenienceFeePct === 0 && tpl.fees.convenienceFeeFlat === 0 ? "No booking fee" : "Convenience fee and GST shown at review"}</p>}
           </div>
         </aside>
       </div>
@@ -422,7 +423,7 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
               <div className="max-h-[55dvh] overflow-y-auto px-5 pb-4 pt-4">
                 <p className="mb-3 text-[18px] font-semibold">Your order</p>
                 <FestivalBreakdown pick={fest.pick} cart={fest.cart} />
-                {fest.cart.total > 0 && <p className="mt-3 text-xs text-muted">Convenience fee and GST are added at review.</p>}
+                {fest.cart.total > 0 && <p className="mt-3 text-xs text-muted">{tpl.fees.convenienceFeePct === 0 && tpl.fees.convenienceFeeFlat === 0 ? "No booking fee." : "Convenience fee and GST are added at review."}</p>}
               </div>
             </m.div>
           )}

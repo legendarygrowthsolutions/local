@@ -298,7 +298,7 @@ describe("what the guest sees", () => {
 });
 
 describe("the picker's order is the server's order", () => {
-  const draft = (people: number, days: string[], tickets: Record<string, number> = {}) => ({ people, days, tickets });
+  const draft = (tickets: Record<string, number> = {}, days: string[] = []) => ({ days, tickets });
   const cartFor = async (d: ReturnType<typeof draft>, userId?: string) => {
     const detail = await getListingDetailById(L, { now: NOW });
     const held = userId ? await heldEntry(L, userId) : undefined;
@@ -306,11 +306,12 @@ describe("the picker's order is the server's order", () => {
     return { detail, p, cart: festivalCart(detail.ticketTypes, detail.sessions, p, { now: NOW, maxPerType: detail.template.rules.maxPerOrder, held }) };
   };
 
-  it("people × picked days drive entry; add-ons ride on picked days; the total equals the hold", async () => {
+  it("day entry and add-ons are the quantities picked; the total equals the hold", async () => {
     const u = await makeUser();
-    const { detail, p, cart } = await cartFor(draft(2, [S1, S4], { [T.dj[0]]: 1, [T.movie[3]]: 2, [T.movie[1]]: 3 }));
-    // Movie on Day 2 is dropped: that day isn't picked.
+    const { detail, p, cart } = await cartFor(draft({ [T.entry[0]]: 2, [T.entry[3]]: 2, [T.dj[0]]: 1, [T.movie[3]]: 2, [T.kart[0]]: 1 }));
+    // Go-karting is sold only at the venue: never ordered online.
     expect(p.selection).toEqual(pick([T.entry[0], 2], [T.entry[3], 2], [T.dj[0], 1], [T.movie[3], 2]));
+    expect(p.days.filter((d) => d.selected).map((d) => d.session.id)).toEqual([S1, S4]);
     expect(cart).toMatchObject({ ok: true, total: 2 * 100 + 2 * 100 + 150 + 500 });
     expect(cartByDay(cart, detail.sessions).map((g) => [g.label, g.lines.map((l) => [l.name, l.qty, l.amount])])).toEqual([
       ["Day 1", [["Entry", 2, 200], ["DJ on Track", 1, 150]]],
@@ -321,27 +322,27 @@ describe("the picker's order is the server's order", () => {
     expect(b.items.map((i) => [i.ticketTypeId, i.qty])).toEqual(cart.lines.map((l) => [l.ticketTypeId, l.qty]));
   });
 
-  it("pass holders are never charged day entry: entry per picked day = people − passes", async () => {
+  it("pass holders are never charged day entry; others buy it as day tickets", async () => {
     const u = await makeUser();
-    // 3 people, 2 passes, Day 2 picked: one paid entry for Day 2, add-ons for anyone.
-    const a = await cartFor(draft(3, [S2], { [T.passTier1]: 2, [T.dj[1]]: 3 }));
+    // 2 passes and 1 day ticket for Day 2: add-ons for anyone.
+    const a = await cartFor(draft({ [T.passTier1]: 2, [T.entry[1]]: 1, [T.dj[1]]: 3 }));
     expect(a.p).toMatchObject({ people: 3, passQty: 2 });
     expect(a.p.selection).toEqual(pick([T.entry[1], 1], [T.dj[1], 3], [T.passTier1, 2]));
     expect(a.cart).toMatchObject({ ok: true, total: 100 + 450 + 1000 });
     expect((await holdBooking(u.id, order(a.p.selection), NOW)).price.subtotal).toBe(1550);
-    // Everyone has a pass: no entry line at all, and people follows the passes up.
-    const all = await cartFor(draft(1, [S1, S2], { [T.passTier1]: 2, [T.movie[0]]: 1 }));
+    // Everyone has a pass: no entry line at all.
+    const all = await cartFor(draft({ [T.passTier1]: 2, [T.movie[0]]: 1 }));
     expect(all.p).toMatchObject({ people: 2, passQty: 2 });
     expect(all.p.selection).toEqual(pick([T.movie[0], 1], [T.passTier1, 2]));
     expect(all.cart).toMatchObject({ ok: true, total: 250 + 1000 });
     // Tier 2 isn't on sale while tier 1 has stock, so a stale quantity for it is ignored.
-    expect((await cartFor(draft(1, [S1], { [T.passTier2]: 1 }))).p.selection).toEqual(pick([T.entry[0], 1]));
+    expect((await cartFor(draft({ [T.passTier2]: 1, [T.entry[0]]: 1 }))).p.selection).toEqual(pick([T.entry[0], 1]));
   });
 
   it("someone who already holds entry buys add-ons only for that day", async () => {
     const u = await makeUser();
     await buy(u.id, pick([T.entry[0], 2]));
-    const { p, cart } = await cartFor(draft(2, [S1, S2], { [T.movie[0]]: 2 }), u.id);
+    const { p, cart } = await cartFor(draft({ [T.movie[0]]: 2, [T.entry[1]]: 2 }, [S1]), u.id);
     expect(p.days.map((d) => [d.session.id, d.held, d.entryQty]).slice(0, 2)).toEqual([[S1, true, 0], [S2, false, 2]]);
     expect(p.selection).toEqual(pick([T.entry[1], 2], [T.movie[0], 2]));
     expect(cart).toMatchObject({ ok: true, total: 200 + 500 });
@@ -349,13 +350,13 @@ describe("the picker's order is the server's order", () => {
   });
 
   it("flags problems on the offending line and lists counter-only add-ons as not buyable", async () => {
-    const { p, cart } = await cartFor(draft(9, [S1]));
+    const { p, cart } = await cartFor(draft({ [T.entry[0]]: 9 }));
     expect(cart.ok).toBe(false);
     expect(cart.issues[0]).toMatchObject({ code: "per_order_max", ticketTypeId: T.entry[0] });
     expect(p.days[0].addons.map((a) => [a.ticket.itemKey, a.available, a.reason])).toEqual([["dj", true, null], ["movie-night", true, null], ["go-karting", false, "wrong_channel"]]);
     // A day that has ended can't be picked.
     const detail = await getListingDetailById(L, { now: NOW });
-    const later = festivalPick(detail.ticketTypes, detail.sessions, draft(1, [S1, S2]), undefined, new Date("2026-12-24T12:00:00+05:30"));
+    const later = festivalPick(detail.ticketTypes, detail.sessions, draft({ [T.entry[0]]: 1, [T.entry[1]]: 1 }), undefined, new Date("2026-12-24T12:00:00+05:30"));
     expect(later.days.map((d) => [d.selectable, d.reason, d.selected]).slice(0, 2)).toEqual([[false, "Ended", false], [true, null, true]]);
     expect(later.selection).toEqual(pick([T.entry[1], 1]));
   });

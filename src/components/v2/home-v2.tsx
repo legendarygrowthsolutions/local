@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, animate, m, useInView, useMotionValue, useSpring, useTransform, type MotionValue } from "motion/react";
-import { ArrowRight, ArrowUpRight, Check, ChevronRight, Search, Star } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronRight, MapPin, Search, Star, Ticket } from "lucide-react";
 import type { HomeRail, ListingCard as Card } from "@/contracts";
 import { Cover } from "@/components/ui/cover";
 import { CategoryIcon } from "@/components/ui/icon";
@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { HeroCarousel } from "./hero-carousel";
 import { ComicPanels, LoopTrack, Street, TagCloud, type Tag } from "./sections";
 import s from "./v2.module.css";
+import type { SpotlightProps } from "./home-data";
+import { formatINR } from "@/lib/pricing";
 
 type Cat = { id: string; slug: string; name: string; icon: string; count?: number };
 type Sport = { id: string; name: string; icon: string; href: string; count: number; media: string[] };
@@ -32,12 +34,15 @@ export function HomeV2(props: {
   sports: Sport[];
   total: number;
   tags: Tag[];
+  /** One event given a big section under the hero (lib/spotlight.ts); null for none. */
+  spotlight?: SpotlightProps | null;
 }) {
   const { city, categories } = props;
   return (
     <div className={cn(s.root, PAGE, "font-sans")}>
       <main className="flex flex-col gap-6 pb-10">
         <Hero city={city} categories={categories} carousel={props.carousel} />
+        {props.spotlight && <Spotlight s={props.spotlight} />}
         <Ticker city={city} categories={categories} />
         <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 md:px-8">
           <Bento city={city} lineup={props.lineup} sports={props.sports} categories={categories} />
@@ -179,6 +184,76 @@ function Hero({ city, categories, carousel }: { city: { slug: string; name: stri
           </m.div>
         )}
       </div>
+    </section>
+  );
+}
+
+/* ───────────── Spotlight ───────────── */
+
+/** Hours since the epoch on the client (null on the server), for a countdown that doesn't break hydration. */
+const hourNow = () => Math.floor(Date.now() / 3_600_000);
+const noSubscribe = () => () => {};
+
+/** "Starts in 4 days", "Starts tomorrow", "Starts today", "On now". Null until the browser knows the time. */
+function useCountdown(startsAt: string, endsAt: string): string | null {
+  const hour = useSyncExternalStore(noSubscribe, hourNow, () => null);
+  if (hour === null) return null;
+  const now = hour * 3_600_000;
+  if (now >= new Date(startsAt).getTime()) return now < new Date(endsAt).getTime() ? "On now" : null;
+  const ymd = (t: number) => new Date(t + 330 * 60000).toISOString().slice(0, 10); // IST calendar day
+  const days = Math.round((new Date(ymd(new Date(startsAt).getTime())).getTime() - new Date(ymd(now)).getTime()) / 86_400_000);
+  return days <= 0 ? "Starts today" : days === 1 ? "Starts tomorrow" : `Starts in ${days} days`;
+}
+
+/** The spotlight event: poster, a big headline, what's on as chips, and straight to booking. */
+function Spotlight({ s: x }: { s: SpotlightProps }) {
+  const countdown = useCountdown(x.startsAt, x.endsAt);
+  return (
+    <section aria-labelledby="spotlight-title" className="mx-auto w-full max-w-[1280px] px-4 md:px-8">
+      <Reveal>
+        <div className="relative overflow-clip rounded-[32px] border-2 border-(--v2-edge) bg-plum text-cream shadow-[8px_8px_0_var(--v2-btn-shadow)] md:rounded-[40px]">
+          <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-tangerine/25 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-32 left-1/3 size-80 rounded-full bg-[#f4d06f]/15 blur-3xl" />
+          <div className="relative grid items-center gap-7 p-6 md:grid-cols-[minmax(0,300px)_1fr] md:gap-12 md:p-12">
+            <Link href={x.href} aria-label={`${x.title}: see details`} className="mx-auto block w-full max-w-[200px] -rotate-3 transition-transform duration-300 hover:rotate-0 md:max-w-none">
+              <Cover media={x.poster ? [x.poster] : []} tone={x.tone} icon={x.icon} alt={x.title} className="aspect-[3/4] rounded-2xl border-2 border-cream/80 shadow-[6px_6px_0_rgba(0,0,0,0.35)]" sizes="(min-width: 768px) 300px, 260px" />
+            </Link>
+            <div className="flex min-w-0 flex-col items-start gap-4">
+              <p className="inline-flex items-center gap-2 rounded-full bg-tangerine px-3.5 py-1.5 text-sm font-semibold text-plum">
+                <Star className="size-4 fill-current" aria-hidden /> {x.eyebrow}
+              </p>
+              <h2 id="spotlight-title" className="font-display text-[clamp(44px,7vw,88px)] font-medium leading-[0.95] tracking-[-0.03em]">
+                {x.title}
+              </h2>
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[15px] text-cream/85">
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays className="size-4" aria-hidden /> {x.dates}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="size-4" aria-hidden /> {x.venue}
+                </span>
+                {countdown && <span className="rounded-full border border-tangerine/70 px-2.5 py-0.5 text-sm font-semibold text-tangerine">{countdown}</span>}
+              </p>
+              <p className="max-w-2xl text-lg leading-snug text-cream md:text-xl">{x.tagline}</p>
+              <ul className="flex flex-wrap gap-2" aria-label="What's on">
+                {x.highlights.map((h) => (
+                  <li key={h} className="rounded-full border border-cream/25 bg-cream/10 px-3 py-1.5 text-sm font-medium">
+                    {h}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 flex flex-wrap items-center gap-4">
+                <Link href={x.bookHref} className={cn(BTN, "border-cream bg-tangerine text-plum")}>
+                  <Ticket className="size-5" aria-hidden /> Book tickets{x.priceFrom ? ` · from ${formatINR(x.priceFrom)}` : ""}
+                </Link>
+                <Link href={x.href} className="inline-flex items-center gap-1 text-[15px] font-semibold text-cream underline-offset-4 hover:underline">
+                  See what&apos;s on <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Reveal>
     </section>
   );
 }
