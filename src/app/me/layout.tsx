@@ -17,7 +17,10 @@ export default async function MeLayout({ children }: { children: React.ReactNode
   return (
     <AppChrome cityId={user.cityId}>
       <AccountShell user={{ name: user.name, phone: user.phone, avatar: user.avatar }} host={host}>
-        {children}
+        {/* Masked in session analytics (components/analytics/clarity.tsx): a buyer's own account. */}
+        <div data-clarity-mask="true" className="contents">
+          {children}
+        </div>
       </AccountShell>
     </AppChrome>
   );

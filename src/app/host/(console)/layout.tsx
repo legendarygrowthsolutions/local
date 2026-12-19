@@ -25,7 +25,10 @@ export default async function HostConsoleLayout({ children }: { children: React.
       adminView={!!ctx.adminView}
       navCollapsed={jar.get(HOST_NAV_COOKIE)?.value === "1"}
     >
-      {children}
+      {/* Masked in session analytics (components/analytics/clarity.tsx): this area shows personal data. */}
+      <div data-clarity-mask="true" className="contents">
+        {children}
+      </div>
     </HostShell>
   );
 }

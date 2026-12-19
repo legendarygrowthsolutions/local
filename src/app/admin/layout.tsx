@@ -13,7 +13,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (user.role !== "admin") redirect("/");
   return (
     <AdminShell badges={await adminBadges()} userName={user.name ?? user.phone}>
-      {children}
+      {/* Masked in session analytics (components/analytics/clarity.tsx): this area shows personal data. */}
+      <div data-clarity-mask="true" className="contents">
+        {children}
+      </div>
     </AdminShell>
   );
 }

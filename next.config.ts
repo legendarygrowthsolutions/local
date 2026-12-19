@@ -13,15 +13,15 @@ const lanHosts = isDev
 // Checkout script origin (overridable for the provider test suite's local stand-in).
 const checkoutOrigin = process.env.RAZORPAY_CHECKOUT_SRC ? new URL(process.env.RAZORPAY_CHECKOUT_SRC).origin : "https://checkout.razorpay.com";
 
-// Third parties: Razorpay Checkout (script on the payment screen) and the Google Maps embed (iframe). Inline scripts are Next's hydration payload (no nonce, so
+// Third parties: Razorpay Checkout (script on the payment screen), Microsoft Clarity (production analytics) and the Google Maps embed (iframe). Inline scripts are Next's hydration payload (no nonce, so
 // pages stay statically optimisable); 'unsafe-eval' is only needed by React Refresh in dev.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' ${checkoutOrigin}${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' ${checkoutOrigin} https://www.clarity.ms https://*.clarity.ms${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${checkoutOrigin === "https://checkout.razorpay.com" ? "" : ` ${checkoutOrigin}`}${isDev ? " ws:" : ""}`,
+  `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.clarity.ms${checkoutOrigin === "https://checkout.razorpay.com" ? "" : ` ${checkoutOrigin}`}${isDev ? " ws:" : ""}`,
   // Google Maps Embed on listing pages (NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY); YouTube embeds in blog posts (<YouTube id="…" />).
   "frame-src https://api.razorpay.com https://checkout.razorpay.com https://www.google.com https://www.youtube-nocookie.com",
   "frame-ancestors 'none'",

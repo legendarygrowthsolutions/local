@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { V2Preloader } from "@/components/v2/preloader";
 import { Providers } from "@/components/providers";
+import { Clarity } from "@/components/analytics/clarity";
 import { getSessionUser } from "@/lib/session";
 import { toPublicUser } from "@/services/users";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/utils";
@@ -59,6 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <V2Preloader firstVisit={!jar.has(V2_INTRO_COOKIE)} />
         </Suspense>
         <Providers initialUser={user ? toPublicUser(user) : null}>{children}</Providers>
+        <Clarity projectId={process.env.CLARITY_PROJECT_ID || null} />
       </body>
     </html>
   );
