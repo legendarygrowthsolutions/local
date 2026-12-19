@@ -1,97 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { ChevronLeft, CircleX, Lock, ShieldCheck } from "lucide-react";
 import type { BookingView } from "@/services/bookings";
-import { api, ApiError } from "@/lib/api/client";
-import { useBooking, usePay } from "@/lib/api/hooks";
+import { useBooking } from "@/lib/api/hooks";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/pricing";
 import { useCountdown } from "./hold-timer";
 import { PayAtVenueOption } from "./pay-at-venue";
-import { urlId } from "@/lib/url-id";
-
-interface CheckoutOrder {
-  keyId: string;
-  orderId: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  prefill: { contact?: string; name?: string };
-}
-type RazorpayResult = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
-type RazorpayCtor = new (o: Record<string, unknown>) => { open(): void; on(evt: string, cb: (r: { error?: { description?: string } }) => void): void };
-
-let scriptPromise: Promise<void> | null = null;
-/** Razorpay Checkout is loaded only when someone taps Pay. */
-function loadCheckout(src: string) {
-  scriptPromise ??= new Promise<void>((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = src;
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => {
-      scriptPromise = null;
-      reject(new Error("Couldn't load the payment window. Check your connection and try again."));
-    };
-    document.head.appendChild(s);
-  });
-  return scriptPromise;
-}
+import { useRazorpayCheckout } from "./use-razorpay";
 
 export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView; scriptSrc: string }) {
   const router = useRouter();
   const { data: booking = initial } = useBooking(initial.id, initial);
-  const pay = usePay(initial.id);
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { start, opening, error } = useRazorpayCheckout(scriptSrc);
   const left = useCountdown(booking.holdExpiresAt);
   const expired = left === 0 || booking.status === "expired";
   const total = formatINR(booking.price.total);
-
-  const start = async () => {
-    setError(null);
-    setOpening(true);
-    try {
-      const [order] = await Promise.all([api<CheckoutOrder>(`/api/bookings/${initial.id}/checkout`, { method: "POST" }), loadCheckout(scriptSrc)]);
-      const Razorpay = (window as unknown as { Razorpay: RazorpayCtor }).Razorpay;
-      const rz = new Razorpay({
-        key: order.keyId,
-        order_id: order.orderId,
-        amount: order.amount,
-        currency: order.currency,
-        name: order.name,
-        description: order.description,
-        prefill: order.prefill,
-        theme: { color: "#470937" },
-        modal: { ondismiss: () => setOpening(false) },
-        handler: (r: RazorpayResult) =>
-          pay.mutate(
-            { razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: r.razorpay_payment_id, razorpaySignature: r.razorpay_signature },
-            {
-              onSuccess: (res) => {
-                if (res.outcome === "success") router.replace(`/book/done/${urlId(initial.id)}`);
-                else if (res.outcome === "refunded") setError("Your hold expired before the payment came through, so we've refunded it in full.");
-                else setError("Your bank declined the payment. Your spot is still held. Try again or use another method.");
-              },
-              onError: (e) => setError(e instanceof ApiError ? e.message : "We couldn't confirm the payment. If money was taken, it will be confirmed or refunded automatically."),
-              onSettled: () => setOpening(false),
-            },
-          ),
-      });
-      rz.on("payment.failed", (r) => {
-        setError(r.error?.description ?? "The payment failed. Your spot is still held.");
-        // Let them try again whether or not the sheet stays open.
-        setOpening(false);
-      });
-      rz.open();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't start the payment");
-      setOpening(false);
-    }
-  };
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-4 px-5 pb-7 pt-4">
@@ -143,10 +68,10 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
           </div>
         ) : (
           <>
-            <Button size="lg" block className="font-semibold" loading={opening || pay.isPending} disabled={opening || pay.isPending} onClick={start}>
+            <Button size="lg" block className="font-semibold" loading={opening} disabled={opening} onClick={() => start(initial.id)}>
               <Lock className="size-4" aria-hidden /> Pay {total}
             </Button>
-            <PayAtVenueOption booking={booking} disabled={opening || pay.isPending} />
+            <PayAtVenueOption booking={booking} disabled={opening} />
           </>
         )}
       </div>

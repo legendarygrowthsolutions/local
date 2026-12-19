@@ -11,6 +11,10 @@ import { Journey } from "@/features/booking/journey";
 import type { JourneyTarget } from "@/features/booking/types";
 import { realId } from "@/lib/url-id-server";
 import { comingSoon, eventOnSale } from "@/lib/site-mode";
+import { config } from "@/lib/config";
+import { checkoutScriptUrl } from "@/lib/providers/razorpay";
+import { canPayOnline } from "@/services/gateway-accounts";
+import { acceptsPayAtVenue } from "@/services/host-settings";
 
 export const metadata: Metadata = { title: "Book" };
 
@@ -46,9 +50,13 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const id = await realId(fromUrl, kind === "v" ? ["venues"] : ["listings"]);
   const { t } = await searchParams;
   const target = await loadTarget(kind, id, t ?? null);
+  // "Proceed to pay" opens Razorpay straight away when the event takes online payment and the host offers no
+  // pay-at-venue choice (that choice lives on the payment screen, which is then shown instead).
+  const host = target.kind === "e" ? target.detail.host : null;
+  const payDirect = config.paymentProvider() === "razorpay" && host && !acceptsPayAtVenue(host) && (await canPayOnline(host.id)) ? checkoutScriptUrl() : null;
   return (
     <Suspense>
-      <Journey target={target} />
+      <Journey target={target} payDirect={payDirect} />
     </Suspense>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { AnimatePresence, m } from "motion/react";
+import { toast } from "sonner";
+import { useRazorpayCheckout } from "./use-razorpay";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -31,13 +33,18 @@ import { draftKey, type JourneyTarget } from "./types";
 import { useDraftHydrated } from "./use-hydrated";
 import { urlId } from "@/lib/url-id";
 
-export function Journey({ target }: { target: JourneyTarget }) {
+/** `payDirect`: Razorpay's script URL when "Proceed to pay" should open Checkout here (no separate payment screen). */
+export function Journey({ target, payDirect = null }: { target: JourneyTarget; payDirect?: string | null }) {
   const hydrated = useDraftHydrated();
   if (!hydrated) return <JourneySkeleton />;
-  return <JourneyInner target={target} />;
+  return <JourneyInner target={target} payDirect={payDirect} />;
 }
 
-function JourneyInner({ target }: { target: JourneyTarget }) {
+function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect: string | null }) {
+  const direct = useRazorpayCheckout(payDirect ?? "");
+  useEffect(() => {
+    if (direct.error) toast.error(direct.error);
+  }, [direct.error]);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -220,13 +227,15 @@ function JourneyInner({ target }: { target: JourneyTarget }) {
     summary = held.booking ? "Total payable" : "Holding your spot…";
     ctaLabel = held.booking ? (held.booking.price.total > 0 ? `Proceed to pay ${formatINR(held.booking.price.total)}` : "Confirm") : "Proceed to pay";
     ctaDisabled = !held.booking;
-    ctaLoading = held.busy || saveAttendee.isPending;
+    ctaLoading = held.busy || saveAttendee.isPending || direct.opening;
     onCta = () => {
       if (!held.booking) return;
       const id = held.booking.id;
-      if (!reviewEditsDetails) return router.push(`/book/pay/${urlId(id)}`);
+      // Straight into Razorpay when this event can (see payDirect); otherwise the payment screen.
+      const pay = () => (payDirect && held.booking!.price.total > 0 ? void direct.start(id) : router.push(`/book/pay/${urlId(id)}`));
+      if (!reviewEditsDetails) return pay();
       if (Object.keys(reviewDetailsErrors(reviewFields, attendee)).length) return setShowErrors(true);
-      saveAttendee.mutate(attendee, { onSuccess: () => router.push(`/book/pay/${urlId(id)}`) });
+      saveAttendee.mutate(attendee, { onSuccess: pay });
     };
   } else if (!screens[screens.indexOf(current) + 1]) {
     ctaLabel = tpl.bookingMode === "rsvp" ? "Confirm RSVP" : "Confirm";
