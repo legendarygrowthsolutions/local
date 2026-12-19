@@ -11,7 +11,7 @@ import { ProfileMenu } from "@/components/layout/profile-menu";
 import { InboxBell } from "@/components/inbox/inbox-bell";
 import { useMe } from "@/lib/api/hooks";
 import { EVENTS_SLUG, SHOWN_UNDER_EVENTS } from "@/lib/event-groups";
-import { cn, SITE_NAME } from "@/lib/utils";
+import { cn, SITE_NAME, COMPANY } from "@/lib/utils";
 import s from "./v2.module.css";
 
 type NavCat = { id: string; slug: string; name: string };
@@ -168,7 +168,8 @@ export function FooterV2({ city, cityName, home, categories }: { city: string; c
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-(--v2-line) pt-6 text-sm text-(--v2-muted)">
           <Logo href={home} className="h-[26px]" />
           <span>
-            © {new Date().getFullYear()} {SITE_NAME}
+            © {new Date().getFullYear()} {SITE_NAME} · {COMPANY.legalName}
+            {COMPANY.address ? `, ${COMPANY.address}` : ""}
           </span>
           <a
             href="https://legendarygrowthsolutions.com"

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Mail, Phone } from "lucide-react";
-import { SITE_NAME } from "@/lib/utils";
+import { Mail, MapPin, Phone } from "lucide-react";
+import { COMPANY, SITE_NAME } from "@/lib/utils";
 import { AppChrome } from "@/components/layout/app-chrome";
 import { JoinBackdrop } from "@/components/club/backdrop";
 import { ContactForm } from "@/components/contact/contact-form";
@@ -42,6 +42,18 @@ export default function ContactPage() {
                 </li>
               ))}
             </ul>
+            {COMPANY.address && (
+              <p className="mt-2 flex items-start gap-3 rounded-[20px] border border-line bg-surface px-4 py-3 text-[15px]">
+                <span className="grid size-10 flex-none place-items-center rounded-full bg-tint text-brand" aria-hidden>
+                  <MapPin className="size-5" />
+                </span>
+                <span className="min-w-0">
+                  <b className="block">{COMPANY.legalName}</b>
+                  <span className="text-muted">{COMPANY.address}</span>
+                  {COMPANY.llpin && <span className="block text-sm text-muted">LLPIN {COMPANY.llpin}</span>}
+                </span>
+              </p>
+            )}
           </section>
         </main>
       </div>

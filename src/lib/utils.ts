@@ -19,11 +19,11 @@ export const COMPANY = {
   email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? `support@${new URL(SITE_URL).hostname.replace(/^www\./, "")}`,
   phone: "+91 81608 92924",
   /**
-   * Shown on /legal under "Who we are" when set. The Consumer Protection (E-Commerce) Rules, 2020 ask
-   * for the registered address and a named grievance officer; fill these in before launch.
+   * Registered office: on /legal ("Who we are" and the grievance contact), /contact and the site footer. The Consumer
+   * Protection (E-Commerce) Rules, 2020 ask for it and for a named grievance officer (still to fill in below).
    */
-  address: null as string | null,
-  llpin: null as string | null,
+  address: "B205, Payal Arcade, Khamla Chowk, Ring Road, Nagpur, Maharashtra 440022" as string | null,
+  llpin: "ACD-2028" as string | null,
   gstin: null as string | null,
   grievanceOfficer: null as { name: string; designation: string } | null,
 };
