@@ -8,6 +8,8 @@ import { ServiceError } from "@/services/errors";
 import { canOperate } from "@/services/organiser";
 import type { HostPermission } from "@/contracts";
 import { loginPath } from "@/lib/login-path";
+import { opsEventsFor } from "@/services/festival/ops-context";
+import type { User } from "@/contracts";
 
 export const HOST_COOKIE = "tonite_host";
 
@@ -34,11 +36,20 @@ export async function requireHostPage(path: string, opts: { owner?: boolean; per
   const user = await getSessionUser();
   if (!user) redirect(loginPath(path));
   const ctx = await resolveHostContext(user, (await cookies()).get(HOST_COOKIE)?.value);
-  // A superadmin with no host of their own picks one to open from the admin.
-  if (!ctx) redirect(user.role === "admin" ? "/admin/hosts?tab=approved" : "/host/apply");
+  if (!ctx) redirect(await noHostLanding(user));
   // A superadmin looking at a host that isn't approved yet: its application is in the admin, not a console.
   if (!canOperate(ctx.host)) redirect(ctx.adminView ? "/admin/hosts" : "/host/apply");
   if (opts.owner && !ctx.isOwner) redirect("/host?denied=1");
   if (opts.perm && !ctx.perms.has(opts.perm)) redirect("/host?denied=1");
   return ctx;
+}
+
+/**
+ * Where someone with no host console goes: a superadmin picks a host from the admin; event staff go to the
+ * staff portal (it opens their event when there is only one); anyone else can apply to host, saying who they are first.
+ */
+export async function noHostLanding(user: User): Promise<string> {
+  if (user.role === "admin") return "/admin/hosts?tab=approved";
+  if ((await opsEventsFor(user)).length) return "/ops";
+  return user.name ? "/host/apply" : `/onboarding?next=${encodeURIComponent("/host/apply")}`;
 }

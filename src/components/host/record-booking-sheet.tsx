@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/pricing";
 import { addDays, formatDate, formatMins, formatWhen, todayIST } from "@/lib/time";
 import { Field, METHOD_LABEL, Seg, Toggle, inputCls } from "./ops-ui";
+import { cn } from "@/lib/utils";
 
 export interface RecordPreset {
   venueId?: string;
@@ -23,19 +24,20 @@ export interface RecordPreset {
  * a start slot, then how many slots. Events: pick the listing, date and tickets. The server prices
  * it; the owner (or managers, if allowed) can type a different price.
  */
-export function RecordBookingSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; access: HostAccess }) {
+/** `eventId`: opened from one event's bookings, so its tickets are the default. */
+export function RecordBookingSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; access: HostAccess; eventId?: string }) {
   // Remount the form each time it opens so it starts from the preset (the tapped slot) with no stale state.
   return <RecordForm key={`${props.open}:${JSON.stringify(props.preset ?? null)}`} {...props} />;
 }
 
-function RecordForm({ open, onOpenChange, preset, settings, access }: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; access: HostAccess }) {
-  const [kind, setKind] = useState<"venue" | "listing">("venue");
+function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: { open: boolean; onOpenChange: (o: boolean) => void; preset?: RecordPreset | null; settings: HostSettings; access: HostAccess; eventId?: string }) {
+  const [picked, setKind] = useState<"venue" | "listing">(eventId && !preset ? "listing" : "venue");
   const [venue, setVenue] = useState<string | undefined>(preset?.venueId);
   const [date, setDate] = useState<string>(preset?.date ?? todayIST());
   const [resourceId, setResourceId] = useState<string | undefined>(preset?.resourceId);
   const [startMins, setStartMins] = useState<number | undefined>(preset?.startMins);
   const [slots, setSlots] = useState(1);
-  const [listingId, setListingId] = useState<string>("");
+  const [listingId, setListingId] = useState<string>(eventId && !preset ? eventId : "");
   const [sessionId, setSessionId] = useState<string>("");
   const [tickets, setTickets] = useState<Record<string, number>>({});
   const [name, setName] = useState("");
@@ -51,6 +53,8 @@ function RecordForm({ open, onOpenChange, preset, settings, access }: { open: bo
   const { data: listings } = useHostListings();
   const events = (listings ?? []).filter((l) => l.kind === "event" && l.status === "live");
   const venues = sched?.venues ?? [];
+  // Only one of the two exists for this host (an organiser with events, a venue with courts): no choice to make.
+  const kind: "venue" | "listing" = events.length > 0 && venues.length === 0 && sched ? "listing" : events.length === 0 && listings ? "venue" : picked;
   const { data: inv } = useHostListingInventory(kind === "listing" && listingId ? listingId : null);
   const res = sched?.resources.find((r) => r.resource.id === resourceId) ?? sched?.resources[0];
   const starts = useMemo(() => (res ? res.slots.filter((s) => !s.isPast && !s.block && s.status === "available") : []), [res]);
@@ -178,7 +182,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access }: { open: bo
                         <b>{t.name}</b>
                         <span className="block text-xs text-muted">{t.price !== null ? formatINR(t.price, { free: "Free" }) : ""} · {t.remaining} left</span>
                       </span>
-                      <input type="number" min={0} max={t.remaining} aria-label={`${t.name} quantity`} className={`${inputCls} h-9 w-20 text-center`} value={tickets[t.id] ?? 0} onChange={(e) => setTickets({ ...tickets, [t.id]: Math.max(0, Math.min(t.remaining, Number(e.target.value) || 0)) })} />
+                      <input type="number" min={0} max={t.remaining} aria-label={`${t.name} quantity`} className={cn(inputCls, "h-9 w-20 flex-none text-center")} value={tickets[t.id] ?? 0} onChange={(e) => setTickets({ ...tickets, [t.id]: Math.max(0, Math.min(t.remaining, Number(e.target.value) || 0)) })} />
                     </li>
                   ))}
                 </ul>
@@ -188,7 +192,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access }: { open: bo
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Guest name">
-            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Who's playing?" />
+            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "venue" ? "Who's playing?" : "Guest's name"} />
           </Field>
           <Field label="Mobile (optional)" hint={phone && !/^[6-9]\d{9}$/.test(phone) ? "10 digits" : undefined}>
             <input className={inputCls} inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="For their confirmation" />

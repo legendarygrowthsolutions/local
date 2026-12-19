@@ -303,3 +303,21 @@ describe("WhatsApp first, SMS fallback", () => {
     });
   });
 });
+
+describe("fixed login codes for test accounts (FIXED_LOGIN_CODES)", () => {
+  it("signs the listed number in with its code, sends nothing, and leaves other numbers alone", async () => {
+    process.env.FIXED_LOGIN_CODES = "9309172402:000000";
+    try {
+      const r = await sendOtp("9309172402", "203.0.113.70");
+      expect(r).toMatchObject({ sent: true });
+      expect(r).not.toHaveProperty("devCode");
+      await expect(verifyOtp("9309172402", "123456", "203.0.113.70")).rejects.toMatchObject({ status: 400 });
+      await expect(verifyOtp("9309172402", "000000", "203.0.113.70")).resolves.toMatchObject({ user: { phone: "9309172402" } });
+      // Another number still gets a random code.
+      const other = await sendOtp("9309172403", "203.0.113.71");
+      expect(other.devCode).toMatch(/^\d{6}$/);
+    } finally {
+      delete process.env.FIXED_LOGIN_CODES;
+    }
+  });
+});

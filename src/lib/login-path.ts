@@ -10,9 +10,10 @@ export function safeNext(next: string | null | undefined, fallback = "/") {
 }
 
 /**
- * Who a sign-in is for, from where they were going. Guests book tickets (`/login`); event staff work the staff
- * portal (`/ops/login`); organisers and tonite's own team run the consoles (`/host/login`). Applying to host is
- * still a guest's step, so `/host/apply` stays on the guest login.
+ * Who a sign-in is for, from where they were going. Guests book tickets (`/login`). Everyone who works an event
+ * (organisers, their teams, event staff) and tonite's own team share one sign-in, `/host/login`, which works out
+ * where each person goes (`workLanding` in lib/host-session.ts). Applying to host is still a guest's step, so
+ * `/host/apply` stays on the guest login.
  */
 export type LoginArea = "guest" | "staff" | "host";
 export function loginArea(next: string): LoginArea {
@@ -22,7 +23,7 @@ export function loginArea(next: string): LoginArea {
   return "guest";
 }
 
-const PAGE: Record<LoginArea, string> = { guest: "/login", staff: "/ops/login", host: "/host/login" };
+const PAGE: Record<LoginArea, string> = { guest: "/login", staff: "/host/login", host: "/host/login" };
 /** Where someone landing signed out on `next` goes: /ops and /host are also what their logins open by default. */
 const HOME: Record<LoginArea, string> = { guest: "/", staff: "/ops", host: "/host" };
 

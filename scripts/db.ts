@@ -11,6 +11,7 @@
  * The demo dataset is for local development and the test suites only. It refuses to run when
  * NODE_ENV=production.
  */
+import "./load-env";
 import { existsSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { sql } from "kysely";
@@ -25,7 +26,8 @@ if (demo && process.env.NODE_ENV === "production") {
   console.error("refusing to load the demo dataset with NODE_ENV=production");
   process.exit(1);
 }
-const url = databaseUrl();
+// Admin work (migrations, resets) goes over the direct connection on Neon, not the pooled one the app uses.
+const url = process.env.DATABASE_URL_UNPOOLED && dialectName(process.env.DATABASE_URL_UNPOOLED) === "postgres" ? process.env.DATABASE_URL_UNPOOLED : databaseUrl();
 
 async function isEmpty(db: ReturnType<typeof createDb>, table: "cities" | "users" = "cities") {
   const row = await db.selectFrom(table).select((eb) => eb.fn.countAll<number>().as("n")).executeTakeFirst();

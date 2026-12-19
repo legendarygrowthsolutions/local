@@ -91,6 +91,10 @@ function makeDialect(url: string): Dialect {
   if (kind === "postgres") {
     return new PostgresDialect({
       pool: async () => {
+        // Node gives each address of a host 250 ms to answer before trying the next. A database far from the server
+        // (Neon in another region) can take longer than that just to say hello, which fails every attempt.
+        const net = await import("node:net");
+        if (net.getDefaultAutoSelectFamilyAttemptTimeout() < 2500) net.setDefaultAutoSelectFamilyAttemptTimeout(2500);
         const pg = (await load("pg")) as { default: { Pool: new (o: object) => unknown } };
         return pg.default.Pool ? new pg.default.Pool({ connectionString: url, max: 10 }) : (null as never);
       },
@@ -138,6 +142,19 @@ export function rootDb(): Db {
   return g.__localDb.db;
 }
 
+/**
+ * The handle for schema migrations. On Neon, `DATABASE_URL` is the pooled address (PgBouncer, right for the app) and
+ * `DATABASE_URL_UNPOOLED` the direct one, which migrations should use (`neon deploy` / `neon env pull` write both).
+ * Falls back to the app's handle everywhere else.
+ */
+export function migrationDb(): Db {
+  const direct = process.env.DATABASE_URL_UNPOOLED;
+  if (!direct || dialectName() !== "postgres" || dialectName(direct) !== "postgres") return rootDb();
+  const m = globalThis as unknown as { __migrationDb?: { url: string; db: Db } };
+  if (!m.__migrationDb || m.__migrationDb.url !== direct) m.__migrationDb = { url: direct, db: createDb(direct) };
+  return m.__migrationDb.db;
+}
+
 const txStore = new AsyncLocalStorage<Transaction<Database>>();
 
 /** The current transaction if inside `withTransaction`, else the root handle. */
@@ -177,6 +194,11 @@ function isRetryable(kind: DialectName, e: unknown) {
 }
 
 export async function closeDb() {
+  const m = globalThis as unknown as { __migrationDb?: { url: string; db: Db } };
+  if (m.__migrationDb) {
+    await m.__migrationDb.db.destroy();
+    m.__migrationDb = undefined;
+  }
   if (g.__localDb) {
     await g.__localDb.db.destroy();
     g.__localDb = undefined;

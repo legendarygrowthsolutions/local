@@ -32,7 +32,7 @@ export function OpsLogout({ blocked = false, onBlocked, compact = false, classNa
       onSuccess: () => {
         // Shared device: drop everything the last person loaded.
         qc.clear();
-        router.replace("/ops/login");
+        router.replace("/host/login");
         router.refresh();
       },
       onError: () => {

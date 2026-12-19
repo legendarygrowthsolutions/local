@@ -12,6 +12,7 @@
  * move the downloaded file to data/events/. A missing file just skips that source.
  * Runs under `--conditions=react-server` (see package.json) so the app's server-only modules load.
  */
+import "../load-env";
 import { closeDb, rootDb } from "../../src/db/client";
 import { EVENT_SOURCES, syncEvents, type EventSource } from "../../src/services/events-sync";
 

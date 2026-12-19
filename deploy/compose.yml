@@ -12,10 +12,9 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: file:./data/tonite.db
-      # Staging uses test login codes: nothing is sent by WhatsApp or SMS, and the login screen shows the code
-      # ("Use code"). These win over .env. Anyone can sign in as any number, so never copy this to production.
-      OTP_PROVIDER: dev
-      OTP_WHATSAPP: "off"
+      # Login codes are real: WhatsApp first, SMS by apitxt when WhatsApp fails (OTP_WHATSAPP, META_WA_*, OTP_PROVIDER
+      # and APITXT_* in ~/tonite/.env). To go back to test codes shown on screen, set OTP_PROVIDER: dev and
+      # OTP_WHATSAPP: "off" here; these win over .env.
     ports:
       - "127.0.0.1:8150:3000"
     volumes:

@@ -108,6 +108,7 @@ export function TicketCard({ booking, className }: { booking: BookingView; class
           <QRCodeSVG value={`LOCAL:${booking.code}`} size={116} fgColor="#470937" bgColor="#FFFFFF" level="M" aria-label={`QR code for booking ${booking.code}`} />
         </div>
         <span className="text-xs font-semibold text-plum/70">Booking ID · {booking.code}</span>
+        {booking.soldBy && <span className="text-xs text-plum/70">Sold by {booking.soldBy} · booked on tonite</span>}
         {festInfo?.href && festInfo.enabled && !inactive && (
           <Link href={festInfo.href} className="mt-1 flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-plum underline-offset-2 hover:underline print:hidden">
             <WalletCards className="size-4" aria-hidden />

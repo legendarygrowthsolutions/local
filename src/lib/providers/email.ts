@@ -92,6 +92,7 @@ export async function renderBookingEmail(kind: MessageKind, v: MessageVars, link
     ["When", v.when],
     ["Where", kind === "guest_cancelled" || kind === "guest_no_show" ? undefined : v.venue],
     ["Booking ID", v.code],
+    ["Sold by", v.seller ? `${v.seller} (paid to ${v.seller} through Razorpay)` : undefined],
     ["Due at the venue", v.due],
     ["What changed", v.change],
     ["Refund", v.refund],

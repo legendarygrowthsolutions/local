@@ -10,6 +10,7 @@ import { ServiceError } from "@/services/errors";
 import { Journey } from "@/features/booking/journey";
 import type { JourneyTarget } from "@/features/booking/types";
 import { realId } from "@/lib/url-id-server";
+import { comingSoon, eventOnSale } from "@/lib/site-mode";
 
 export const metadata: Metadata = { title: "Book" };
 
@@ -24,11 +25,14 @@ async function loadTarget(kind: string, id: string, token: string | null): Promi
       }),
     );
     if (detail.template.bookingMode === "none") notFound();
+    // Before launch only the events in SITE_OPEN_EVENTS are on sale.
+    if (!eventOnSale(detail.listing.slug)) redirect("/");
     // A multi-day event's picker shows every day, ended ones too (the detail only carries upcoming days).
     if (isFestival(detail.listing)) return { kind: "e", detail, festivalSessions: (await loadInventory([detail.listing])).get(detail.listing.id)?.sessions };
     return { kind: "e", detail };
   }
   if (kind === "v") {
+    if (comingSoon()) redirect("/");
     const detail = await or404(getVenueDetailById(id));
     // Courts are booked on another site for now: an old link or a typed address goes there, never to the slot picker.
     if (detail.bookingUrl) redirect(detail.bookingUrl);

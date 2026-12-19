@@ -25,11 +25,26 @@ import { richTextIsEmpty } from "@/contracts";
 import { festivalOf } from "@/services/festival/config";
 import { TicketList } from "@/components/listing/ticket-list";
 import { urlId } from "@/lib/url-id";
+import { permanentRedirect } from "next/navigation";
+import { ServiceError } from "@/services/errors";
+import { soldHereRedirectFor } from "@/services/sold-here";
+import { directSeller } from "@/services/seller";
 
 type Params = Promise<{ city: string; slug: string }>;
 
 // Shared by generateMetadata and the page, so the data loads once per request.
-const loadDetail = cache((city: string, slug: string) => or404(getListingDetail(city, slug)));
+const loadDetail = cache(async (city: string, slug: string) => {
+  try {
+    return await getListingDetail(city, slug);
+  } catch (e) {
+    // An event imported from another platform that is now sold on tonite: its old address opens the organiser's listing.
+    if (e instanceof ServiceError && e.status === 404) {
+      const to = await soldHereRedirectFor(city, slug);
+      if (to) permanentRedirect(to);
+    }
+    return or404(Promise.reject(e));
+  }
+});
 async function load(params: Params) {
   const { city, slug } = await params;
   return loadDetail(city, slug);
@@ -64,6 +79,9 @@ export default async function EventPage({ params }: { params: Params }) {
   const external = bookable ? null : externalBooking(best?.url ?? listing.externalUrl, fromPrice === null);
   const ctaHref = bookable ? `/book/e/${urlId(listing.id)}` : (external?.href ?? `https://www.google.com/maps/search/?api=1&query=${listing.lat},${listing.lng}`);
   const ctaLabel = external?.label ?? card.ctaLabel;
+  // A host whose own Razorpay account takes the payment is the seller, and says so next to the button.
+  const soldBy = bookable ? await directSeller(listing.hostId) : null;
+  const soldByLine = soldBy ? `Tickets sold by ${soldBy}. You pay ${soldBy} through Razorpay; booking on ${SITE_NAME}.` : null;
   // The ticket list below is the one the listing was imported from, which may not be the cheapest platform.
   const primaryPlatform = externalBooking(listing.externalUrl, false)?.platform ?? null;
   const multi = sessions.length > 1;
@@ -128,6 +146,7 @@ export default async function EventPage({ params }: { params: Params }) {
                 }
               />
             </ul>
+            {soldByLine && <p className="-mt-1 text-[13px] text-muted md:hidden">{soldByLine}</p>}
 
             {festivalOf(listing)?.walletPage.enabled && (
               <Link href={`/${d.city.slug}/e/${listing.slug}/wallet`} className="-mt-1 flex min-h-9 items-center gap-2 self-start text-[13px] font-semibold text-brand hover:underline">
@@ -212,6 +231,7 @@ export default async function EventPage({ params }: { params: Params }) {
               {soldOut ? "Sold out" : ctaLabel}
             </Link>
             <p className="text-center text-xs text-muted">{priceSub}</p>
+            {soldByLine && <p className="text-center text-xs text-muted">{soldByLine}</p>}
             {multiPlatform && <OtherPlatforms offers={d.offers.slice(1)} />}
           </div>
         </aside>

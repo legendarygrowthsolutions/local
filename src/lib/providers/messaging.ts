@@ -37,6 +37,8 @@ export interface MessageVars {
   change?: string;
   oldWhen?: string;
   count?: string;
+  /** Email only: the host that sold the ticket when its own Razorpay account took the money (services/seller.ts). */
+  seller?: string;
 }
 
 /** Variable order for numbered template placeholders. */

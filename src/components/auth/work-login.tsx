@@ -10,13 +10,13 @@ import { useOtpLogin } from "./use-otp-login";
 
 /**
  * Sign-in for people who work with tonite (organisers, event staff, our own team): one plain card, the number
- * then the code, and straight to where they were going. No sign-up pitch, no "skip", and no profile set-up unless
- * `onboardNew` (a new number at the organiser login still has to say who they are before applying).
+ * then the code, and straight to where they were going. No sign-up pitch, no "skip" and no profile set-up here:
+ * a new number with no role is asked who they are on the way to applying (`noHostLanding`).
  */
-export function WorkLogin({ area, title, blurb, next, onboardNew, children }: { area: string; title: string; blurb: string; next: string; onboardNew?: boolean; children?: React.ReactNode }) {
+export function WorkLogin({ area, title, blurb, next, children }: { area: string; title: string; blurb: string; next: string; children?: React.ReactNode }) {
   const router = useRouter();
-  const { step, setStep, phone, setPhone, phoneError, code, setCode, timer, devCode, channel, alt, expiresIn, send, verify, submitPhone, submitCode } = useOtpLogin((r) => {
-    router.replace(r.isNew && onboardNew ? `/onboarding?next=${encodeURIComponent(next)}` : next);
+  const { step, setStep, phone, setPhone, phoneError, code, setCode, timer, devCode, channel, alt, expiresIn, send, verify, submitPhone, submitCode } = useOtpLogin(() => {
+    router.replace(next);
     router.refresh();
   });
   const sentTo = `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`;

@@ -37,6 +37,25 @@ export const config = {
     return p === "test" ? "test" : "none";
   },
   /**
+   * Fixed login codes for test accounts, `FIXED_LOGIN_CODES=9309172402:000000,9000000002:123456`. The number signs in
+   * with that code and nothing is sent. Honoured only where login codes are test codes anyway (development, `DEV=1`,
+   * or `OTP_PROVIDER=dev` as on staging); a real production setup ignores it, because a fixed code is a password
+   * anyone who learns it can use.
+   */
+  fixedLoginCode(phone: string): string | null {
+    const raw = process.env.FIXED_LOGIN_CODES;
+    if (!raw) return null;
+    if (isProd && !devServices() && process.env.OTP_PROVIDER !== "dev") {
+      console.warn("[auth] FIXED_LOGIN_CODES is ignored in production with a real login-code provider");
+      return null;
+    }
+    for (const pair of raw.split(",")) {
+      const [p, c] = pair.trim().split(":");
+      if (p === phone && c && /^\d{6}$/.test(c)) return c;
+    }
+    return null;
+  },
+  /**
    * Mobile numbers (10 digits, comma-separated) that become superadmins when they sign in. This is
    * how the first admin gets in on a fresh database; after that, admins can promote others at /admin/users.
    */

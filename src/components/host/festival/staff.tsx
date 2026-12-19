@@ -10,7 +10,6 @@ import { Sheet } from "@/components/ui/sheet";
 import { maskPhone } from "@/components/host/bits";
 import { Note, STAFF_PRESETS, festivalApi, samePermissions } from "./shared";
 import { openAsStaffAction } from "@/app/admin/host-view-actions";
-import { urlId } from "@/lib/url-id";
 
 type Props = { setup: FestivalSetup; onSetup: (next: FestivalSetup) => void; /** A superadmin: can open the portal as each staff member. */ adminView?: boolean };
 type Editing = { id?: string; phone: string; name: string; boothIds: string[] | null; permissions: OpsPermission[] };
@@ -56,13 +55,13 @@ export function Staff({ setup, onSetup, adminView }: Props) {
     const body = { name: editing.name.trim(), boothIds: editing.boothIds, permissions: editing.permissions };
     const ok = editing.id
       ? await run(() => festivalApi.updateStaff(id, editing.id!, body), "Staff member updated")
-      : await run(() => festivalApi.addStaff(id, { ...body, name: body.name || undefined, phone: editing.phone }), "Added. They can sign in at /ops with this number.");
+      : await run(() => festivalApi.addStaff(id, { ...body, name: body.name || undefined, phone: editing.phone }), "Added. They can sign in at /host/login with this number.");
     if (ok) setEditing(null);
   };
 
   /** A message to send the person (WhatsApp, SMS): where to sign in and with which number. */
   const copyInvite = async (s: EventStaff) => {
-    const text = `You've been added to the ${setup.listing.title} staff portal. Open ${window.location.origin}/ops/${urlId(id)} and sign in with your mobile number ending ${s.phone.slice(-4)}.`;
+    const text = `You've been added to the ${setup.listing.title} staff portal. Sign in at ${window.location.origin}/host/login with your mobile number ending ${s.phone.slice(-4)}.`;
     try {
       await navigator.clipboard.writeText(text);
       toast.success("Invite copied. Paste it into WhatsApp or SMS.");
@@ -81,7 +80,7 @@ export function Staff({ setup, onSetup, adminView }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <Note>
-Event staff and outside vendors sign in at <b>/ops</b> with their phone number and a one-time code. For a food vendor, pick <b>Food vendor (own menu)</b> and their stall: they can add and price their own items and take payments there, nothing else. They only see the staff portal for this event, with the booths and actions you tick here. They get no access to your host console, bookings or payouts.
+Event staff and outside vendors sign in at <b>/host/login</b> with their phone number and a one-time code. For a food vendor, pick <b>Food vendor (own menu)</b> and their stall: they can add and price their own items and take payments there, nothing else. They only see the staff portal for this event, with the booths and actions you tick here. They get no access to your host console, bookings or payouts.
       </Note>
 
       <section className="rounded-[20px] border border-line bg-surface">

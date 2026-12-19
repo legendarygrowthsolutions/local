@@ -124,7 +124,13 @@ export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView;
 
       <p className="flex items-start gap-2 rounded-2xl bg-field p-4 text-sm text-ink-2">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
-        Pay securely with UPI, cards, netbanking or wallets through Razorpay. Your card details never reach tonite.
+        {booking.soldBy ? (
+          <span>
+            Tickets for this event are sold by <b className="text-ink">{booking.soldBy}</b>. You pay {booking.soldBy} directly, securely through Razorpay, with UPI, cards, netbanking or wallets; tonite handles your booking. Your card details never reach tonite.
+          </span>
+        ) : (
+          "Pay securely with UPI, cards, netbanking or wallets through Razorpay. Your card details never reach tonite."
+        )}
       </p>
 
       <div className="mt-auto flex flex-col gap-2.5 pt-2">

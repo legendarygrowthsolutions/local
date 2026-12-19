@@ -3,7 +3,7 @@
 import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ScanLine } from "lucide-react";
 import { confirmLeave } from "@/lib/unsaved-changes";
 import { cn } from "@/lib/utils";
 import type { EventWorkspace } from "@/services/event-workspace";
@@ -13,8 +13,8 @@ import { urlId } from "@/lib/url-id";
 // Tabs every event has (when the role allows them), so switching events can keep you on the same one.
 const PORTABLE = ["/bookings", "/checkin", "/reports", "/discounts", "/edit", "/festival"];
 
-/** The event workspace header: back to all listings, the event switcher and the tabs. */
-export function EventWorkspaceNav({ data }: { data: EventWorkspace }) {
+/** The event workspace header: back to all listings, the event switcher, the switch to the staff view and the tabs. */
+export function EventWorkspaceNav({ data, opsHref }: { data: EventWorkspace; opsHref?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const base = `/host/listings/${urlId(data.event.id)}`;
@@ -42,23 +42,34 @@ export function EventWorkspaceNav({ data }: { data: EventWorkspace }) {
             <h1 className="truncate font-display text-[26px] font-medium leading-tight md:text-[30px]">{data.event.title}</h1>
             <ListingStatus status={data.event.status} />
           </div>
-          {data.events.length > 1 && (
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <span className="max-sm:sr-only">Switch event</span>
-              <Select
-                value={data.event.id}
-                onChange={(val) => switchTo(val)}
-                aria-label="Switch event"
-                className="h-10 max-w-72 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-ink outline-none focus:border-brand"
+          <div className="flex flex-wrap items-center gap-2">
+            {opsHref && (
+              <Link
+                href={opsHref}
+                onClick={guard}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:border-brand hover:text-brand"
               >
-                {data.events.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.title}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
+                <ScanLine className="size-4" aria-hidden /> Staff view
+              </Link>
+            )}
+            {data.events.length > 1 && (
+              <label className="flex items-center gap-2 text-sm text-muted">
+                <span className="max-sm:sr-only">Switch event</span>
+                <Select
+                  value={data.event.id}
+                  onChange={(val) => switchTo(val)}
+                  aria-label="Switch event"
+                  className="h-10 max-w-72 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-ink outline-none focus:border-brand"
+                >
+                  {data.events.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.title}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+          </div>
         </div>
         <nav aria-label="Event sections" className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0">
           {data.tabs.map((t) => {

@@ -130,6 +130,7 @@ export interface BookingsTable {
 }
 /** Another platform selling the same imported event. `priceFrom` is paise; null = free. */
 export interface ListingOffersTable { listingId: string; source: string; url: string; priceFrom: number | null; soldOut: Bool; checkedAt: string }
+export interface ListingSoldHereTable { importedId: string; listingId: string; urls: Json; createdBy: string; createdAt: string }
 export interface BookingEventsTable { id: string; bookingId: string; kind: string; actorUserId: string | null; actorRole: string; data: Json | null; createdAt: string }
 export interface NotificationsTable {
   id: string; bookingId: string; kind: string; dedupeKey: string; recipient: string; audience: string; channel: string; status: string;
@@ -306,6 +307,7 @@ export interface Database {
   listingRevisions: ListingRevisionsTable;
   bookingEvents: BookingEventsTable;
   listingOffers: ListingOffersTable;
+  listingSoldHere: ListingSoldHereTable;
   discountRules: DiscountRulesTable;
   memberTags: MemberTagsTable;
   notifications: NotificationsTable;

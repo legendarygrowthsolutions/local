@@ -414,6 +414,24 @@ async function loadExisting(db: Db) {
   );
 }
 
+/** Imported rows linked to a listing that sells the event here, with the addresses they came from and their first upcoming date. */
+async function loadSoldHere(db: Db) {
+  const rows = await db.selectFrom("listingSoldHere").select(["importedId", "urls"]).execute();
+  if (!rows.length) return [];
+  const listings = await db.selectFrom("listings").selectAll().where("id", "in", rows.map((r) => r.importedId)).execute();
+  const ses = await db.selectFrom("listingSessions").select(["listingId", "startsAt", "endsAt"]).where("listingId", "in", rows.map((r) => r.importedId)).orderBy("startsAt").execute();
+  const now = Date.now();
+  return listings.map((r) => {
+    const mine = ses.filter((s) => s.listingId === r.id);
+    const first = mine.find((s) => ms(s.endsAt) > now) ?? mine[0];
+    let urls: string[] = [];
+    try {
+      urls = JSON.parse(rows.find((x) => x.importedId === r.id)!.urls) as string[];
+    } catch {}
+    return { listing: M.listingFromRow(r), urls, start: first?.startsAt ?? null };
+  });
+}
+
 /** Deletes listings and everything that points at them. Rows with bookings or guide entries are ended instead. */
 async function removeListings(db: Db, ids: string[]) {
   if (!ids.length) return { deleted: 0, ended: 0 };
@@ -508,9 +526,27 @@ async function run(db: Db, opts: SyncOptions): Promise<SyncReport> {
       if (ev.sessions.length && ev.tiers.length) incoming.push(ev);
     }
 
-  report.inRange = incoming.length;
   {
-    const existing = await loadExisting(db);
+    // Events now sold on tonite (Listing moderation → "Sold on tonite"): their imported copy is left alone, and the
+    // event is skipped on every platform, by address or by the duplicate rule.
+    const soldHere = await loadSoldHere(db);
+    const soldIds = new Set(soldHere.map((x) => x.listing.id));
+    const soldUrls = new Set(soldHere.flatMap((x) => x.urls));
+    const existing = (await loadExisting(db)).filter((x) => !soldIds.has(x.listing.id));
+    const skippedHere: string[] = [];
+    for (let i = incoming.length - 1; i >= 0; i--) {
+      const ev = incoming[i];
+      const a = { src: ev.src, title: ev.title, venue: ev.venue, start: ev.sessions[0].start, lat: ev.lat, lng: ev.lng, geo: !/to be announced|\btba\b/i.test(ev.venue) && km(ev, CENTER) > 0.05 };
+      const hit =
+        soldUrls.has(ev.url) ||
+        soldHere.some(({ listing: l, start }) => !!start && l.lat != null && l.lng != null && sameEvent(a, { src: "tonite", title: l.title, venue: l.venueName ?? "", start, lat: l.lat, lng: l.lng, geo: true }).same);
+      if (hit) {
+        incoming.splice(i, 1);
+        skippedHere.push(ev.title);
+      }
+    }
+    if (skippedHere.length) report.notes.push(`Skipped because they're sold on tonite: ${[...new Set(skippedHere)].join("; ")}.`);
+    report.inRange = incoming.length;
     const byUrl = new Map(existing.filter((x) => x.listing.externalUrl).map((x) => [x.listing.externalUrl!, x]));
 
     // 3. Candidates: every incoming event (joined to its row by URL) plus every existing row the sources didn't return.

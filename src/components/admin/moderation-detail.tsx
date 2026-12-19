@@ -12,8 +12,10 @@ import { cn } from "@/lib/utils";
 import { useAdminAction } from "./use-admin-action";
 import { openHostAction } from "@/app/admin/host-view-actions";
 import { urlId } from "@/lib/url-id";
+import type { ImportedCopy } from "@/services/sold-here";
+import { SoldHere } from "./sold-here";
 
-export function ModerationDetail({ row }: { row: ModerationRow }) {
+export function ModerationDetail({ row, copies }: { row: ModerationRow; copies?: ImportedCopy[] | null }) {
   const [note, setNote] = useState(row.reviewNote ?? "");
   const rev = row.revision;
   const decideEdit = useAdminAction<{ decision: "approve" | "reject" }>(
@@ -183,6 +185,7 @@ export function ModerationDetail({ row }: { row: ModerationRow }) {
         {blockers.length > 0 && row.status !== "live" && <p className="text-sm text-warn">Can&apos;t publish yet: {blockers.map((b) => b.label.toLowerCase()).join("; ")}.</p>}
       </div>
       )}
+      {copies && <SoldHere listingId={row.id} copies={copies} />}
     </section>
   );
 }

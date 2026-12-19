@@ -1,4 +1,6 @@
 import "server-only";
+import { bookingSeller } from "./seller";
+import { comingSoon, eventOnSale } from "@/lib/site-mode";
 import { isPayAtVenue, NO_SHOW_LIMIT, termsToAccept, type Booking, type Entitlement, type HoldRequest, type Listing, type PayRequest, type RescheduleRequest, type Session, type TicketType } from "@/contracts";
 import { repo } from "@/repositories";
 import { computePrice, couponAmount, formatINR } from "@/lib/pricing";
@@ -61,6 +63,11 @@ async function festivalListingOf(b: Pick<Booking, "listingId">) {
 /** `unlock` is the guest's proof for a password-protected private event (lib/private-unlock.ts readUnlock). */
 export async function holdBooking(userId: string, req: HoldRequest, now = new Date(), unlock: string | null = null): Promise<Booking> {
   await rateLimit(`hold:${userId}`, 30, 10 * 60_000, "You're doing that a lot. Please wait a few minutes.", now);
+  // Before launch only the events listed in SITE_OPEN_EVENTS are on sale (lib/site-mode.ts).
+  if (comingSoon()) {
+    const l = req.kind === "venue" ? null : await repo.listings.byId(req.targetId);
+    if (!l || !eventOnSale(l.slug)) throw new ServiceError(403, "not_on_sale", "Tickets for this aren't on sale yet.");
+  }
   for (let attempt = 0; ; attempt++) {
     try {
       const b = await repo.transaction(() => holdOnce(userId, req, now, unlock));
@@ -536,6 +543,8 @@ export interface BookingView extends Booking {
   heading: string;
   /** Only on bookings for a multi-day event (`listing.festival.enabled`): the lines by day and what has been used. */
   festival?: FestivalBookingView;
+  /** The host selling this ticket when its own Razorpay account takes (or took) the money; absent when tonite does (./seller.ts). */
+  soldBy?: string;
 }
 
 /** What one entitlement of a booking has come to: let in / used, moved onto a tap card, or still unused. */
@@ -631,8 +640,9 @@ async function festivalView(b: Booking, listing: Listing, now: Date, status: boo
   return { dateLabel: daysLabel(ymds.length ? ymds : [first, last]), dayCount: Math.max(1, ymds.length), firstYmd: first, lastYmd: last, pass, days };
 }
 
-async function toView(b: Booking, now: Date, opts: { festivalStatus?: boolean } = {}): Promise<BookingView> {
+async function toView(b: Booking, now: Date, opts: { festivalStatus?: boolean; seller?: boolean } = {}): Promise<BookingView> {
   const city = await repo.cities.byId(b.cityId);
+  const soldBy = opts.seller ? await bookingSeller(b) : null;
   let href: string | null = null;
   let kindLabel = b.kind === "venue" ? "Court" : "Event";
   let heading = b.title;
@@ -666,11 +676,12 @@ async function toView(b: Booking, now: Date, opts: { festivalStatus?: boolean } 
     heading,
     // Left out entirely for every other booking, so their views are exactly what they were.
     ...(festival ? { festival } : {}),
+    ...(soldBy ? { soldBy } : {}),
   };
 }
 
 export async function getMyBooking(userId: string, id: string, now = new Date()) {
-  return toView(await ownBooking(userId, id), now, { festivalStatus: true });
+  return toView(await ownBooking(userId, id), now, { festivalStatus: true, seller: true });
 }
 
 export async function listMyBookings(userId: string, now = new Date()) {

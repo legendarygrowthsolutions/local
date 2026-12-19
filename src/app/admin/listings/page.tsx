@@ -5,6 +5,7 @@ import { AdminPage, Pager, Tabs, filterSelect } from "@/components/admin/page-bi
 import { FilterBar } from "@/components/admin/filter-bar";
 import { Select } from "@/components/ui/select";
 import { ModerationDetail } from "@/components/admin/moderation-detail";
+import { importedCopiesFor } from "@/services/sold-here";
 import { EmptyState } from "@/components/ui/states";
 import { Cover } from "@/components/ui/cover";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,8 @@ export default async function ListingsModeration({ searchParams }: { searchParam
     focusId: sp.id,
   });
   const selected = items.find((x) => x.id === sp.id) ?? items[0];
+  // Events that take bookings here can replace a copy the event sync imported from District or another site.
+  const copies = selected?.kind === "event" ? await importedCopiesFor(selected.id) : null;
   const filtered = !!(sp.q || sp.city || kind || show);
   // While a search is on, each tab shows how many rows match there, so a miss here points at the tab that has it.
   const found = filtered && matches ? matches : counts;
@@ -149,7 +152,7 @@ export default async function ListingsModeration({ searchParams }: { searchParam
               <Link href={href({})} className="mb-3 inline-block text-sm font-medium text-muted lg:hidden">
                 ← All listings
               </Link>
-              <ModerationDetail key={selected.id + selected.status + selected.featured + (selected.revision?.submittedAt ?? "")} row={selected} />
+              <ModerationDetail key={selected.id + selected.status + selected.featured + (selected.revision?.submittedAt ?? "")} row={selected} copies={copies} />
             </div>
           )}
         </div>

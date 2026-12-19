@@ -38,6 +38,12 @@ export async function sendOtp(phone: string, ip: string, now = new Date(), chann
   await rateLimit("otp:global", config.otpGlobalHourlyCap, 60 * 60_000, "Login by SMS is busy right now. Please try again in a few minutes.", now);
 
   const want = channel ?? channels.preferred;
+  // A test account with a fixed code (FIXED_LOGIN_CODES; never in a real production setup): nothing is sent.
+  const fixed = config.fixedLoginCode(phone);
+  if (fixed) {
+    await repo.otps.put(phone, { codeHash: hashCode(phone, fixed), expiresAt: new Date(now.getTime() + OTP_TTL_MS).toISOString(), attempts: 0, sentAt: now.toISOString() });
+    return { sent: true, resendInSec: RESEND_SEC, channel: "sms" as OtpChannel, expiresInMin: Math.round(OTP_TTL_MS / 60_000), channels: { sms: channels.sms, whatsapp: channels.whatsapp } };
+  }
   const code = randomDigits(6);
   await repo.otps.put(phone, { codeHash: hashCode(phone, code), expiresAt: new Date(now.getTime() + OTP_TTL_MS).toISOString(), attempts: 0, sentAt: now.toISOString() });
   let sent: Awaited<ReturnType<typeof deliverLoginCode>>;

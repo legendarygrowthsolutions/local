@@ -47,6 +47,7 @@ export function BookingDetail({ initial }: { initial: BookingView }) {
             <h2 className="mb-4 text-lg font-semibold">Payment</h2>
             <PriceBreakdown price={b.price} coupon={b.couponCode} />
             {b.paymentRef && <p className="mt-3 text-xs text-subtle">Ref {b.paymentRef}</p>}
+            {b.soldBy && <p className="mt-1 text-xs text-subtle">Sold by {b.soldBy}, paid to {b.soldBy} through Razorpay. Refunds are made from their account.</p>}
             {b.dueAtVenue ? (
               (b.amountDue ?? 0) > 0 && active ? (
                 <div className="mt-3 flex flex-col gap-2">

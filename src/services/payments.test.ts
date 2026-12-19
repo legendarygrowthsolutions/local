@@ -3,7 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { repo } from "@/repositories";
 import { setupTestDb, makeUser } from "@/test/db";
 import { attendee, makeListing } from "@/test/fixtures";
-import { cancelBooking, holdBooking, payBooking } from "./bookings";
+import { cancelBooking, getMyBooking, holdBooking, payBooking } from "./bookings";
+import { directSeller } from "./seller";
+import { renderBookingEmail } from "@/lib/providers/email";
 import { handleRazorpayWebhook, startCheckout } from "./payments";
 import { adminRefund } from "./admin";
 import { ServiceError } from "./errors";
@@ -265,6 +267,29 @@ describe("a host's own Razorpay account", () => {
     expect((await repo.bookings.byId(b.id))!.status).toBe("refunded");
     expect(gw.refunds).toMatchObject([{ payment: r.booking.paymentRef, account: v.keyId }]);
     expect((await repo.payments.listByBooking(b.id)).find((p) => p.status === "refund")).toMatchObject({ gatewayHostId: v.host.id });
+  });
+
+  it("names the host as the seller wherever money changes hands: checkout, the booking and its email", async () => {
+    const v = await connectedHost();
+    const { u, b } = await v.hold();
+    expect(await directSeller(v.host.id)).toBe(v.host.brandName);
+    expect((await getMyBooking(u.id, b.id)).soldBy).toBe(v.host.brandName);
+    const order = await startCheckout(u.id, b.id);
+    expect(order.name).toBe(v.host.brandName);
+    expect(order.description).toContain("booked on tonite");
+    await payBooking(u.id, b.id, payInSheet(order.orderId, "authorized", undefined, v.keySecret));
+    // Once paid, the account that took the money decides, even after the host is disconnected.
+    await setGatewayAccountEnabled(v.admin, v.host.id, false);
+    expect(await directSeller(v.host.id)).toBeNull();
+    expect((await getMyBooking(u.id, b.id)).soldBy).toBe(v.host.brandName);
+    const mail = await renderBookingEmail("guest_confirmed", { title: "Show", venue: "Hall", when: "Sat", code: b.code, seller: v.host.brandName }, "https://tonite.in/x");
+    expect(mail.html).toContain(`Sold by`);
+    expect(mail.html).toContain(v.host.brandName);
+
+    // Paid through tonite's own account: tonite is the seller and nothing extra is shown.
+    const plain = await heldBooking();
+    expect((await startCheckout(plain.u.id, plain.b.id)).name).toBe("tonite");
+    expect((await getMyBooking(plain.u.id, plain.b.id)).soldBy).toBeUndefined();
   });
 
   it("a host without their own account, or with it switched off, is paid through the platform's", async () => {

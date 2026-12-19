@@ -60,8 +60,9 @@ export async function startCheckout(userId: string, id: string, now = new Date()
     orderId: order.id,
     amount,
     currency: "INR",
-    name: SITE_NAME,
-    description: b.title.slice(0, 120),
+    // Paid into the host's own Razorpay account: Checkout names the host, who is the seller (./seller.ts).
+    name: gatewayHostId ? ((await repo.hosts.byId(gatewayHostId))?.brandName ?? SITE_NAME) : SITE_NAME,
+    description: (gatewayHostId ? `${b.title} · booked on ${SITE_NAME}` : b.title).slice(0, 120),
     prefill: { contact: user ? `+91${user.phone}` : undefined, name: user?.name ?? undefined },
   };
 }

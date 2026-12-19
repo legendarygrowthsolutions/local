@@ -1,4 +1,5 @@
 import "server-only";
+import { bookingSeller } from "./seller";
 import type { Booking, Host, HostMember } from "@/contracts";
 import { repo } from "@/repositories";
 import type { NotificationRecord } from "@/repositories/types";
@@ -110,7 +111,7 @@ function messageVars(b: Booking, userName: string | undefined, opts: Pick<Notify
 export async function resendTicketEmail(b: Booking, to: string, now = new Date()): Promise<NotificationRecord> {
   if (!isEmail(to)) throw new Error("Invalid email");
   const user = await repo.users.byId(b.userId);
-  const vars = messageVars(b, user?.name ?? undefined, {}, 1, now);
+  const vars = { ...messageVars(b, user?.name ?? undefined, {}, 1, now), seller: (await bookingSeller(b)) ?? undefined };
   const rec: NotificationRecord = {
     id: newId("ntf"), bookingId: b.id, kind: "guest_confirmed", dedupeKey: `resend:${now.getTime()}:guest`, recipient: to.toLowerCase(), audience: "guest",
     channel: "email", status: "skipped", provider: emailProvider(), providerRef: null, error: "pending", body: null, createdAt: now.toISOString(),
@@ -136,7 +137,7 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
   const user = await repo.users.byId(b.userId);
   const dedupe = opts.dedupe ?? event;
   const count = opts.count ?? 1;
-  const vars = messageVars(b, user?.name ?? undefined, opts, count, now);
+  const vars = { ...messageVars(b, user?.name ?? undefined, opts, count, now), seller: (await bookingSeller(b)) ?? undefined };
 
   // In-app inbox. Walk-in placeholder accounts (no real mobile) get nothing.
   const hostKind = HOST_KIND[event];

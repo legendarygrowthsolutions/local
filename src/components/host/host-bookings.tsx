@@ -180,7 +180,7 @@ export function HostBookings({ access, settings, fixedTarget, importHref }: { ac
         </div>
       )}
       <BookingActionsSheet id={open} onClose={() => setOpen(null)} />
-      <RecordBookingSheet open={record} onOpenChange={setRecord} settings={settings} access={access} />
+      <RecordBookingSheet open={record} onOpenChange={setRecord} settings={settings} access={access} eventId={fixedTarget} />
     </div>
   );
 }
