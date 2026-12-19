@@ -11,6 +11,8 @@ import { EmptyState } from "@/components/ui/states";
 import { PayAtVenueOption } from "@/features/booking/pay-at-venue";
 import { realId } from "@/lib/url-id-server";
 import { urlId } from "@/lib/url-id";
+import { canPayOnline } from "@/services/gateway-accounts";
+import { repo } from "@/repositories";
 
 export const metadata: Metadata = { title: "Payment" };
 
@@ -21,7 +23,9 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
   const booking = await or404(getMyBooking(user.id, id));
   if (booking.status === "confirmed" || booking.status === "requested") redirect(`/book/done/${urlId(id)}`);
   const provider = config.paymentProvider();
-  if (provider === "razorpay") return <RazorpayCheckout initial={booking} scriptSrc={checkoutScriptUrl()} />;
+  // Razorpay runs on tonite's account or the host's own; an event whose host has neither can't be paid online yet.
+  const hostId = booking.listingId ? ((await repo.listings.byId(booking.listingId))?.hostId ?? null) : booking.venueId ? ((await repo.venues.byId(booking.venueId))?.hostId ?? null) : null;
+  if (provider === "razorpay" && (await canPayOnline(hostId))) return <RazorpayCheckout initial={booking} scriptSrc={checkoutScriptUrl()} />;
   if (provider === "test") return <DummyGateway initial={booking} />;
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 px-5 pt-16">

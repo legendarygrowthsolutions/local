@@ -156,12 +156,29 @@ export async function gatewayForHost(hostId: string | null): Promise<{ client: R
     // Never fail a guest's checkout over a host's connection: take the payment centrally and say so.
     if (a.enabled) console.error("[gateway] host account not usable, using the platform account", { hostId: a.hostId, why });
   }
+  if (!config.platformRazorpay()) throw new ServiceError(503, "payments_unavailable", "Online payment isn't available for this event yet.");
   return { client: razorpayFor(razorpayKeys()), gatewayHostId: null };
+}
+
+/**
+ * Whether a new booking of this host can be paid online right now: the host's own account is connected and usable, or
+ * tonite's own account is configured. False on the test gateway too only when it's off (it always can).
+ */
+export async function canPayOnline(hostId: string | null): Promise<boolean> {
+  const provider = config.paymentProvider();
+  if (provider === "test") return true;
+  if (provider !== "razorpay") return false;
+  if (config.platformRazorpay()) return true;
+  const a = hostId ? await repo.gatewayAccounts.get(hostId) : null;
+  return !!a && !unusable(a);
 }
 
 /** The account that took this payment. Works after the host is disconnected, so refunds still go through. */
 export async function gatewayForPayment(rec: Pick<PaymentRecord, "gatewayHostId">): Promise<RazorpayClient> {
-  if (!rec.gatewayHostId) return razorpayFor(razorpayKeys());
+  if (!rec.gatewayHostId) {
+    if (!config.platformRazorpay()) throw new ServiceError(404, "not_found", "tonite's own Razorpay account isn't configured");
+    return razorpayFor(razorpayKeys());
+  }
   const a = await repo.gatewayAccounts.get(rec.gatewayHostId);
   if (!a) throw new ServiceError(502, "gateway_account_missing", "The Razorpay account that took this payment is no longer on file.");
   return razorpayFor(credsOf(a));

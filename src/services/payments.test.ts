@@ -10,7 +10,7 @@ import { handleRazorpayWebhook, startCheckout } from "./payments";
 import { adminRefund } from "./admin";
 import { ServiceError } from "./errors";
 import type { Host } from "@/contracts";
-import { connectGatewayAccount, gatewayAccountView, setGatewayAccountEnabled } from "./gateway-accounts";
+import { canPayOnline, connectGatewayAccount, gatewayAccountView, setGatewayAccountEnabled } from "./gateway-accounts";
 import { adminPayouts, hostPayouts } from "./payouts";
 import { resolveHostContext } from "./host";
 
@@ -267,6 +267,30 @@ describe("a host's own Razorpay account", () => {
     expect((await repo.bookings.byId(b.id))!.status).toBe("refunded");
     expect(gw.refunds).toMatchObject([{ payment: r.booking.paymentRef, account: v.keyId }]);
     expect((await repo.payments.listByBooking(b.id)).find((p) => p.status === "refund")).toMatchObject({ gatewayHostId: v.host.id });
+  });
+
+  it("runs on hosts' own accounts alone when tonite has no keys of its own", async () => {
+    const v = await connectedHost();
+    const plain = await heldBooking();
+    const saved = { id: process.env.RAZORPAY_KEY_ID, secret: process.env.RAZORPAY_KEY_SECRET, hook: process.env.RAZORPAY_WEBHOOK_SECRET };
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    try {
+      expect(await canPayOnline(v.host.id)).toBe(true);
+      expect(await canPayOnline("h_mumbai_1")).toBe(false);
+      const { u, b } = await v.hold();
+      const order = await startCheckout(u.id, b.id);
+      expect(order.keyId).toBe(v.keyId);
+      expect(order.name).toBe(v.host.brandName);
+      const r = await payBooking(u.id, b.id, payInSheet(order.orderId, "captured", undefined, v.keySecret));
+      expect(r).toMatchObject({ outcome: "success", booking: { status: "confirmed" } });
+      // A host without an account: no checkout, a clear 503; tonite's own webhook URL answers 404.
+      expect(await err(startCheckout(plain.u.id, plain.b.id))).toMatchObject({ status: 503, code: "payments_unavailable" });
+      expect(await err(handleRazorpayWebhook(hook("pay_x", "order_x"), "sig"))).toMatchObject({ status: 404 });
+    } finally {
+      Object.assign(process.env, { RAZORPAY_KEY_ID: saved.id, RAZORPAY_KEY_SECRET: saved.secret, RAZORPAY_WEBHOOK_SECRET: saved.hook });
+    }
   });
 
   it("names the host as the seller wherever money changes hands: checkout, the booking and its email", async () => {

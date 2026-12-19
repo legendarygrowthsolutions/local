@@ -26,14 +26,16 @@ export const config = {
    * Payment gateway. `test` is the built-in test gateway (the pay screen chooses success or
    * failure), allowed by default outside production only. A real gateway plugs in here.
    */
+  /** tonite's own Razorpay account is configured (keys and webhook secret). */
+  platformRazorpay(): boolean {
+    return !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET && process.env.RAZORPAY_WEBHOOK_SECRET);
+  },
   paymentProvider(): "test" | "razorpay" | "none" {
     if (devServices()) return "test";
     const p = process.env.PAYMENT_PROVIDER ?? (isProd ? "none" : "test");
-    if (p === "razorpay") {
-      if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET && process.env.RAZORPAY_WEBHOOK_SECRET) return "razorpay";
-      console.error("[payments] PAYMENT_PROVIDER=razorpay needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET");
-      return "none";
-    }
+    // Razorpay with tonite's own keys, or with only hosts' own accounts (Superadmin → Hosts → Payment gateway): then
+    // only those hosts' listings take online payment (services/gateway-accounts.ts `canPayOnline`).
+    if (p === "razorpay") return "razorpay";
     return p === "test" ? "test" : "none";
   },
   /**
