@@ -95,7 +95,9 @@ export default async function EventPage({ params }: { params: Params }) {
         : template.schedule === "multi_day"
           ? { icon: <CalendarDays />, title: card.whenLabel, sub: `${sessions.length} days · day tickets or a season pass` }
           : { icon: <CalendarDays />, title: formatDate(f.ymd), sub: formatRange(first.startsAt, first.endsAt) };
-  const priceSub = template.bookingMode === "rsvp" ? "RSVP to save a spot" : template.bookingMode === "none" ? (multiPlatform ? `Lowest listed price, on ${best!.platform}` : (external?.note ?? (card.priceFrom === null ? "Free entry" : "Pay at the venue"))) : card.urgency ?? "Inclusive of taxes, fees extra";
+  // The listing's template sets the convenience fee; some (DECFY's) charge none.
+  const noFee = template.fees.convenienceFeePct === 0 && template.fees.convenienceFeeFlat === 0;
+  const priceSub = template.bookingMode === "rsvp" ? "RSVP to save a spot" : template.bookingMode === "none" ? (multiPlatform ? `Lowest listed price, on ${best!.platform}` : (external?.note ?? (card.priceFrom === null ? "Free entry" : "Pay at the venue"))) : card.urgency ?? (noFee ? "Inclusive of taxes, no booking fee" : "Inclusive of taxes, fees extra");
 
   const durLabel = durMins > 0 && durMins < 1440 ? (durMins >= 60 ? `${Math.floor(durMins / 60)} h${durMins % 60 ? ` ${durMins % 60} min` : ""}` : `${durMins} min`) : null;
   const pills = [d.category.singular, d.subcategory?.name, listing.ageLimit !== "All ages" ? listing.ageLimit : null, listing.languages.join(" · ")].filter((x): x is string => !!x);

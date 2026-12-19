@@ -123,7 +123,7 @@ export default async function PrivateEventPage({ params }: { params: Promise<{ t
             <Link href={href} className={cn("inline-flex h-[56px] items-center justify-center rounded-2xl bg-action text-base font-semibold text-on-action hover:bg-action-hover", soldOut && "pointer-events-none bg-line-strong text-muted")}>
               {label}
             </Link>
-            <p className="text-center text-xs text-muted">{rsvp ? "RSVP to save a spot" : "Inclusive of taxes, fees extra"}</p>
+            <p className="text-center text-xs text-muted">{rsvp ? "RSVP to save a spot" : template.fees.convenienceFeePct === 0 && template.fees.convenienceFeeFlat === 0 ? "Inclusive of taxes, no booking fee" : "Inclusive of taxes, fees extra"}</p>
           </div>
         </aside>
       </div>
