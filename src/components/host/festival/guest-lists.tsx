@@ -234,7 +234,7 @@ function DiscountField({ label, hint, value, set }: { label: string; hint: strin
             <option value="flat">Amount</option>
           </Select>
           <NumInput value={value.value} onChange={(v) => set({ ...value, value: v ?? 0 })} label={`${label}: how much`} prefix={value.kind === "pct" ? "%" : "₹"} max={value.kind === "pct" ? 100 : 100_000} />
-          {value.kind === "pct" && <NumInput value={value.maxDiscount} onChange={(v) => set({ ...value, maxDiscount: v && v > 0 ? v : null })} label={`${label}: most it takes off`} prefix="₹" placeholder="No cap" />}
+          {value.kind === "pct" && <NumInput value={value.maxDiscount} onChange={(v) => set({ ...value, maxDiscount: v && v > 0 ? v : null })} label={`${label}: most it takes off`} prefix="₹" placeholder="No cap" max={100_000} />}
         </div>
       )}
     </fieldset>

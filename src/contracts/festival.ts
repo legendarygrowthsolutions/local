@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TICKET_DESCRIPTION_MAX, TICKET_PRICE_MAX } from "./limits";
 import { DISCOUNT_AUDIENCES, DISCOUNT_KINDS, type DiscountRule } from "@/lib/discounts/engine";
 import { VENDOR_NAME_MAX, fssaiProblem, gstinProblem, vendorPhoneProblem } from "@/lib/festival/vendor";
 
@@ -810,7 +811,7 @@ export interface OpsHandoverRow { operatorId: string; operatorName: string | nul
 export const FestivalItemInputSchema = z.object({
   itemKey: ItemKeySchema,
   name: z.string().trim().min(1).max(60),
-  description: z.string().trim().max(200).default(""),
+  description: z.string().trim().max(TICKET_DESCRIPTION_MAX).default(""),
   kind: z.enum(["entry", "addon"]),
   channel: SalesChannelSchema,
   /** Shown first and highlighted to guests (every day of the item). */
@@ -819,7 +820,7 @@ export const FestivalItemInputSchema = z.object({
   section: z.string().trim().max(40).optional(),
   /** One price cell per day. A day left out means the item isn't offered that day. */
   days: z.array(z.object({
-    sessionId: z.string().max(60), price: z.number().min(0).max(1_000_000), counterPrice: z.number().min(0).max(1_000_000).nullable(), qty: z.number().int().min(0).max(9999), perOrderMax: z.number().int().min(1).max(50),
+    sessionId: z.string().max(60), price: z.number().min(0).max(TICKET_PRICE_MAX), counterPrice: z.number().min(0).max(TICKET_PRICE_MAX).nullable(), qty: z.number().int().min(0).max(9999), perOrderMax: z.number().int().min(1).max(50),
     /** What this day of the item is, when days differ: the film showing ("Inception"). Buyers see "Movie Night: Inception". Blank = just the item's name. */
     title: z.string().trim().max(60).optional(),
   })).max(31),
@@ -835,9 +836,9 @@ export const FestivalPassInputSchema = z.object({
    */
   group: ItemKeySchema.optional(),
   name: z.string().trim().min(1).max(60),
-  description: z.string().trim().max(200).default(""),
-  price: z.number().min(0).max(1_000_000),
-  counterPrice: z.number().min(0).max(1_000_000).nullable(),
+  description: z.string().trim().max(TICKET_DESCRIPTION_MAX).default(""),
+  price: z.number().min(0).max(TICKET_PRICE_MAX),
+  counterPrice: z.number().min(0).max(TICKET_PRICE_MAX).nullable(),
   /** How many of this tier exist; the next tier (by order) goes on sale when this one sells out. */
   qty: z.number().int().min(0).max(9999),
   perOrderMax: z.number().int().min(1).max(50),

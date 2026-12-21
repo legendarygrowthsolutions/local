@@ -4,7 +4,7 @@ import { Select } from "@/components/ui/select";
 import { m } from "motion/react";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { EventListingInput, SessionInput, TicketInput } from "@/contracts";
+import { TICKET_PRICE_MAX, type EventListingInput, type SessionInput, type TicketInput } from "@/contracts";
 import { CategoryIcon } from "@/components/ui/icon";
 import { addDays, formatDate } from "@/lib/time";
 import { formatINR } from "@/lib/pricing";
@@ -325,7 +325,7 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
               <input className={inputCls} value={t.name} maxLength={40} onChange={(e) => update(i, { name: e.target.value })} />
             </Field>
             <Field label={reg ? "Fee per team" : "Price"} hint={t.price === 0 ? "Free" : undefined}>
-              <NumberInput prefix="₹" value={t.price} disabled={locked} max={100000} onChange={(n) => update(i, { price: n, ...(n === 0 ? { gstPct: 0 } : {}) })} />
+              <NumberInput prefix="₹" value={t.price} disabled={locked} max={TICKET_PRICE_MAX} onChange={(n) => update(i, { price: n, ...(n === 0 ? { gstPct: 0 } : {}) })} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -383,7 +383,7 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
             </div>
           )}
           <Field label="Description (optional)">
-            <input className={inputCls} value={t.description} maxLength={80} onChange={(e) => update(i, { description: e.target.value })} placeholder={reg ? "e.g. For first-timers" : "e.g. Reserved seat in the first two rows"} />
+            <textarea className={cn(inputCls, "h-auto min-h-11 resize-y py-2.5")} rows={2} value={t.description} onChange={(e) => update(i, { description: e.target.value })} placeholder={reg ? "e.g. For first-timers" : "e.g. Reserved seat in the first two rows"} />
           </Field>
           {v.tickets.length > 1 && (
             <button type="button" onClick={() => set({ tickets: v.tickets.filter((_, j) => j !== i) })} className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-danger">

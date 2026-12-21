@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TICKET_DESCRIPTION_MAX, TICKET_PRICE_MAX } from "./limits";
 import { HOST_SLUG_HINT, HOST_SLUG_RE } from "@/lib/slug";
 import { FormFieldSchema } from "./listing";
 import { ListingTermsSchema } from "./rich-text";
@@ -203,8 +204,8 @@ export type SessionInput = z.infer<typeof SessionInputSchema>;
 export const TicketInputSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1, "Name the ticket").max(40),
-  description: z.string().trim().max(80),
-  price: z.number().min(0).max(100000),
+  description: z.string().trim().max(TICKET_DESCRIPTION_MAX),
+  price: z.number().min(0).max(TICKET_PRICE_MAX),
   qty: z.number().int().min(1).max(99999),
   perOrderMax: z.number().int().min(1).max(20),
   isPass: z.boolean(),

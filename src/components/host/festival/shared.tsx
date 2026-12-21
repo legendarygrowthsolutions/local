@@ -1,7 +1,7 @@
 "use client";
 
 import type { BoothType, EntryMode, FestivalSetup, FestivalSetupInput, GuestListAddResult, GuestListInput, GuestListsSetup, OpsPermission, SalesChannel, WalletConfig, WalletPageConfig } from "@/contracts";
-import { DEFAULT_WALLET_PAGE, ItemKeySchema, OPS_PERMISSIONS } from "@/contracts";
+import { DEFAULT_WALLET_PAGE, ItemKeySchema, OPS_PERMISSIONS, TICKET_PRICE_MAX } from "@/contracts";
 import { api } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
@@ -248,7 +248,7 @@ export const samePermissions = (a: OpsPermission[], b: OpsPermission[]) => a.len
 
 /** Whole-number input that can be left blank (`null`). Rupee amounts and counts only, so digits only. */
 export function NumInput({
-  value, onChange, label, placeholder, prefix, max = 1_000_000, disabled, className,
+  value, onChange, label, placeholder, prefix, max = TICKET_PRICE_MAX, disabled, className,
 }: { value: number | null; onChange: (v: number | null) => void; label: string; placeholder?: string; prefix?: string; max?: number; disabled?: boolean; className?: string }) {
   return (
     <span className={cn("flex h-10 min-w-0 items-center rounded-lg border border-line-strong bg-surface focus-within:border-brand focus-within:shadow-[0_0_0_3px_var(--color-tint)]", disabled && "bg-field text-muted", className)}>
@@ -256,7 +256,7 @@ export function NumInput({
       <input
         value={value ?? ""}
         onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, "").slice(0, 7);
+          const digits = e.target.value.replace(/\D/g, "").slice(0, String(max).length);
           onChange(digits === "" ? null : Math.min(max, Number(digits)));
         }}
         inputMode="numeric"
