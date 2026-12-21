@@ -131,7 +131,7 @@ function ImagePick({ value, onChange, label }: { value: string | null; onChange:
         {value ? "Replace" : label}
         <input
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/png,image/webp,image/avif"
           className="sr-only"
           onChange={async (e) => {
             const f = e.target.files?.[0];

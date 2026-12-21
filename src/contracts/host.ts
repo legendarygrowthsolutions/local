@@ -109,7 +109,7 @@ export const HostApplicationSchema = z
         z.object({
           kind: z.enum(["pan", "bank", "gst", "id_proof"]),
           fileName: z.string().trim().min(1).max(120),
-          /** New upload as a data URL (PDF, JPEG, PNG or WebP). */
+          /** New upload as a data URL (PDF, JPEG, PNG, WebP or AVIF). */
           data: z.string().max(3_000_000).optional(),
           /** Keep a file uploaded with an earlier submission. */
           mediaId: z.string().max(60).optional(),

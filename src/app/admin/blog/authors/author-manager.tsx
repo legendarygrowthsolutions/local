@@ -86,7 +86,7 @@ function AuthorForm({ author, onDone }: { author: Row | null; onDone: () => void
             {d.avatar ? "Replace photo" : "Add photo"}
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,image/avif"
               className="sr-only"
               onChange={async (e) => {
                 const f = e.target.files?.[0];

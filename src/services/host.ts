@@ -554,7 +554,7 @@ export async function saveListing(ctx: HostContext, input: ListingInput, submit:
   const staysPrivate = !!live && "visibility" in live && live.visibility === "private" && (input as { visibility?: string }).visibility !== "public";
   // A superadmin's edit is already the reviewer's: it applies directly instead of waiting on a revision.
   if (id && live && live.hostId === ctx.host.id && live.status === "live" && !staysPrivate && !ctx.adminView) {
-    input = { ...input, media: await storeImages(ctx.user.id, input.media) } as ListingInput;
+    input = { ...input, media: await storeImages(ctx.user.id, input.media, live.media ?? []) } as ListingInput;
     const current = (await listingInputFor(id, ctx.host.id)).input;
     if (materialFingerprint(current) !== materialFingerprint(input)) {
       // Validate exactly as a real save would, then roll it back.
@@ -662,7 +662,7 @@ async function saveEvent(ctx: HostContext, input: EventListingInput, submit: boo
     title: input.title,
     summary: input.summary,
     description: input.description,
-    media: await storeImages(ctx.user.id, input.media),
+    media: await storeImages(ctx.user.id, input.media, existing?.media ?? []),
     venueName: input.venueName ?? null,
     address: input.address ?? null,
     lat: existing?.lat ?? (area ? area.lat + (Math.random() - 0.5) * 0.01 : null),
@@ -754,7 +754,7 @@ async function saveVenue(ctx: HostContext, input: VenueInput, submit: boolean, i
     name: input.name,
     summary: input.summary,
     description: input.description,
-    media: await storeImages(ctx.user.id, input.media),
+    media: await storeImages(ctx.user.id, input.media, existing?.media ?? []),
     address: input.address,
     lat: existing?.lat ?? area.lat,
     lng: existing?.lng ?? area.lng,

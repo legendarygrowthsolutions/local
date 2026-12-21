@@ -180,7 +180,7 @@ function CoverPick({ value, onChange }: { value: string | null; onChange: (v: st
           {value ? "Replace" : "Upload hero image"}
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,image/webp,image/avif"
             className="sr-only"
             onChange={async (e) => {
               const f = e.target.files?.[0];
@@ -311,7 +311,7 @@ function BodyEditor({ value, onChange }: { value: string; onChange: (v: string) 
             {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,image/avif"
               className="sr-only"
               aria-label="Upload an image"
               onChange={(e) => {

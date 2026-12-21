@@ -82,7 +82,7 @@ export function ProfileSetup({ interests, mode = "onboarding" }: { interests: { 
             <Camera className="size-[28px]" strokeWidth={1.8} aria-hidden />
           )}
         </button>
-        <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => pickPhoto(e.target.files?.[0])} />
+        <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => pickPhoto(e.target.files?.[0])} />
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[30px] font-medium leading-[1.05]">{mode === "edit" ? "Edit profile" : "Let\u2019s set you up"}</h1>
           <p className="text-sm text-muted">Used on your tickets &amp; age-gated events.</p>

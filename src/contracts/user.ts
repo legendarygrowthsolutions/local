@@ -53,7 +53,7 @@ export type ProfileInput = z.infer<typeof ProfileSchema>;
 export const AvatarSchema = z
   .string()
   .max(200_000, "Image is too large")
-  .regex(/^(data:image\/(jpeg|png|webp);base64,|\/media\/[A-Za-z0-9_-]+$)/, "Unsupported image");
+  .regex(/^(data:image\/(jpeg|png|webp|avif);base64,|\/media\/[A-Za-z0-9_-]+$)/, "Unsupported image");
 
 export const MePatchSchema = ProfileSchema.partial().extend({
   cityId: z.string().max(40).optional(),
