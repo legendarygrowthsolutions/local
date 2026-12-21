@@ -75,7 +75,13 @@ export async function confirmCheckout(userId: string, id: string, r: { razorpayO
   if (!rec || rec.bookingId !== id || !b || b.userId !== userId) throw badRequest("That payment doesn't belong to this booking", "payment_mismatch");
   // Signed with the key secret of whichever account created the order.
   const client = await gatewayForPayment(rec);
-  if (!client.verifyCheckout(r.razorpayOrderId, r.razorpayPaymentId, r.razorpaySignature)) throw badRequest("We couldn't verify that payment", "payment_unverified");
+  // The signature is a shortcut, not the proof: settle() asks Razorpay itself, with this account's keys, whether this
+  // payment was made for this very order and for its amount, and confirms nothing otherwise. So a signature that
+  // doesn't check out (seen live with an account that passes Razorpay's fee on to the buyer) is logged and settled
+  // the same way, rather than telling a buyer who has paid that their payment couldn't be verified.
+  if (!client.verifyCheckout(r.razorpayOrderId, r.razorpayPaymentId, r.razorpaySignature)) {
+    console.warn("[razorpay] checkout signature mismatch; settling from the gateway", { bookingId: id, orderId: r.razorpayOrderId, paymentId: r.razorpayPaymentId, signatureLength: r.razorpaySignature.length });
+  }
   return settle(rec, r.razorpayPaymentId, now);
 }
 

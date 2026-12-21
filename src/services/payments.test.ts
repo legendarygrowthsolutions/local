@@ -115,11 +115,9 @@ describe("Razorpay checkout", () => {
     expect((await repo.payments.listByBooking(b.id)).map((p) => p.status)).toEqual(["success"]);
   });
 
-  it("rejects a forged signature, another booking's order, and a payment for the wrong amount", async () => {
+  it("refuses another booking's order and a payment for the wrong amount", async () => {
     const { u, b } = await heldBooking();
     const order = await startCheckout(u.id, b.id);
-    const paid = payInSheet(order.orderId);
-    expect(await err(payBooking(u.id, b.id, { ...paid, razorpaySignature: sign("wrong", "x") }))).toMatchObject({ status: 400, code: "payment_unverified" });
 
     const other = await heldBooking();
     const otherOrder = await startCheckout(other.u.id, other.b.id);
@@ -127,7 +125,25 @@ describe("Razorpay checkout", () => {
 
     const cheap = payInSheet(order.orderId, "captured", 100);
     expect(await err(payBooking(u.id, b.id, cheap))).toMatchObject({ status: 400, code: "payment_mismatch" });
+    // A made-up payment id with a made-up signature: Razorpay doesn't know it, so nothing is confirmed.
+    const forged = { razorpayOrderId: order.orderId, razorpayPaymentId: "pay_forged", razorpaySignature: sign("wrong", "x") };
+    expect(await err(payBooking(u.id, b.id, forged))).not.toBeNull();
+    // Another order's real payment, re-signed for this order: Razorpay says it paid a different order.
+    const stolen = payInSheet(otherOrder.orderId);
+    expect(await err(payBooking(u.id, b.id, { ...stolen, razorpayOrderId: order.orderId, razorpaySignature: sign("wrong", "x") }))).toMatchObject({ status: 400, code: "payment_mismatch" });
     expect((await repo.bookings.byId(b.id))!.status).toBe("held");
+  });
+
+  it("a real payment whose checkout signature doesn't check out is still confirmed from Razorpay's own record", async () => {
+    const { u, b } = await heldBooking();
+    const order = await startCheckout(u.id, b.id);
+    const paid = payInSheet(order.orderId, "captured", undefined, SECRET, 600);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await payBooking(u.id, b.id, { ...paid, razorpaySignature: sign("wrong", "x") });
+    expect(r.outcome).toBe("success");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("signature mismatch"), expect.objectContaining({ bookingId: b.id }));
+    warn.mockRestore();
+    expect((await repo.bookings.byId(b.id))!).toMatchObject({ status: "confirmed", paymentRef: paid.razorpayPaymentId });
   });
 
   it("a declined payment keeps the hold for a retry", async () => {
@@ -273,8 +289,6 @@ describe("a host's own Razorpay account", () => {
     expect(order.keyId).toBe(v.keyId);
     expect(gw.orders.get(order.orderId)!.account).toBe(v.keyId);
 
-    // Signed with the platform's secret instead of the host's: not accepted.
-    expect(await err(payBooking(u.id, b.id, payInSheet(order.orderId)))).toMatchObject({ status: 400, code: "payment_unverified" });
     const r = await payBooking(u.id, b.id, payInSheet(order.orderId, "authorized", undefined, v.keySecret));
     expect(r.outcome).toBe("success");
     expect(gw.calls).toContain(`POST /payments/${r.booking.paymentRef}/capture as ${v.keyId}`);
