@@ -1,5 +1,7 @@
 "use client";
 
+import { formatINR } from "@/lib/pricing/index";
+import { SPLIT_LABEL, splitProblem } from "@/lib/split-payment";
 import { cn } from "@/lib/utils";
 
 /** Small shared form bits for the operations sheets, matching the settings form look. */
@@ -44,7 +46,21 @@ export function Seg<T extends string>({ value, onChange, options, label, size = 
   );
 }
 
-export const METHOD_LABEL: Record<string, string> = { online: "Online", cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary", free: "Free", elsewhere: "Paid where sold" };
+/** With "Cash + UPI" picked: how much of it is cash. `total` null = not known here (or the person may not see money): the server checks it. */
+export function CashPartField({ value, onChange, total, label = "Cash part ₹" }: { value: string; onChange: (v: string) => void; total: number | null; label?: string }) {
+  const cash = value === "" ? null : Number(value);
+  const problem = value !== "" && total !== null ? splitProblem(cash, total) : null;
+  return (
+    <Field label={label} hint={problem ?? (total === null ? "The rest is UPI." : cash === null ? `The rest of ${formatINR(total)} is UPI.` : `${formatINR(Math.round((total - cash) * 100) / 100)} by UPI`)}>
+      <input type="number" inputMode="decimal" min={0} step="any" className={inputCls} value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" />
+    </Field>
+  );
+}
+/** The cash part to send, and whether it can be sent. */
+export const cashPartOf = (method: string, value: string, total: number | null) =>
+  method !== "split" ? { ok: true, cashPart: undefined } : { ok: value !== "" && Number(value) > 0 && (total === null || splitProblem(Number(value), total) === null), cashPart: value === "" ? undefined : Number(value) };
+
+export const METHOD_LABEL: Record<string, string> = { online: "Online", cash: "Cash", upi: "UPI", card: "Card", split: SPLIT_LABEL, pay_later: "Pay later", complimentary: "Complimentary", free: "Free", elsewhere: "Paid where sold" };
 
 export function timeOptions(fromMins = 0, toMins = 1440, step = 30) {
   const out: { value: number; label: string }[] = [];

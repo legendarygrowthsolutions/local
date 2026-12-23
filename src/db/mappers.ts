@@ -510,6 +510,7 @@ export const bookingToRow = (x: Booking): T.BookingsTable => ({
   checkedInAt: x.checkedInAt ?? null,
   source: x.source ?? "online",
   paymentMethod: x.paymentMethod ?? null,
+  cashPart: x.cashPart == null ? null : toPaise(x.cashPart),
   amountDue: toPaise(x.amountDue ?? 0),
   notes: x.notes ?? null,
   rescheduledCount: x.rescheduledCount ?? 0,
@@ -579,6 +580,7 @@ export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[])
   checkedInAt: r.checkedInAt,
   source: (r.source ?? "online") as Booking["source"],
   paymentMethod: (r.paymentMethod ?? null) as Booking["paymentMethod"],
+  ...(r.cashPart == null ? {} : { cashPart: fromPaise(r.cashPart) }),
   amountDue: fromPaise(r.amountDue ?? 0),
   notes: r.notes ?? null,
   rescheduledCount: num(r.rescheduledCount ?? 0),
@@ -873,6 +875,7 @@ export const ledgerToRow = (e: LedgerEntry): T.WalletLedgerTable => ({
   id: e.id, listingId: e.listingId, cardId: e.cardId, purse: e.purse, type: e.type, amount: purseToDb(e.purse, e.amount), balanceAfter: purseToDb(e.purse, e.balanceAfter),
   collected: toPaise(e.collected), method: e.method, boothId: e.boothId, operatorId: e.operatorId, note: e.note, items: e.items ? j(e.items) : null, refId: e.refId,
   bookingId: e.bookingId, day: e.day, requestId: e.requestId, createdAt: utc(e.createdAt), tax: e.tax ? j(e.tax) : null, discount: e.discount ? j(e.discount) : null, orderNo: e.orderNo,
+  cashPart: e.cashPart == null ? null : toPaise(e.cashPart),
 });
 export const ledgerFromRow = (r: T.WalletLedgerTable): LedgerEntry => ({
   id: r.id, listingId: r.listingId, cardId: r.cardId, purse: r.purse, type: r.type as LedgerEntry["type"], amount: purseFromDb(r.purse, r.amount),
@@ -881,12 +884,14 @@ export const ledgerFromRow = (r: T.WalletLedgerTable): LedgerEntry => ({
   day: r.day, requestId: r.requestId, createdAt: r.createdAt, tax: r.tax ? pj<LedgerTax | null>(r.tax, null) : null,
   discount: r.discount ? pj<LedgerEntry["discount"]>(r.discount, null) : null,
   orderNo: r.orderNo == null ? null : num(r.orderNo),
+  ...(r.cashPart == null ? {} : { cashPart: fromPaise(r.cashPart) }),
 });
 
 export const foodBillToRow = (x: FoodBill): T.FoodBillsTable => ({
   id: x.id, listingId: x.listingId, billNo: x.billNo, boothId: x.boothId, operatorId: x.operatorId, phone: x.phone, guestName: x.guestName, bookingId: x.bookingId,
   method: x.method, listed: toPaise(x.listed), discount: toPaise(x.discount), manual: x.manual ? j(x.manual) : null, total: toPaise(x.total), note: x.note, day: x.day,
   requestId: x.requestId, createdAt: utc(x.createdAt), refundedAt: x.refund ? utc(x.refund.at) : null, refundNote: x.refund?.note ?? null, refundedBy: x.refund?.operatorId ?? null, refundDay: x.refund?.day ?? null,
+  cashPart: x.cashPart == null ? null : toPaise(x.cashPart),
 });
 export const foodBillPartToRow = (x: FoodBillPart, bill: Pick<FoodBill, "listingId" | "day" | "createdAt" | "refund">): T.FoodBillPartsTable => ({
   id: x.id, billId: x.billId, listingId: bill.listingId, boothId: x.boothId, boothName: x.boothName, orderNo: x.orderNo, items: j(x.items), listed: toPaise(x.listed),
@@ -899,6 +904,7 @@ export const foodBillPartFromRow = (r: T.FoodBillPartsTable): FoodBillPart => ({
 export const foodBillFromRow = (r: T.FoodBillsTable, parts: T.FoodBillPartsTable[]): FoodBill => ({
   id: r.id, listingId: r.listingId, billNo: num(r.billNo), boothId: r.boothId, operatorId: r.operatorId, phone: r.phone ?? null, guestName: r.guestName ?? null, bookingId: r.bookingId ?? null,
   method: r.method as FoodBill["method"], listed: fromPaise(r.listed), discount: fromPaise(r.discount), manual: r.manual ? pj<FoodBill["manual"]>(r.manual, null) : null, total: fromPaise(r.total),
+  ...(r.cashPart == null ? {} : { cashPart: fromPaise(r.cashPart) }),
   note: r.note ?? null, day: r.day, requestId: r.requestId, createdAt: r.createdAt,
   refund: r.refundedAt ? { at: r.refundedAt, note: r.refundNote ?? null, operatorId: r.refundedBy ?? "", day: r.refundDay ?? r.day } : null,
   parts: parts.filter((p) => p.billId === r.id).sort((a, c) => (a.id < c.id ? -1 : 1)).map(foodBillPartFromRow),

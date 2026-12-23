@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, CreditCard } from "lucide-react";
-import type { OpsBookingView, OpsSaleItem, OpsSellResult, WalletMethod } from "@/contracts/festival";
+import type { OpsBookingView, OpsSaleItem, OpsSellResult } from "@/contracts/festival";
 import type { OpsApiError } from "@/lib/ops/api";
 import { isPhone, type ReceiptLine } from "@/lib/ops/boxoffice";
 import { priceSale, type PricedThing } from "@/lib/ops/cart";
@@ -14,7 +14,7 @@ import { useOpsAction } from "@/lib/ops/use-ops-action";
 import type { usePricedCart } from "@/lib/ops/use-priced-cart";
 import { audienceLabel, bestDiscount, ruleValueLabel } from "@/lib/discounts/engine";
 import { cn } from "@/lib/utils";
-import { BigStepper, Card, ErrorNote, Field, KeyButton, MethodPicker, methodLabel, PayBlocked, PriceChangeNotice, rupees, SectionTitle, signal, UnsureRetry, TotalBar } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, KeyButton, MethodPicker, PayBlocked, PriceChangeNotice, rupees, SectionTitle, signal, UnsureRetry, TotalBar, collectWords, usePayment, type Paid } from "../ui";
 
 const KIND: Record<OpsSaleItem["kind"], string> = { entry: "Entry", addon: "Add-on", pass: "Pass" };
 
@@ -26,7 +26,7 @@ function saleError(e: OpsApiError) {
 
 export interface SaleDone {
   result: OpsSellResult;
-  method: WalletMethod;
+  paid: Paid;
   lines: ReceiptLine[];
   discount: { name: string; amount: number } | null;
   note: string | null;
@@ -53,7 +53,8 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
   onBack: () => void;
 }) {
   const { path, state, can, canPay, booth } = useOps();
-  const [method, setMethod] = useState<WalletMethod>("cash");
+  const pay = usePayment();
+  const { method } = pay;
   const [note, setNote] = useState("");
   const [otherDays, setOtherDays] = useState(false);
   const sell = useOpsAction<OpsSellResult>();
@@ -79,6 +80,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
     : !guest && !isPhone(phone) ? "Enter the walk-in's 10-digit mobile number"
     : comp && note.trim().length < 2 ? "Write why this is complimentary"
     : null;
+  const splitTodo = pay.problem(collect);
   const editing = !sell.busy && !sell.unsure;
 
   // While a cart is open a tap or scan must not move on: finish or clear the sale first.
@@ -127,18 +129,18 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
 
   const clear = () => {
     cart.clear();
-    setMethod("cash");
+    pay.reset();
     setNote("");
     setOffer(null);
     sell.reset();
   };
 
   const confirm = () => {
-    if (cart.isEmpty || problem || !canPay || cart.changes.length) return;
+    if (cart.isEmpty || problem || splitTodo || !canPay || cart.changes.length) return;
     // Kept for the receipt: the cart is cleared once the sale is done.
     const lines: ReceiptLine[] = priced.lines.map((l) => ({ name: l.label, qty: l.qty, unitPrice: comp ? 0 : l.unitPrice }));
     const shownDiscount = !comp && discount ? { name: discount.name, amount: discount.amount } : null;
-    const sentMethod = method;
+    const paid = pay.paid(collect);
     const sentNote = note.trim() || null;
     const customer = !guest ? { name: name.trim(), phone } : null;
     sell.run(
@@ -149,7 +151,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
         // For an existing guest the server takes the name and phone from their booking.
         ...(!guest ? { customer: { name: name.trim(), phone } } : {}),
         lines: priced.lines.map((l) => ({ ticketTypeId: l.ticketTypeId, qty: l.qty })),
-        method,
+        ...pay.paid(collect),
         ...(directCard ? { cardUid: directCard } : {}),
         expectedTotal: collect,
         version: state.version,
@@ -159,7 +161,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
         onSuccess: (r) => {
           signal("ok");
           clear();
-          onSold({ result: r, method: sentMethod, lines, discount: shownDiscount, note: sentNote, customer });
+          onSold({ result: r, paid, lines, discount: shownDiscount, note: sentNote, customer });
         },
         onError: (e) => {
           signal("bad");
@@ -220,7 +222,7 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
             <Field ref={phoneBox} label="Mobile" value={phone} onChange={(e) => onWalkIn({ name, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} inputMode="numeric" autoComplete="off" />
           </Card>
         )}
-        <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
+        <MethodPicker pay={pay} total={collect} allowComp={can("comp_topup")} />
         <Field label={comp ? "Reason (required for complimentary)" : "Note (optional)"} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
         {directCard && (
           <Card className="flex items-center gap-3 text-base">
@@ -252,8 +254,8 @@ export function SalePanel({ guest, walkIn, onWalkIn, cart, things, onSold, onCar
         {sell.error && sell.error.code !== "stale_catalog" && <ErrorNote error={saleError(sell.error)} permission="sell" />}
         <PayBlocked />
         <TotalBar amount={collect} count={priced.lines.reduce((n, l) => n + l.qty, 0)} targetId="ops-pay" />
-        <KeyButton size="lg" block className="h-16 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} loading={sell.pending} disabled={cart.isEmpty || !!problem || !canPay} onClick={confirm}>
-          {cart.isEmpty ? "Pick something to sell" : collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} and confirm` : "Confirm free sale"}
+        <KeyButton size="lg" block className="h-16 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} loading={sell.pending} disabled={cart.isEmpty || !!problem || !!splitTodo || !canPay} onClick={confirm}>
+          {cart.isEmpty ? "Pick something to sell" : collect > 0 ? `Collect ${splitTodo ? rupees(collect) : collectWords(pay.paid(collect), collect)} and confirm` : "Confirm free sale"}
         </KeyButton>
         {cart.isEmpty ? (
           <KeyButton size="lg" block variant="secondary" shortcut="Escape" shortcutLabel="Back" disabled={sell.pending} onClick={onBack}>Back</KeyButton>

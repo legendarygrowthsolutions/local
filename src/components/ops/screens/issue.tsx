@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { entryOnCard, type EntryMode, type OpsBookingView, type OpsCardView, type OpsState, type WalletMethod } from "@/contracts/festival";
+import { entryOnCard, type EntryMode, type OpsBookingView, type OpsCardView, type OpsState } from "@/contracts/festival";
 import { opsFetch } from "@/lib/ops/api";
 import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
@@ -15,7 +15,7 @@ import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { heldLine, loadableFor } from "@/lib/ops/tap";
 import { GuestPicker } from "../boxoffice/parts";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, CardFacts, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
+import { BigStepper, Card, CardFacts, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, MethodPicker, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry, collectWords, usePayment } from "../ui";
 
 /** What of this guest's can go on the card: add-ons, and entry when the event keeps entry on the card. */
 const loadable = (g: OpsBookingView | null, s: OpsState) => loadableFor(g, s.entryMode ?? "qr");
@@ -32,7 +32,8 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
   const [uid, setUid] = useState<string | null>(initialUid ?? null);
   const [picks, setPicks] = useState<Record<string, number>>(() => allPicked(initialGuest ?? null, state));
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<WalletMethod>("cash");
+  const pay = usePayment();
+  const { method } = pay;
   const [name, setName] = useState(initialGuest?.name ?? "");
   const [phone, setPhone] = useState(tenDigits(initialGuest?.phone));
   const [note, setNote] = useState("");
@@ -62,7 +63,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
     finder.clear();
     setUid(null);
     setAmount("");
-    setMethod("cash");
+    pay.reset();
     setNote("");
     setDone(null);
     setSeenFee(state.wallet.cardFee);
@@ -94,10 +95,12 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
     : topup > maxTopup ? `The largest top-up is ${rupees(maxTopup)}`
     : comp && needsMethod && note.trim().length < 2 ? "Write why this is complimentary"
     : null;
+  const splitTodo = pay.problem(collect);
   const feeChange: CartChange[] = useMemo(() => (uid && !done && seenFee !== fee ? [{ id: "card_fee", name: "Card fee", kind: "price", oldPrice: seenFee, newPrice: fee, oldQty: 1, newQty: 1 }] : []), [uid, done, seenFee, fee]);
 
   const confirm = () => {
-    if (!uid || problem || !canPay || feeChange.length) return;
+    if (!uid || problem || splitTodo || !canPay || feeChange.length) return;
+    const paid = pay.paid(collect);
     const loadCredits = addons.filter((a) => (picks[a.id] ?? 0) > 0).map((a) => ({ entitlementId: a.id, qty: Math.min(picks[a.id], a.remaining) }));
     issue.run(
       path("cards", "issue"),
@@ -107,9 +110,10 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
         bookingId: guest?.id ?? null,
         ...(name.trim() ? { holderName: name.trim() } : {}),
         ...(phone ? { holderPhone: phone } : {}),
-        ...(fee > 0 ? { feeMethod: method } : {}),
+        ...(fee > 0 ? { feeMethod: paid.method } : {}),
         ...(loadCredits.length ? { loadCredits } : {}),
-        ...(topup > 0 ? { topup: { amount: topup, method } } : {}),
+        ...(topup > 0 ? { topup: { amount: topup, method: paid.method } } : {}),
+        ...(needsMethod && paid.cashPart != null ? { cashPart: paid.cashPart } : {}),
         expectedTotal: collect,
         version: state.version,
         ...(note.trim() ? { note: note.trim() } : {}),
@@ -135,7 +139,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
     return wrap(
       <ResultPanel tone="ok" title="Card issued" sub="Balance on card" big={rupees(done.cash)}>
         <CardFacts card={done} />
-        {collect > 0 && <p className="text-base font-semibold">Collected {rupees(collect)} by {methodLabel(method).toLowerCase()}</p>}
+        {collect > 0 && <p className="text-base font-semibold">Collected {collectWords(pay.paid(collect), collect)}</p>}
         {guest && (
           <PanelButton
             shortcut="a"
@@ -229,7 +233,7 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
         {fee > 0 && <p className="flex justify-between text-base"><span>Card fee</span><b>{rupees(fee)}</b></p>}
       </Card>
 
-      {needsMethod && <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />}
+      {needsMethod && <MethodPicker pay={pay} total={collect} allowComp={can("comp_topup")} />}
       {needsMethod && comp && <Field label="Reason (required for complimentary)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />}
 
       <Card className="flex flex-col gap-3">
@@ -242,8 +246,8 @@ export function IssueScreen({ guest: initialGuest, uid: initialUid }: { guest?: 
       {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
       {issue.error && !exists && <ErrorNote error={issue.error} permission={comp ? "comp_topup" : "issue_card"} />}
       <PayBlocked />
-      <KeyButton size="lg" block className="h-16 text-xl" shortcut="Enter" loading={issue.pending} disabled={!!problem || !canPay || exists} onClick={confirm}>
-        {collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} and issue` : "Issue card"}
+      <KeyButton size="lg" block className="h-16 text-xl" shortcut="Enter" loading={issue.pending} disabled={!!problem || !!splitTodo || !canPay || exists} onClick={confirm}>
+        {collect > 0 ? `Collect ${splitTodo ? rupees(collect) : collectWords(pay.paid(collect), collect)} and issue` : "Issue card"}
       </KeyButton>
       <KeyButton size="lg" block variant="secondary" shortcut="Escape" shortcutLabel="Cancel this card" disabled={issue.pending} onClick={() => restart(guest)}>Cancel</KeyButton>
     </>,

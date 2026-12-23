@@ -5,7 +5,7 @@ import { formatINR } from "@/lib/pricing";
 
 export const inr = (v: number) => formatINR(v, { free: "₹0" });
 export const pct = (part: number, whole: number) => (whole > 0 ? Math.min(100, Math.round((part / whole) * 100)) : 0);
-export const METHOD_LABEL: Record<string, string> = { online: "Online", cash: "Cash", upi: "UPI", card: "Card", pay_later: "Pay later", complimentary: "Complimentary", free: "Free", elsewhere: "Paid where sold" };
+export const METHOD_LABEL: Record<string, string> = { online: "Online", cash: "Cash", upi: "UPI", card: "Card", split: "Cash + UPI", pay_later: "Pay later", complimentary: "Complimentary", free: "Free", elsewhere: "Paid where sold" };
 /** "6 PM", "12 AM". */
 export const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h >= 12 ? "PM" : "AM"}`;
 

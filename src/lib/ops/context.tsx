@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Booth, BoothItem, OpsPermission, OpsState } from "@/contracts/festival";
 import { OpsApiError, opsFetch, opsPath } from "./api";
+import { usableBooths } from "./tabs";
 
 /** Prices are polled this often; pay actions switch off when the last good poll is older than `STALE_AFTER_MS`. */
 export const POLL_MS = 5_000;
@@ -16,6 +17,8 @@ type OpsBooth = Booth & { items: BoothItem[] };
 export interface OpsContextValue {
   listingId: string;
   state: OpsState;
+  /** The booths this operator can do something at: what the counter picker offers. */
+  booths: OpsBooth[];
   /** The booth this device is working (null when the event has none for this operator). */
   booth: OpsBooth | null;
   setBooth(id: string): void;
@@ -153,10 +156,12 @@ export function OpsProvider({ listingId, fallback, children }: { listingId: stri
 
   const value = useMemo<OpsContextValue | null>(() => {
     if (!state) return null;
-    const booth = state.booths.find((b) => b.id === storedBooth) ?? state.booths[0] ?? null;
+    const booths = usableBooths(state.booths, state.me, { walletEnabled: state.wallet.enabled, entryMode: state.entryMode, cardsInUse: state.cardsInUse, foodCounter: state.hasFoodCounter });
+    const booth = booths.find((b) => b.id === storedBooth) ?? booths[0] ?? null;
     return {
       listingId,
       state,
+      booths,
       booth,
       setBooth,
       can: (p) => state.me.permissions.includes(p),

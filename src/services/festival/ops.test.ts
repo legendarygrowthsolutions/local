@@ -397,6 +397,49 @@ describe("cards", () => {
     }
   });
 
+  it("part cash, part UPI: both amounts are kept, and the handover counts each under its own method", async () => {
+    const teller = await staffCtx(["issue_card", "topup", "sell", "lookup"], null);
+    const { card } = await issue();
+    const top = OpsTopupSchema.parse({ amount: 150, method: "split", cashPart: 100, boothId: B.topup, idempotencyKey: key() });
+    const view = await topupCard(teller, card.uid, top, DAY1);
+    expect(view.cash).toBe(150);
+    expect(view.recent[0]).toMatchObject({ collected: 150, method: "split", cashPart: 100 });
+    for (const bad of [{}, { cashPart: 0 }, { cashPart: 150 }, { cashPart: 151 }]) {
+      const parsed = OpsTopupSchema.safeParse({ amount: 150, method: "split", ...bad, boothId: B.topup, idempotencyKey: key() });
+      if (parsed.success) expect(await refusal(topupCard(teller, card.uid, parsed.data, DAY1))).toMatchObject({ status: 400 });
+    }
+    expect(await cash(card.id)).toBe(150);
+
+    // A sale of ₹300 at the counter.
+    const sale = await sellAtCounter(teller, OpsSellSchema.parse({ boothId: B.desk, customer: { name: "Half Half", phone: walkInPhone() }, lines: pick([T.entry[0], 2]), method: "split", cashPart: 120.5, expectedTotal: 300, version: await version(), idempotencyKey: key() }), DAY1);
+    expect(sale.booking.id).toBeTruthy();
+    expect((await repo.payments.listByBooking(sale.booking.id)).map((p) => [p.method, p.amount]).sort()).toEqual([["cash", 120.5], ["upi", 179.5]]);
+
+    const rows = (await handover(owner, undefined, DAY1)).filter((r) => r.operatorId === teller.user.id);
+    expect(rows.find((r) => r.boothId === B.topup)).toMatchObject({ cash: 100, upi: 50, card: 0 });
+    expect(rows.find((r) => r.boothId === B.desk)).toMatchObject({ cash: 120.5, upi: 179.5, card: 0 });
+    expect(JSON.stringify((await festivalStats(L, {}, DAY1)))).not.toContain('"method":"split"');
+  });
+
+  it("a card fee and top-up paid part cash, part UPI: one cash figure covers both", async () => {
+    const listing = (await repo.listings.byId(L))!;
+    await repo.listings.setFestival(L, { enabled: true, wallet: { ...listing.festival!.wallet, cardFee: 50 } });
+    const v = await bumpOpsVersion(L);
+    const teller = await staffCtx(["issue_card", "topup", "lookup"], null);
+    try {
+      const go = async (cashPart: number) => {
+        const input = OpsIssueCardSchema.parse({ uid: uid(), boothId: B.desk, holderPhone: walkInPhone(), feeMethod: "split", topup: { amount: 200, method: "split" }, cashPart, expectedTotal: 250, version: v, idempotencyKey: key() });
+        expect((await issueCard(teller, input, DAY1)).cash).toBe(200);
+      };
+      await go(100);
+      await go(30);
+      expect((await handover(owner, undefined, DAY1)).find((r) => r.operatorId === teller.user.id)).toMatchObject({ cash: 130, upi: 370 });
+    } finally {
+      await repo.listings.setFestival(L, listing.festival!);
+      await bumpOpsVersion(L);
+    }
+  });
+
   it("top-up: retry adds once; limits; complimentary needs its own permission", async () => {
     const { card } = await issue();
     const input = OpsTopupSchema.parse({ amount: 250.5, method: "card", boothId: B.topup, note: "  swiped  ", idempotencyKey: key() });

@@ -11,8 +11,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatINR } from "@/lib/pricing";
 import { addDays, formatDate, formatMins, formatRange, formatWhen, fromISO, todayIST } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { splitWords, withSplit } from "@/lib/split-payment";
 import { BookingStatusPill, maskPhone } from "./bits";
-import { Field, METHOD_LABEL, Seg, Toggle, inputCls } from "./ops-ui";
+import { CashPartField, cashPartOf, Field, METHOD_LABEL, Seg, Toggle, inputCls } from "./ops-ui";
 
 type Mode = "view" | "extend" | "charge" | "settle" | "cancel" | "move" | "notes" | "paid" | "no_show" | "resend";
 
@@ -73,7 +74,7 @@ function View({ d, setMode }: { d: Detail; setMode: (m: Mode) => void }) {
             {b.status === "no_show" ? "Pay at venue · never paid" : unpaidAtVenue ? "Pay at venue · unpaid" : b.status === "cancelled" ? "Pay at venue" : "Paid at venue"}
           </span>
         ) : (
-          b.paymentMethod && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{b.imported && b.paymentMethod === "online" ? METHOD_LABEL.elsewhere : (METHOD_LABEL[b.paymentMethod] ?? b.paymentMethod)}</span>
+          b.paymentMethod && <span className="rounded-full bg-field px-2.5 py-1 text-xs font-medium text-muted">{b.imported && b.paymentMethod === "online" ? METHOD_LABEL.elsewhere : b.paymentMethod === "split" ? splitWords(d.cashPart, d.price ? d.price.subtotal - d.price.discount : null) : (METHOD_LABEL[b.paymentMethod] ?? b.paymentMethod)}</span>
         )}
         {d.guestNoShows > 0 && <span className="rounded-full bg-danger-tint px-2.5 py-1 text-xs font-semibold text-danger">{d.guestNoShows} no-show{d.guestNoShows === 1 ? "" : "s"}</span>}
         {d.rescheduledCount > 0 && <span className="rounded-full bg-warn-tint px-2.5 py-1 text-xs font-semibold text-warn">Moved {d.rescheduledCount}×</span>}
@@ -178,9 +179,10 @@ function Extend({ id, d, done }: { id: string; d: Detail; done: () => void }) {
   const options = d.extendOptions ?? [];
   const [endMins, setEnd] = useState(options[0]?.endMins ?? curEnd);
   const [collect, setCollect] = useState<string>("");
+  const [cash, setCash] = useState("");
   const [price, setPrice] = useState("");
   const m = useExtendBooking(id);
-  const methods = d.methods.filter((x) => x !== "pay_later" && x !== "complimentary");
+  const methods = withSplit(d.methods.filter((x) => x !== "pay_later" && x !== "complimentary"));
   if (!options.length)
     return (
       <div className="flex flex-col gap-4 pb-4">
@@ -189,6 +191,8 @@ function Extend({ id, d, done }: { id: string; d: Detail; done: () => void }) {
       </div>
     );
   const chosen = options.find((o) => o.endMins === endMins);
+  const total = price !== "" ? Number(price) : chosen?.price ?? null;
+  const split = cashPartOf(collect, cash, total);
   return (
     <div className="flex flex-col gap-4 pb-4">
       <Back onClick={done} />
@@ -205,7 +209,8 @@ function Extend({ id, d, done }: { id: string; d: Detail; done: () => void }) {
         </Field>
       )}
       <Seg label="Payment" value={collect} onChange={setCollect} options={[["", "Add to amount due"], ...methods.map((x) => [x, `${METHOD_LABEL[x]} now`] as [string, string])]} size="sm" />
-      <Button size="lg" block loading={m.isPending} onClick={() => m.mutate({ endMins, price: price !== "" ? Number(price) : undefined, collect: collect ? { method: collect as "cash" } : undefined, notify: true }, { onSuccess: (r) => (toast.success(`Extended · ${formatINR(r.added)} ${collect ? "collected" : "added to due"}`), done()), onError: (e) => toast.error(e.message) })}>
+      {collect === "split" && <CashPartField value={cash} onChange={setCash} total={total} />}
+      <Button size="lg" block loading={m.isPending} disabled={!split.ok} onClick={() => m.mutate({ endMins, price: price !== "" ? Number(price) : undefined, collect: collect ? { method: collect as "cash", cashPart: split.cashPart } : undefined, notify: true }, { onSuccess: (r) => (toast.success(`Extended · ${formatINR(r.added)} ${collect ? "collected" : "added to due"}`), done()), onError: (e) => toast.error(e.message) })}>
         Extend booking
       </Button>
     </div>
@@ -218,9 +223,14 @@ function Charge({ id, d, done }: { id: string; d: Detail; done: () => void }) {
   const [amount, setAmount] = useState("");
   const [qty, setQty] = useState(1);
   const [collect, setCollect] = useState<string>("");
+  const [cash, setCash] = useState("");
   const m = useAddCharge(id);
   const custom = extraId === "";
-  const methods = d.methods.filter((x) => x !== "pay_later" && x !== "complimentary");
+  // An hourly extra is priced by the length of the booking on the server.
+  const extra = d.extras.find((x) => x.id === extraId);
+  const total = custom ? (amount === "" ? null : Number(amount) * qty) : extra && extra.per !== "hour" ? extra.price * qty : null;
+  const split = cashPartOf(collect, cash, total);
+  const methods = withSplit(d.methods.filter((x) => x !== "pay_later" && x !== "complimentary"));
   return (
     <div className="flex flex-col gap-4 pb-4">
       <Back onClick={done} />
@@ -257,7 +267,8 @@ function Charge({ id, d, done }: { id: string; d: Detail; done: () => void }) {
         <input type="number" min={1} max={50} className={`${inputCls} w-28`} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} />
       </Field>
       <Seg label="Payment" value={collect} onChange={setCollect} options={[["", "Add to amount due"], ...methods.map((x) => [x, `${METHOD_LABEL[x]} now`] as [string, string])]} size="sm" />
-      <Button size="lg" block loading={m.isPending} disabled={custom && (!label.trim() || amount === "")} onClick={() => m.mutate({ extraId: extraId || undefined, label: custom ? label : undefined, amount: custom ? Number(amount) : undefined, qty, collect: collect ? { method: collect as "cash" } : undefined, notify: false }, { onSuccess: (r) => (toast.success(`${r.label} added · ${formatINR(r.amount)}`), done()), onError: (e) => toast.error(e.message) })}>
+      {collect === "split" && <CashPartField value={cash} onChange={setCash} total={total} />}
+      <Button size="lg" block loading={m.isPending} disabled={!split.ok || (custom && (!label.trim() || amount === ""))} onClick={() => m.mutate({ extraId: extraId || undefined, label: custom ? label : undefined, amount: custom ? Number(amount) : undefined, qty, collect: collect ? { method: collect as "cash", cashPart: split.cashPart } : undefined, notify: false }, { onSuccess: (r) => (toast.success(`${r.label} added · ${formatINR(r.amount)}`), done()), onError: (e) => toast.error(e.message) })}>
         Add charge
       </Button>
     </div>
@@ -265,9 +276,12 @@ function Charge({ id, d, done }: { id: string; d: Detail; done: () => void }) {
 }
 
 function Settle({ id, d, done }: { id: string; d: Detail; done: () => void }) {
-  const methods = d.methods.filter((x) => x !== "pay_later" && x !== "complimentary");
+  const methods = withSplit(d.methods.filter((x) => x !== "pay_later" && x !== "complimentary"));
   const [method, setMethod] = useState<string>(methods[0] ?? "cash");
   const [amount, setAmount] = useState(String(d.amountDue ?? ""));
+  const [cash, setCash] = useState("");
+  const total = d.amountDue === null ? null : amount !== "" ? Number(amount) : d.amountDue;
+  const split = cashPartOf(method, cash, total);
   const m = useSettleDue(id);
   return (
     <div className="flex flex-col gap-4 pb-4">
@@ -279,7 +293,8 @@ function Settle({ id, d, done }: { id: string; d: Detail; done: () => void }) {
           <input type="number" min={0} max={d.amountDue} className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
       )}
-      <Button size="lg" block loading={m.isPending} onClick={() => m.mutate({ method: method as "cash", amount: d.amountDue !== null && amount !== "" ? Number(amount) : undefined }, { onSuccess: (r) => (toast.success(`${formatINR(r.amount)} collected`), done()), onError: (e) => toast.error(e.message) })}>
+      {method === "split" && <CashPartField value={cash} onChange={setCash} total={total} />}
+      <Button size="lg" block loading={m.isPending} disabled={!split.ok} onClick={() => m.mutate({ method: method as "cash", cashPart: split.cashPart, amount: d.amountDue !== null && amount !== "" ? Number(amount) : undefined }, { onSuccess: (r) => (toast.success(`${formatINR(r.amount)} collected`), done()), onError: (e) => toast.error(e.message) })}>
         Mark as collected
       </Button>
     </div>
@@ -287,14 +302,17 @@ function Settle({ id, d, done }: { id: string; d: Detail; done: () => void }) {
 }
 
 function MarkPaid({ id, d, done }: { id: string; d: Detail; done: () => void }) {
-  const [method, setMethod] = useState<"cash" | "upi" | "card">("cash");
+  const [method, setMethod] = useState<"cash" | "upi" | "card" | "split">("cash");
+  const [cash, setCash] = useState("");
+  const split = cashPartOf(method, cash, d.amountDue);
   const m = useMarkPaid(id);
   return (
     <div className="flex flex-col gap-4 pb-4">
       <Back onClick={done} />
       <p className="text-sm">{d.amountDue !== null ? `${formatINR(d.amountDue)} is due from this guest.` : "The guest agreed to pay the full ticket value at the venue."} Mark it paid once you have the money.</p>
-      <Seg label="Paid by" value={method} onChange={setMethod} options={[["cash", "Cash"], ["upi", "UPI"], ["card", "Card"]]} size="sm" />
-      <Button size="lg" block loading={m.isPending} onClick={() => m.mutate(method, { onSuccess: (r) => (toast.success(`${formatINR(r.amount)} collected`), done()), onError: (e) => toast.error(e.message) })}>
+      <Seg label="Paid by" value={method} onChange={setMethod} options={[["cash", "Cash"], ["upi", "UPI"], ["card", "Card"], ["split", METHOD_LABEL.split]]} size="sm" />
+      {method === "split" && <CashPartField value={cash} onChange={setCash} total={d.amountDue} />}
+      <Button size="lg" block loading={m.isPending} disabled={!split.ok} onClick={() => m.mutate({ method, cashPart: split.cashPart }, { onSuccess: (r) => (toast.success(`${formatINR(r.amount)} collected`), done()), onError: (e) => toast.error(e.message) })}>
         Mark as paid
       </Button>
     </div>

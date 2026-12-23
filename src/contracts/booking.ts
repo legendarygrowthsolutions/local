@@ -52,11 +52,13 @@ export type PriceBreakdown = z.infer<typeof PriceBreakdownSchema>;
 
 export const BookingSourceSchema = z.enum(["online", "host"]);
 export type BookingSource = z.infer<typeof BookingSourceSchema>;
-/** `online` = paid through the gateway; the rest are recorded by the host. */
-export const PaymentMethodSchema = z.enum(["online", "cash", "upi", "card", "pay_later", "complimentary"]);
+/** `online` = paid through the gateway; the rest are recorded by the host. `split` = part cash, part UPI (see lib/split-payment). */
+export const PaymentMethodSchema = z.enum(["online", "cash", "upi", "card", "split", "pay_later", "complimentary"]);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
 /** Methods a host can record for money taken at the venue. */
-export const OFFLINE_METHODS = ["cash", "upi", "card"] as const;
+export const OFFLINE_METHODS = ["cash", "upi", "card", "split"] as const;
+/** With method `split`: the rupees paid in cash. The rest of the amount is UPI; the server checks it against the total. */
+export const CashPartSchema = z.number().positive().max(10_000_000).optional();
 /** Lifetime no-shows after which a guest can no longer choose to pay at the venue. */
 export const NO_SHOW_LIMIT = 2;
 
@@ -95,6 +97,8 @@ export const BookingSchema = z.object({
   source: BookingSourceSchema.optional(),
   /** How the money was (or will be) collected. Online bookings use the gateway; host bookings record cash, UPI, pay-later or complimentary. */
   paymentMethod: PaymentMethodSchema.nullable().optional(),
+  /** `paymentMethod` split: the rupees that came in as cash; the rest was UPI. */
+  cashPart: z.number().nullable().optional(),
   /** Still to be collected at the venue (pay-later bookings, extensions and charges added after payment). Rupees. */
   amountDue: z.number().optional(),
   /** Host-only note (e.g. "regular, pays monthly"). Never shown to the guest. */

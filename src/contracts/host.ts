@@ -4,7 +4,7 @@ import { HOST_SLUG_HINT, HOST_SLUG_RE } from "@/lib/slug";
 import { FormFieldSchema } from "./listing";
 import { ListingTermsSchema } from "./rich-text";
 import { PhoneSchema } from "./user";
-import { OFFLINE_METHODS, PaymentMethodSchema } from "./booking";
+import { CashPartSchema, OFFLINE_METHODS, PaymentMethodSchema } from "./booking";
 
 export const HostRoleSchema = z.enum(["owner", "manager"]);
 export type HostRole = z.infer<typeof HostRoleSchema>;
@@ -351,8 +351,8 @@ export const HostSettingsSchema = z.object({
     .object({
       /** Record walk-in and phone bookings from the console. */
       enabled: z.boolean().default(true),
-      /** Payment methods the team may record. */
-      methods: z.array(PaymentMethodSchema.exclude(["online"])).min(1).default(["cash", "upi", "pay_later"]),
+      /** Payment methods the team may record. Part cash, part UPI is allowed whenever both of those are. */
+      methods: z.array(PaymentMethodSchema.exclude(["online", "split"])).min(1).default(["cash", "upi", "pay_later"]),
       /** Who may change the price of a host booking or extension: owner only, or managers too. */
       priceOverride: z.enum(["owner", "all"]).default("owner"),
       /** Who may record bookings, extend them, add charges and cancel: owner only, or managers too. */
@@ -398,6 +398,7 @@ export const HostBookingInputSchema = z.object({
   items: HostBookingItemsSchema,
   customer: customerSchema,
   paymentMethod: PaymentMethodSchema.exclude(["online"]),
+  cashPart: CashPartSchema,
   /** Override the computed ticket value (rupees). Needs the price-override permission. */
   price: z.number().min(0).max(1000000).optional(),
   notes: z.string().trim().max(300).optional(),
@@ -422,6 +423,8 @@ export const BulkScheduleInputSchema = z
     reason: z.string().trim().max(40).optional(),
     customer: customerSchema.optional(),
     paymentMethod: PaymentMethodSchema.exclude(["online"]).optional(),
+    /** Split payments: the cash part of each slot's price. */
+    cashPart: CashPartSchema,
     /** Price per occurrence (rupees), overriding the slot price. Needs the price-override permission. */
     price: z.number().min(0).max(1000000).optional(),
     notes: z.string().trim().max(300).optional(),
@@ -438,7 +441,7 @@ export const BulkScheduleInputSchema = z
 export type BulkScheduleInput = z.infer<typeof BulkScheduleInputSchema>;
 
 /** Money recorded against a booking by the team. */
-const collectSchema = z.object({ method: PaymentMethodSchema.exclude(["online", "pay_later"]) }).optional();
+const collectSchema = z.object({ method: PaymentMethodSchema.exclude(["online", "pay_later"]), cashPart: CashPartSchema }).optional();
 
 /** POST /api/host/bookings/[id]/extend — add time to a court booking. */
 export const ExtendBookingSchema = z.object({
@@ -465,7 +468,7 @@ export const AddChargeSchema = z
 export type AddChargeInput = z.infer<typeof AddChargeSchema>;
 
 /** POST /api/host/bookings/[id]/settle — mark the amount due as collected. */
-export const SettleDueSchema = z.object({ method: PaymentMethodSchema.exclude(["online", "pay_later"]), amount: z.number().min(0).max(1000000).optional() });
+export const SettleDueSchema = z.object({ method: PaymentMethodSchema.exclude(["online", "pay_later"]), cashPart: CashPartSchema, amount: z.number().min(0).max(1000000).optional() });
 
 /** POST /api/host/bookings/[id]/cancel */
 export const HostCancelSchema = z.object({
@@ -482,7 +485,7 @@ export const HostRescheduleSchema = z.object({
 });
 
 /** POST /api/host/bookings/[id]/paid — a pay-at-venue booking settled at the desk. */
-export const MarkPaidSchema = z.object({ method: z.enum(OFFLINE_METHODS).default("cash") });
+export const MarkPaidSchema = z.object({ method: z.enum(OFFLINE_METHODS).default("cash"), cashPart: CashPartSchema });
 
 export const BookingNotesSchema = z.object({ notes: z.string().trim().max(300) });
 export const ResendTicketSchema = z.object({ email: z.string().trim().max(120).email("Enter a valid email") });

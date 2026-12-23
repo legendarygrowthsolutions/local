@@ -5,6 +5,7 @@ import {
   type OpsEvent, type OpsHandoverRow, type Redemption, type Session, type TicketType, type User, type WalletCard,
 } from "@/contracts";
 import { repo } from "@/repositories";
+import { SPLIT_LABEL, splitWords } from "@/lib/split-payment";
 import { passAdmits } from "@/lib/festival/cart";
 import { formatINR } from "@/lib/pricing";
 import { formatDate, fromISO } from "@/lib/time";
@@ -45,6 +46,14 @@ import { assertCanAny, can } from "../host-permissions";
 
 const P = (rupees: number) => Math.round(rupees * 100);
 const R = (paise: number) => paise / 100;
+/** The cash in `paise` of a payment made part cash, part UPI (`cashPart` is rupees). */
+const splitCashP = (cashPart: number | null | undefined, paise: number) => Math.min(P(cashPart ?? 0), paise);
+/** An amount under the method(s) it came in by: a split payment counts as cash and as UPI. */
+const partsP = (method: string, cashPart: number | null | undefined, paise: number) => {
+  if (method !== "split") return [{ method, p: paise }];
+  const cash = splitCashP(cashPart, paise);
+  return [{ method: "cash", p: cash }, { method: "upi", p: paise - cash }].filter((x) => x.p > 0);
+};
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A `?day=` value: a valid IST date, or null for the whole event. */
@@ -153,6 +162,8 @@ const valueP = (b: Booking) => P(b.price.subtotal - b.price.discount);
 
 interface SaleLine {
   booking: Booking;
+  /** Of `paise`: cash, when the booking was paid part cash, part UPI (else 0). */
+  cashPaise: number;
   ticketTypeId: string | null;
   kind: SaleKind;
   itemKey: string;
@@ -173,10 +184,15 @@ function saleLines(base: Base, bookings: Booking[]): SaleLine[] {
     const total = gross.reduce((s, g) => s + g, 0);
     const value = valueP(b);
     let given = 0;
+    const cashP = b.paymentMethod === "split" ? splitCashP(b.cashPart, value) : 0;
+    let cashGiven = 0;
     b.items.forEach((it, i) => {
       const last = i === b.items.length - 1;
       const share = last ? value - given : total > 0 ? Math.floor((value * gross[i]) / total) : 0;
       given += share;
+      // A split booking's cash, spread over its lines the same way, so the days of an event add up to what was taken.
+      const cashShare = value > 0 ? Math.round((cashP * given) / value) - cashGiven : 0;
+      cashGiven += cashShare;
       const t = it.ticketTypeId ? base.ticketById.get(it.ticketTypeId) : undefined;
       const kind: SaleKind = t?.kind === "pass" ? "pass" : t?.kind === "addon" || !t ? "addon" : "entry";
       const sessionId = kind === "pass" ? null : it.sessionId ?? t?.sessionId ?? null;
@@ -192,6 +208,7 @@ function saleLines(base: Base, bookings: Booking[]): SaleLine[] {
         qty: it.qty,
         unitPrice: it.unitPrice,
         paise: share,
+        cashPaise: cashShare,
       });
     });
   }
@@ -300,10 +317,14 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     else if (from === "import") row.im += l.paise;
     else row.co += l.paise;
     byItem.set(key, row);
-    const m = byMethod.get(methodOf(l.booking)) ?? { p: 0, orders: new Set<string>() };
-    m.p += l.paise;
-    m.orders.add(l.booking.id);
-    byMethod.set(methodOf(l.booking), m);
+    const how = methodOf(l.booking);
+    for (const part of how === "split" ? [{ method: "cash", p: l.cashPaise }, { method: "upi", p: l.paise - l.cashPaise }] : [{ method: how as string, p: l.paise }]) {
+      if (how === "split" && !part.p) continue;
+      const m = byMethod.get(part.method) ?? { p: 0, orders: new Set<string>() };
+      m.p += part.p;
+      m.orders.add(l.booking.id);
+      byMethod.set(part.method, m);
+    }
     orders.add(l.booking.id);
     revenueP += l.paise;
     if (from === "online") onlineP += l.paise;
@@ -400,8 +421,12 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     return hands.get(key)!;
   };
   /** Money taken from a guest. A missing method is treated as cash: the organiser should ask for it rather than miss it. */
-  const collect = (h: Hand, method: string | null, paise: number) => {
-    if (method === "upi") h.upiP += paise;
+  const collect = (h: Hand, method: string | null, paise: number, cashPart?: number | null) => {
+    if (method === "split") {
+      const cash = splitCashP(cashPart, paise);
+      h.cashP += cash;
+      h.upiP += paise - cash;
+    } else if (method === "upi") h.upiP += paise;
     else if (method === "card") h.cardP += paise;
     else h.cashP += paise;
   };
@@ -464,10 +489,12 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     }
     if (!inDay(l.day)) continue;
     if (l.type === "topup" || l.type === "comp_topup") {
-      const m = loadMethods.get(comp ? "complimentary" : l.method ?? "cash") ?? { p: 0, count: 0 };
-      m.p += amt;
-      m.count++;
-      loadMethods.set(comp ? "complimentary" : l.method ?? "cash", m);
+      for (const part of partsP(comp ? "complimentary" : l.method ?? "cash", l.cashPart, amt)) {
+        const m = loadMethods.get(part.method) ?? { p: 0, count: 0 };
+        m.p += part.p;
+        m.count++;
+        loadMethods.set(part.method, m);
+      }
       const h = hand(l.operatorId, l.boothId);
       h.count++;
       if (comp) {
@@ -476,7 +503,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
       } else {
         w.loadedP += amt;
         boothOf(l.boothId).topupsP += amt;
-        collect(h, l.method, P(l.collected));
+        collect(h, l.method, P(l.collected), l.cashPart);
       }
     } else if (l.type === "card_fee") {
       const fee = P(l.collected);
@@ -484,7 +511,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
       if (fee) {
         const h = hand(l.operatorId, l.boothId);
         h.count++;
-        collect(h, l.method, fee);
+        collect(h, l.method, fee, l.cashPart);
       }
     } else if (l.type === "charge") {
       w.spentP += -amt;
@@ -510,7 +537,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     if (l.collected > 0 && l.type !== "topup" && l.type !== "comp_topup" && l.type !== "card_fee") {
       const h = hand(l.operatorId, l.boothId);
       h.count++;
-      collect(h, l.method, P(l.collected));
+      collect(h, l.method, P(l.collected), l.cashPart);
     }
   }
 
@@ -525,10 +552,10 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     const h = hand(e.operatorId, e.boothId);
     h.count++;
     const method = str(d.method);
-    if (method === "cash" || method === "upi" || method === "card") {
+    if (method === "cash" || method === "upi" || method === "card" || method === "split") {
       const paise = P(typeof d.total === "number" ? d.total : 0);
       h.salesP += paise;
-      collect(h, method, paise);
+      collect(h, method, paise, typeof d.cashPart === "number" ? d.cashPart : null);
     } else h.compP += P(typeof d.value === "number" ? d.value : 0); // given away at list price: never in the money columns
   }
   // Sales recorded in the host console (no staff-portal event): read from the booking itself.
@@ -542,13 +569,13 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
       h.compP += valueP(b);
       continue;
     }
-    if (method !== "cash" && method !== "upi" && method !== "card") continue; // pay-later: nothing was taken
+    if (method !== "cash" && method !== "upi" && method !== "card" && method !== "split") continue; // pay-later: nothing was taken
     const paise = valueP(b) - P(b.amountDue ?? 0);
     if (paise <= 0) continue;
     const h = hand(b.createdBy, null);
     h.count++;
     h.salesP += paise;
-    collect(h, method, paise);
+    collect(h, method, paise, b.cashPart);
   }
 
   // ---- Food billing counter ------------------------------------------------
@@ -561,11 +588,13 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     const h = hand(operatorId, bill.boothId);
     if (sign === 1) h.count++;
     h.foodP += sign * totalP;
-    collect(h, bill.method, sign * totalP);
-    const m = fc.methods.get(bill.method) ?? { p: 0, count: 0 };
-    m.p += sign * totalP;
-    if (sign === 1) m.count++;
-    fc.methods.set(bill.method, m);
+    for (const part of partsP(bill.method, bill.cashPart, totalP)) {
+      collect(h, part.method, sign * part.p);
+      const m = fc.methods.get(part.method) ?? { p: 0, count: 0 };
+      m.p += sign * part.p;
+      if (sign === 1) m.count++;
+      fc.methods.set(part.method, m);
+    }
     fc.revenueP += sign * totalP;
     for (const part of bill.parts) {
       const b = boothOf(part.boothId);
@@ -786,7 +815,7 @@ const kindMatcher = (kind: string | null | undefined): ((k: string) => boolean) 
   return group ? group.match : (k) => k === kind || k.startsWith(`${kind}.`);
 };
 
-const METHOD: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", complimentary: "Complimentary", online: "Online", pay_later: "Pay later", free: "Free", elsewhere: "Paid where sold" };
+const METHOD: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", split: SPLIT_LABEL, complimentary: "Complimentary", online: "Online", pay_later: "Pay later", free: "Free", elsewhere: "Paid where sold" };
 const itemsText = (items: { name: string; qty: number }[] | null | undefined) => (items?.length ? items.map((i) => `${i.qty} × ${i.name}`).join(", ") : "");
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -1008,7 +1037,7 @@ function ledgerAuditRow(d: AuditData, l: LedgerEntry, money: boolean, label: (k:
   const cash = l.purse === CASH_PURSE;
   const inr = (n: number) => (money ? ` ${formatINR(Math.abs(n), { free: "₹0" })}` : "");
   const units = `${Math.abs(l.amount)} × ${purseText(d, l.purse, label)}`;
-  const method = l.method ? METHOD[l.method] ?? l.method : "";
+  const method = l.method === "split" && money ? splitWords(l.cashPart, l.collected) : l.method ? METHOD[l.method] ?? l.method : "";
   const entry = d.base.entryPurse(l.purse);
   const entryDay = entry ? d.base.sessionById.get(entry.sessionId)?.label : "";
   let summary: string;
@@ -1123,7 +1152,7 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
     const head = ["Time (IST)", "Day", "Bill no.", "Counter", "Billed by", "Guest", "Mobile", "Paid by", "Stall", "Stall order no.", "Items", "Menu price", "Discount", "Discount name", "GST", "Stall total", "Status", "Cancelled at (IST)", "Cancelled by", "Reason", "Remark"];
     const rows = bills.flatMap((b) =>
       b.parts.map((p) => [
-        istStamp(b.createdAt), b.day, b.billNo, text(boothName(b.boothId)), text(names.get(b.operatorId) ?? b.operatorId), text(b.guestName ?? ""), b.phone ?? "", METHOD[b.method] ?? b.method,
+        istStamp(b.createdAt), b.day, b.billNo, text(boothName(b.boothId)), text(names.get(b.operatorId) ?? b.operatorId), text(b.guestName ?? ""), b.phone ?? "", b.method === "split" ? splitWords(b.cashPart, b.total) : METHOD[b.method] ?? b.method,
         text(p.boothName || boothName(p.boothId)), p.orderNo, text(itemsText(p.items)), p.listed, p.discount?.amount ?? 0, text(p.discount ? (b.manual ? `By hand: ${b.manual.note}` : p.discount.name) : ""), p.tax?.gst ?? 0, p.total,
         b.refund ? "Cancelled" : "Paid", b.refund ? istStamp(b.refund.at) : "", b.refund ? text(names.get(b.refund.operatorId) ?? b.refund.operatorId) : "", text(b.refund?.note ?? ""), text(b.note ?? ""),
       ]),
@@ -1158,7 +1187,7 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
         l.booking.code,
         istStamp(l.booking.createdAt),
         { counter: "At the counter", online: "Online", import: text(`Imported${l.booking.soldVia ? ` (${l.booking.soldVia})` : ""}`) }[sourceOf(l.booking)],
-        METHOD[methodOf(l.booking)] ?? methodOf(l.booking),
+        l.booking.paymentMethod === "split" && money ? splitWords(l.booking.cashPart, R(valueP(l.booking))) : METHOD[methodOf(l.booking)] ?? methodOf(l.booking),
         l.booking.status,
         text(l.booking.attendee?.name ?? ""),
         l.booking.attendee?.phone ?? "",
@@ -1249,7 +1278,7 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
         p.cash ? "" : text(join(label(p.itemKey), p.sessionId ? base.sessionById.get(p.sessionId)?.label : "")),
         l.balanceAfter,
         l.collected,
-        l.method ? METHOD[l.method] ?? l.method : "",
+        l.method === "split" ? splitWords(l.cashPart, l.collected) : l.method ? METHOD[l.method] ?? l.method : "",
         text(boothNameOf(l.boothId)),
         text(names.get(l.operatorId) ?? l.operatorId),
         (l.bookingId ? bookingById.get(l.bookingId)?.code : null) ?? "",

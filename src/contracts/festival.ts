@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CashPartSchema } from "./booking";
 import { TICKET_DESCRIPTION_MAX, TICKET_PRICE_MAX } from "./limits";
 import { DISCOUNT_AUDIENCES, DISCOUNT_KINDS, type DiscountRule } from "@/lib/discounts/engine";
 import { VENDOR_NAME_MAX, fssaiProblem, gstinProblem, vendorPhoneProblem } from "@/lib/festival/vendor";
@@ -247,7 +248,7 @@ export const OPS_PERMISSION_LABELS: Record<OpsPermission, string> = {
   charge: "Charge cards",
   bill: "Bill food orders at the billing counter",
   discount: "Give a discount by hand on a food bill",
-  menu: "Add and edit menu items at their booth",
+  menu: "Mark menu items in or out of stock at their booth",
   refund: "Refund a charge at any booth",
   lookup: "Look up card balance and history",
   stats: "See stats",
@@ -309,7 +310,8 @@ export type WalletCard = z.infer<typeof WalletCardSchema>;
 export const WalletBalanceSchema = z.object({ cardId: z.string(), purse: z.string(), balance: z.number() });
 export type WalletBalance = z.infer<typeof WalletBalanceSchema>;
 
-export const WALLET_METHODS = ["cash", "upi", "card", "complimentary"] as const;
+/** `split` = part cash, part UPI: the row's `cashPart` says how much was cash (see lib/split-payment). */
+export const WALLET_METHODS = ["cash", "upi", "card", "split", "complimentary"] as const;
 export const WalletMethodSchema = z.enum(WALLET_METHODS);
 export type WalletMethod = z.infer<typeof WalletMethodSchema>;
 
@@ -348,6 +350,8 @@ export const LedgerEntrySchema = z.object({
   /** Real money taken from the guest for this entry (top-ups and card fees), in rupees. */
   collected: z.number(),
   method: WalletMethodSchema.nullable(),
+  /** Method `split`: the rupees of `collected` that were cash; the rest was UPI. */
+  cashPart: z.number().nullable().optional(),
   boothId: z.string().nullable(),
   operatorId: z.string(),
   note: z.string().nullable(),
@@ -555,6 +559,8 @@ export const OpsIssueCardSchema = z.object({
   holderPhone: z.string().regex(/^[6-9]\d{9}$/).optional().or(z.literal("")),
   /** How the card fee was paid, when the event has one. */
   feeMethod: WalletMethodSchema.optional(),
+  /** Method `split` for the fee and / or the top-up: the cash part of everything collected. */
+  cashPart: CashPartSchema,
   /** Add-on units to put on this card straight away. */
   loadCredits: z.array(CreditPick).max(20).optional(),
   /** Money to load at issue (walk-ins). */
@@ -571,6 +577,7 @@ export const OpsTopupSchema = z.object({
   amount: z.number().positive().max(100_000),
   /** `complimentary` needs the `comp_topup` permission; nothing is collected. */
   method: WalletMethodSchema,
+  cashPart: CashPartSchema,
   boothId: z.string().max(60).nullable().optional(),
   note: Note,
   idempotencyKey: Idem,
@@ -638,11 +645,12 @@ export const OpsAddonSellSchema = z.object({
   customer: z.object({ name: z.string().trim().max(80), phone: z.string().regex(/^[6-9]\d{9}$/) }).optional(),
   qty: z.number().int().min(1).max(20),
   method: WalletMethodSchema,
+  cashPart: CashPartSchema,
   expectedTotal: z.number().min(0),
   version: Version,
   idempotencyKey: Idem,
 }).refine((v) => !!v.bookingId || !!v.customer, "Pick a guest or enter a mobile number");
-export interface OpsAddonSellResult extends OpsAddonUseResult { sale: { code: string; total: number; method: WalletMethod } }
+export interface OpsAddonSellResult extends OpsAddonUseResult { sale: { code: string; total: number; method: WalletMethod; cashPart?: number | null } }
 export interface OpsAddonUseResult { taken: { qty: number; label: string }; guest: OpsAddonGuest }
 
 export const OpsRefundSchema = z.object({ note: z.string().trim().min(2).max(200), idempotencyKey: Idem });
@@ -658,6 +666,7 @@ export const OpsSellSchema = z.object({
   customer: z.object({ name: z.string().trim().max(80), phone: z.string().regex(/^[6-9]\d{9}$/, "Enter the guest's 10-digit mobile number") }).optional(),
   lines: z.array(z.object({ ticketTypeId: z.string().max(60), qty: z.number().int().min(1).max(50) })).min(1).max(20),
   method: WalletMethodSchema,
+  cashPart: CashPartSchema,
   /** Put the add-ons just bought onto this card as credits. */
   cardUid: CardUidSchema.optional(),
   expectedTotal: z.number().min(0),
@@ -702,7 +711,7 @@ export interface OpsSellResult { bookingId: string; code: string; total: number;
  *   A discount typed by hand (`manual`) needs the `discount` permission and a reason, and replaces the rules.
  * - Cancelling a bill (`refund`) voids all its parts; the counter hands the money back the way it was paid.
  */
-export const FOOD_PAY_METHODS = ["cash", "upi", "card"] as const;
+export const FOOD_PAY_METHODS = ["cash", "upi", "card", "split"] as const;
 export const FoodPayMethodSchema = z.enum(FOOD_PAY_METHODS);
 export type FoodPayMethod = z.infer<typeof FoodPayMethodSchema>;
 
@@ -741,6 +750,7 @@ export const OpsFoodBillSchema = z.object({
   guestName: z.string().trim().max(80).optional(),
   manual: ManualDiscountSchema.optional(),
   method: FoodPayMethodSchema,
+  cashPart: CashPartSchema,
   expectedTotal: z.number().min(0),
   version: Version,
   note: Note,
@@ -774,6 +784,8 @@ export interface FoodBill {
   guestName: string | null;
   bookingId: string | null;
   method: FoodPayMethod;
+  /** Method `split`: the rupees of `total` that were cash. */
+  cashPart?: number | null;
   listed: number;
   /** Everything taken off, across the parts. */
   discount: number;
@@ -798,7 +810,7 @@ export type OpsFoodBill = Omit<FoodBill, "refund"> & {
 export interface OpsFoodBillsPage {
   bills: OpsFoodBill[]; total: number; page: number; pageSize: number;
   /** The day's (or every day's) bills at this counter or stall, whatever the search: `sales` is net of cancelled bills. */
-  stats: { bills: number; gross: number; cancelledBills: number; cancelled: number; sales: number; byMethod: { method: FoodPayMethod; amount: number }[] };
+  stats: { bills: number; gross: number; cancelledBills: number; cancelled: number; sales: number; byMethod: { method: Exclude<FoodPayMethod, "split">; amount: number }[] };
 }
 
 /** What one operator should hand over for a day: money collected, by method. */
@@ -962,7 +974,7 @@ export type TransactionKind = "all" | "topup" | "charge" | "refund";
  * (money in is positive) and is rupees when `money`, else credits. `refund` is set on a charge or used credit that was reversed.
  */
 export interface OpsTransaction {
-  id: string; at: string; day: string; type: LedgerType; money: boolean; amount: number; collected: number; method: WalletMethod | null; orderNo: number | null;
+  id: string; at: string; day: string; type: LedgerType; money: boolean; amount: number; collected: number; method: WalletMethod | null; cashPart?: number | null; orderNo: number | null;
   items: LedgerLine[] | null; note: string | null; cardUid: string | null; boothId: string | null; boothName: string | null; operatorName: string | null;
   refund: { at: string; note: string | null; operatorName: string | null } | null;
 }

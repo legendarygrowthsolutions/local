@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { splitWords } from "@/lib/split-payment";
 import { createPortal, flushSync } from "react-dom";
 import type { Booth, LedgerEntry, OpsFoodBill } from "@/contracts/festival";
 import { gstRateLabel } from "@/lib/festival/gst";
@@ -32,6 +33,7 @@ export interface FoodBillJob {
 type PrintJob = { kot: KotJob } | { bill: FoodBillJob };
 
 const METHOD_WORDS: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card" };
+const paidBy = (b: OpsFoodBill) => (b.method === "split" ? splitWords(b.cashPart, b.total) : METHOD_WORDS[b.method] ?? b.method);
 
 /** One kitchen ticket per stall on a food-counter bill, each with that stall's own order number (and its own number of copies). */
 export function kotJobsOf(bill: OpsFoodBill, stalls: Pick<Booth, "id" | "name" | "vendor" | "kotCopies">[], eventTitle: string, staffName: string | null): KotJob[] {
@@ -40,7 +42,7 @@ export function kotJobsOf(bill: OpsFoodBill, stalls: Pick<Booth, "id" | "name" |
     booth: stalls.find((b) => b.id === p.boothId) ?? { name: p.boothName, vendor: null, kotCopies: 1 },
     eventTitle,
     staffName,
-    paidWords: bill.refund ? `Cancelled · ${METHOD_WORDS[bill.method] ?? bill.method} back` : `Paid · ${METHOD_WORDS[bill.method] ?? bill.method}`,
+    paidWords: bill.refund ? `Cancelled · ${paidBy(bill)} back` : `Paid · ${paidBy(bill)}`,
     ref: `Bill #${bill.billNo}${bill.guestName ? ` · ${bill.guestName}` : ""}`,
   }));
 }
@@ -143,7 +145,7 @@ function BillTicket({ job }: { job: FoodBillJob }) {
       {(bill.discount > 0 || added) && <p className="kot-row"><span>Items</span><span>{rupees(bill.listed)}</span></p>}
       {bill.discount > 0 && <p className="kot-row"><span>{discounts.length === 1 ? discounts[0] : "Discount"}</span><span>−{rupees(bill.discount)}</span></p>}
       {gst > 0 && <p className="kot-row"><span>GST{added ? "" : " (in total)"}</span><span>{added ? "+" : ""}{rupees(gst)}</span></p>}
-      <p className="kot-row kot-b kot-total"><span>{bill.refund ? `Cancelled · ${METHOD_WORDS[bill.method] ?? bill.method} back` : `Paid · ${METHOD_WORDS[bill.method] ?? bill.method}`}</span><span>{rupees(bill.total)}</span></p>
+      <p className="kot-row kot-b kot-total"><span>{bill.refund ? `Cancelled · ${paidBy(bill)} back` : `Paid · ${paidBy(bill)}`}</span><span>{rupees(bill.total)}</span></p>
       <p className="kot-c kot-s">Collect each order from its stall with this bill.</p>
       {job.staffName && <p className="kot-c kot-s">Billed by {job.staffName}</p>}
       <Powered />

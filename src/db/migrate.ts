@@ -42,6 +42,7 @@ import * as m0039 from "./migrations/0039_ticket_section";
 import * as m0040 from "./migrations/0040_booking_import";
 import * as m0041 from "./migrations/0041_sold_here";
 import * as m0042 from "./migrations/0042_guest_lists";
+import * as m0043 from "./migrations/0043_split_payments";
 
 /** Static list (no filesystem scan) so it works the same from scripts, tests and the bundled server. */
 export const migrations: Record<string, Migration> = {
@@ -87,6 +88,7 @@ export const migrations: Record<string, Migration> = {
   "0040_booking_import": m0040,
   "0041_sold_here": m0041,
   "0042_guest_lists": m0042,
+  "0043_split_payments": m0043,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

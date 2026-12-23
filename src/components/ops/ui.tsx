@@ -10,6 +10,7 @@ import type { CartChange } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
 import { LOOKUP_HINT, readQuery, type LookupQuery } from "@/lib/ops/lookup";
 import { creditLine, heldCredits } from "@/lib/ops/tap";
+import { SPLIT_LABEL, splitProblem, splitWords } from "@/lib/split-payment";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { Kbd, roveArrows, ShortcutLayer, useShortcut, useShortcutElement } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
@@ -123,13 +124,50 @@ export function BigStepper({ value, min = 0, max, onChange, label }: { value: nu
   );
 }
 
-const METHOD_LABEL: Record<WalletMethod, string> = { cash: "Cash", upi: "UPI", card: "Card", complimentary: "Complimentary" };
-/** The same letter for a payment method on every screen: Cash, Upi, card (K: C is taken), Free. */
-export const METHOD_KEY: Record<WalletMethod, string> = { cash: "c", upi: "u", card: "k", complimentary: "f" };
+const METHOD_LABEL: Record<WalletMethod, string> = { cash: "Cash", upi: "UPI", card: "Card", split: SPLIT_LABEL, complimentary: "Complimentary" };
+/** The same letter for a payment method on every screen: Cash, Upi, card (K: C is taken), X for both cash and UPI, Free. */
+export const METHOD_KEY: Record<WalletMethod, string> = { cash: "c", upi: "u", card: "k", split: "x", complimentary: "f" };
 export const methodLabel = (m: WalletMethod) => METHOD_LABEL[m];
 
-export function MethodPicker({ value, onChange, allowComp, label = "Paid by" }: { value: WalletMethod; onChange: (m: WalletMethod) => void; allowComp?: boolean; label?: string }) {
-  const methods: WalletMethod[] = allowComp ? ["cash", "upi", "card", "complimentary"] : ["cash", "upi", "card"];
+/** How a payment was made. `cashPart`: with method `split`, the rupees that were cash (the rest is UPI). */
+export interface Paid { method: WalletMethod; cashPart?: number | null }
+/** After "Paid by": "cash", "₹100 cash + ₹50 UPI". */
+export const paidWords = (p: Paid, total: number) => (p.method === "split" ? splitWords(p.cashPart, total) : methodLabel(p.method).toLowerCase());
+/** After "Collect": "₹150 cash", "₹100 cash + ₹50 UPI". */
+export const collectWords = (p: Paid, total: number) => (p.method === "split" ? splitWords(p.cashPart, total) : `${rupees(total)} ${methodLabel(p.method).toLowerCase()}`);
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * How the guest is paying, for every screen that takes money: one method, or cash and UPI together. For both, either
+ * amount can be typed and the other follows from the total, so they always add up, also when the total changes.
+ */
+export function usePayment() {
+  const [method, setMethod] = useState<WalletMethod>("cash");
+  const [typed, setTyped] = useState<{ side: "cash" | "upi"; text: string }>({ side: "cash", text: "" });
+  const cashOf = (total: number) => (typed.text === "" || Number.isNaN(Number(typed.text)) ? null : r2(typed.side === "cash" ? Number(typed.text) : total - Number(typed.text)));
+  return {
+    method,
+    setMethod,
+    typed,
+    setTyped,
+    cashOf,
+    reset() {
+      setMethod("cash");
+      setTyped({ side: "cash", text: "" });
+    },
+    /** What still has to be filled in before `total` can be taken, or null. */
+    problem: (total: number) => (method === "split" && total > 0 ? splitProblem(cashOf(total), total) : null),
+    /** What to send (and to keep for the receipt). Nothing to collect: there is nothing to split. */
+    paid: (total: number): { method: WalletMethod; cashPart?: number } => (method !== "split" ? { method } : total > 0 ? { method, cashPart: cashOf(total) ?? 0 } : { method: "cash" }),
+  };
+}
+export type Payment = ReturnType<typeof usePayment>;
+
+/** `total`: what is being collected, so the two parts of a cash + UPI payment add up to it. */
+export function MethodPicker({ pay, total, allowComp, label = "Paid by" }: { pay: Payment; total: number; allowComp?: boolean; label?: string }) {
+  const { method: value, setMethod: onChange } = pay;
+  const methods: WalletMethod[] = ["cash", "upi", "card", "split", ...(allowComp ? (["complimentary"] as const) : [])];
   useShortcut({
     keys: methods.map((m) => METHOD_KEY[m]),
     labels: Object.fromEntries(methods.map((m) => [METHOD_KEY[m], m === "complimentary" ? "Complimentary" : `Paid by ${METHOD_LABEL[m]}`])),
@@ -139,27 +177,56 @@ export function MethodPicker({ value, onChange, allowComp, label = "Paid by" }: 
     },
   });
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={roveArrows}>
-      <SectionTitle>{label}</SectionTitle>
-      <div className="grid grid-cols-3 gap-2">
-        {methods.map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={value === m}
-            onClick={() => onChange(m)}
-            className={cn(
-              "h-14 rounded-2xl border-2 text-base font-semibold",
-              m === "complimentary" && "col-span-3 border-dashed",
-              value === m ? (m === "complimentary" ? "border-spark bg-spark text-spark-ink" : "border-brand bg-brand text-on-brand") : m === "complimentary" ? "border-spark bg-surface text-warn" : "border-line-strong bg-surface text-ink",
-            )}
-          >
-            {m === "complimentary" ? "Complimentary (no money taken)" : METHOD_LABEL[m]}
-            <Kbd k={METHOD_KEY[m]} className="ml-2 align-middle" />
-          </button>
+    <div>
+      <div role="radiogroup" aria-label={label} onKeyDown={roveArrows}>
+        <SectionTitle>{label}</SectionTitle>
+        <div className="grid grid-cols-3 gap-2">
+          {methods.map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={value === m}
+              onClick={() => onChange(m)}
+              className={cn(
+                "h-14 rounded-2xl border-2 text-base font-semibold",
+                m === "split" && "col-span-3",
+                m === "complimentary" && "col-span-3 border-dashed",
+                value === m ? (m === "complimentary" ? "border-spark bg-spark text-spark-ink" : "border-brand bg-brand text-on-brand") : m === "complimentary" ? "border-spark bg-surface text-warn" : "border-line-strong bg-surface text-ink",
+              )}
+            >
+              {m === "complimentary" ? "Complimentary (no money taken)" : m === "split" ? "Part cash, part UPI" : METHOD_LABEL[m]}
+              <Kbd k={METHOD_KEY[m]} className="ml-2 align-middle" />
+            </button>
+          ))}
+        </div>
+      </div>
+      {value === "split" && <SplitAmounts pay={pay} total={total} />}
+    </div>
+  );
+}
+
+/** The two amounts of a cash + UPI payment. */
+function SplitAmounts({ pay, total }: { pay: Payment; total: number }) {
+  const { typed, setTyped } = pay;
+  const cash = pay.cashOf(total);
+  const shown = (side: "cash" | "upi") => {
+    if (typed.side === side) return typed.text;
+    const n = cash === null ? null : side === "cash" ? cash : r2(total - cash);
+    return n === null || n < 0 ? "" : String(n);
+  };
+  const clean = (v: string) => v.replace(/[^0-9.]/g, "").replace(/^0+(?=\d)/, "").replace(/^(\d*)(\.\d{0,2})?.*$/, "$1$2").slice(0, 9);
+  // Said only once something is typed: an empty box isn't a mistake yet (the pay button waits either way).
+  const problem = typed.text !== "" ? pay.problem(total) : null;
+  if (total <= 0) return <p className="mt-2 text-base text-muted">Nothing to collect yet.</p>;
+  return (
+    <div className="mt-2 rounded-2xl bg-field p-3">
+      <div className="grid grid-cols-2 gap-2">
+        {(["cash", "upi"] as const).map((side) => (
+          <Field key={side} label={`${METHOD_LABEL[side]} ₹`} value={shown(side)} onChange={(e) => setTyped({ side, text: clean(e.target.value) })} inputMode="decimal" autoComplete="off" placeholder="0" autoFocus={side === "cash"} className="min-w-0 font-semibold tabular-nums" />
         ))}
       </div>
+      <p role={problem ? "alert" : undefined} className={cn("mt-2 text-sm font-semibold", problem ? "text-danger" : "text-muted")}>{problem ?? `Type either one. Together they make ${rupees(total)}.`}</p>
     </div>
   );
 }

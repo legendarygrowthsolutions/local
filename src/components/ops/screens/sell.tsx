@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, CreditCard, X } from "lucide-react";
-import type { OpsBookingView, OpsSaleItem, OpsSellResult, WalletMethod } from "@/contracts/festival";
+import type { OpsBookingView, OpsSaleItem, OpsSellResult } from "@/contracts/festival";
 import type { OpsApiError } from "@/lib/ops/api";
 import { priceSale, saleThings, type PricedThing } from "@/lib/ops/cart";
 import { useOps } from "@/lib/ops/context";
@@ -17,7 +17,7 @@ import { audienceLabel, bestDiscount, ruleValueLabel } from "@/lib/discounts/eng
 import { cn } from "@/lib/utils";
 import { GuestPicker } from "../boxoffice/parts";
 import { useOpsNav } from "../nav";
-import { BigStepper, Card, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, ManualEntry, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, TotalBar } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, GuestEntry, GuestStrip, KeyButton, ManualEntry, MethodPicker, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, TotalBar, collectWords, usePayment } from "../ui";
 
 /** The guest's working card: add-ons they buy go straight onto it (a phone-less walk-in can't have them loaded later). */
 const cardOf = (g: OpsBookingView | null | undefined) => g?.cards.find((c) => c.status === "active")?.uid ?? null;
@@ -38,7 +38,8 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
   const [guest, setGuest] = useState<OpsBookingView | null>(initialGuest ?? null);
   const [name, setName] = useState(initialGuest?.name ?? "");
   const [phone, setPhone] = useState(initialGuest?.phone ?? "");
-  const [method, setMethod] = useState<WalletMethod>("cash");
+  const pay = usePayment();
+  const { method } = pay;
   const [note, setNote] = useState("");
   const [cardUid, setCardUid] = useState<string | null>(cardOf(initialGuest));
   const [otherDays, setOtherDays] = useState(false);
@@ -81,6 +82,8 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
     : !guest && !isMobile(phone) ? "Enter the customer's 10-digit mobile number"
     : comp && note.trim().length < 2 ? "Write why this is complimentary"
     : null;
+
+  const splitTodo = pay.problem(collect);
 
   useCardReader({
     card: (uid) => {
@@ -134,7 +137,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
     cart.clear();
     adopt(g);
     finder.clear();
-    setMethod("cash");
+    pay.reset();
     setNote("");
     setDone(null);
     setOffer(null);
@@ -142,7 +145,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
   };
 
   const confirm = () => {
-    if (cart.isEmpty || problem || !canPay || cart.changes.length) return;
+    if (cart.isEmpty || problem || splitTodo || !canPay || cart.changes.length) return;
     const askedCard = canCard ? cardUid : null;
     sell.run(
       path("sell"),
@@ -152,7 +155,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         // For an existing guest the server takes the name and phone from their booking.
         ...(!guest ? { customer: { name: name.trim(), phone } } : {}),
         lines: priced.lines.map((l) => ({ ticketTypeId: l.ticketTypeId, qty: l.qty })),
-        method,
+        ...pay.paid(collect),
         ...(askedCard ? { cardUid: askedCard } : {}),
         expectedTotal: collect,
         version: state.version,
@@ -181,7 +184,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
     return (
       <div className="mx-auto flex max-w-md flex-col gap-4">
         <ResultPanel tone="ok" title="Sold" sub={`${done.booking.name} · booking ${done.code}`} big={done.total > 0 ? rupees(done.total) : "Free"}>
-          <p className="text-base font-semibold">{done.total > 0 ? `Collected by ${methodLabel(method).toLowerCase()}` : "Complimentary: nothing collected"}</p>
+          <p className="text-base font-semibold">{done.total > 0 ? `Collected ${collectWords(pay.paid(done.total), done.total)}` : "Complimentary: nothing collected"}</p>
           {done.askedCard && !done.card && (
             <p className="rounded-xl bg-surface px-3 py-2 text-base font-semibold text-danger">Card {done.askedCard} isn&apos;t issued for this event, so the add-ons were NOT put on it. Issue a card for this guest now and load them.</p>
           )}
@@ -247,7 +250,7 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
             <Field ref={phoneBox} label="Mobile" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" autoComplete="off" />
           </Card>
         )}
-        <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
+        <MethodPicker pay={pay} total={collect} allowComp={can("comp_topup")} />
         <Field label={comp ? "Reason (required for complimentary)" : "Note (optional)"} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
         {canCard && (
           <Card className="flex items-center justify-between gap-3">
@@ -283,8 +286,8 @@ export function SellScreen({ guest: initialGuest }: { guest?: OpsBookingView | n
         {sell.error && sell.error.code !== "stale_catalog" && <ErrorNote error={saleError(sell.error)} permission="sell" />}
         <PayBlocked />
         <TotalBar amount={collect} count={priced.lines.reduce((n, l) => n + l.qty, 0)} targetId="ops-pay" />
-        <KeyButton size="lg" block className="h-16 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} loading={sell.pending} disabled={cart.isEmpty || !!problem || !canPay} onClick={confirm}>
-          {cart.isEmpty ? "Pick something to sell" : collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} and confirm` : "Confirm free sale"}
+        <KeyButton size="lg" block className="h-16 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} loading={sell.pending} disabled={cart.isEmpty || !!problem || !!splitTodo || !canPay} onClick={confirm}>
+          {cart.isEmpty ? "Pick something to sell" : collect > 0 ? `Collect ${splitTodo ? rupees(collect) : collectWords(pay.paid(collect), collect)} and confirm` : "Confirm free sale"}
         </KeyButton>
         {!cart.isEmpty && <KeyButton size="lg" block variant="secondary" shortcut="Delete" shortcutLabel="Clear the sale" disabled={sell.pending} onClick={() => restart(guest)}>Clear</KeyButton>}
       </div>

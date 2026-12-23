@@ -20,7 +20,7 @@ import { AmountPad, BigStepper, Card, CardFacts, ErrorNote, Field, KeyButton, Pa
 
 /** Food & drinks: build the order (menu or typed amount), then "Tap card to pay". The tap is the confirmation. */
 export function ChargeScreen() {
-  const { booth, state, canPay, path, can } = useOps();
+  const { booth, state, canPay, path } = useOps();
   const things = useMemo(() => menuThings(booth), [booth]);
   const cart = usePricedCart(things);
   const allowCustom = !!booth?.allowCustomAmount;
@@ -323,7 +323,7 @@ export function ChargeScreen() {
         {typing ? (
           <div className="mx-auto w-full max-w-md"><AmountPad value={amount} onChange={setAmount} chips={[50, 100, 200, 500]} label="Custom amount to charge" autoFocus={things.length > 0} /></div>
         ) : things.length === 0 ? (
-          <Card className="text-center text-base text-muted">This booth has no menu items yet. {can("menu") ? "Add them on the Menu screen." : "Ask the event manager to add them."}</Card>
+          <Card className="text-center text-base text-muted">This booth has no menu items yet. {state.me.isManager ? "Add them on the Menu screen." : "Ask the event manager to add them."}</Card>
         ) : (
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" onKeyDown={roveArrows}>
             {things.map((t, i) => {

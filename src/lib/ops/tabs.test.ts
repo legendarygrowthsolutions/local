@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OPS_PERMISSIONS } from "@/contracts/festival";
-import { tabsFor } from "./tabs";
+import { tabsFor, usableBooths } from "./tabs";
 
 describe("tabsFor", () => {
   const all = [...OPS_PERMISSIONS];
@@ -47,5 +47,18 @@ describe("event stalls without tap cards", () => {
     expect(tabsFor("activity", ["charge", "lookup"], { walletEnabled: false, cardsInUse: false })).toEqual(["redeem", "shift"]);
     expect(tabsFor("activity", ["charge", "lookup"], { walletEnabled: true, cardsInUse: true })).toEqual(["use", "lookup", "shift"]);
     expect(tabsFor("activity", ["menu"], { walletEnabled: false, cardsInUse: false })).toEqual(["shift"]);
+  });
+});
+
+describe("usableBooths", () => {
+  const booths = (["gate", "desk", "topup", "fnb", "activity", "billing"] as const).map((type) => ({ id: type, type }));
+  const ids = (permissions: (typeof OPS_PERMISSIONS)[number][], boothIds: string[] | null = null) => usableBooths(booths, { permissions, boothIds }, { walletEnabled: true }).map((b) => b.id);
+  it("offers someone allowed at every booth only those they can do something at", () => {
+    expect(ids(["charge", "menu", "lookup"])).toEqual(["fnb", "activity"]);
+    expect(ids([...OPS_PERMISSIONS])).toEqual(booths.map((b) => b.id));
+  });
+  it("offers every booth someone was assigned to, and never nothing", () => {
+    expect(ids(["charge"], ["gate"])).toHaveLength(booths.length);
+    expect(ids(["lookup"])).toHaveLength(booths.length);
   });
 });

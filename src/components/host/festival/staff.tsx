@@ -80,7 +80,7 @@ export function Staff({ setup, onSetup, adminView }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <Note>
-Event staff and outside vendors sign in at <b>/host/login</b> with their phone number and a one-time code. For a food vendor, pick <b>Food vendor (own menu)</b> and their stall: they can add and price their own items and take payments there, nothing else. They only see the staff portal for this event, with the booths and actions you tick here. They get no access to your host console, bookings or payouts.
+Event staff and outside vendors sign in at <b>/host/login</b> with their phone number and a one-time code. For a food vendor, pick <b>Food vendor (marks items out of stock)</b> and their stall: they can take payments there and switch items off when they run out, nothing else. Only you add and price items, under Booths or on the stall&apos;s Menu screen. They only see the staff portal for this event, with the booths and actions you tick here. They get no access to your host console, bookings or payouts.
       </Note>
 
       <section className="rounded-[20px] border border-line bg-surface">

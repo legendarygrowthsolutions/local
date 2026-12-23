@@ -1,11 +1,10 @@
 "use client";
 
-import { Select } from "@/components/ui/select";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeftRight, BarChart3, ClipboardList, CreditCard, DoorOpen, Keyboard, Store, LoaderCircle, type LucideIcon, ScanLine, NotebookPen, ReceiptText, Search, ShoppingBag, Ticket, Utensils, Wallet, Wifi, WifiOff } from "lucide-react";
-import { OPS_PERMISSION_LABELS, type BoothType } from "@/contracts/festival";
+import { OPS_PERMISSION_LABELS } from "@/contracts/festival";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { describeOpsError, isOpsError } from "@/lib/ops/api";
@@ -30,12 +29,12 @@ import { TopupScreen } from "./screens/topup";
 import { TransactionsScreen } from "./screens/transactions";
 import { UseCreditScreen } from "./screens/use-credit";
 import { RedeemScreen } from "./screens/redeem";
+import { BOOTH_WORD, BoothPicker } from "./booth-picker";
 import { OpsLogout } from "./logout";
 import { clock } from "./ui";
 import { urlId } from "@/lib/url-id";
 
 const TAB_ICON: Record<OpsTab, LucideIcon> = { boxoffice: Store, tap: DoorOpen, scan: ScanLine, issue: CreditCard, sell: ShoppingBag, topup: Wallet, charge: Utensils, use: Ticket, menu: NotebookPen, bills: ReceiptText, transactions: ArrowLeftRight, lookup: Search, shift: ClipboardList, bill: Utensils, orders: ReceiptText, redeem: Ticket };
-const BOOTH_WORD: Record<BoothType, string> = { gate: "Entry gate", desk: "Box office", topup: "Recharge", fnb: "Food & drinks", activity: "Event stall", billing: "Food billing" };
 
 export function OpsPortal({ listingId }: { listingId: string }) {
   return (
@@ -68,7 +67,7 @@ function LoadScreen({ load }: { load: OpsLoad }) {
 }
 
 function Shell() {
-  const { state, booth, setBooth, can, online, canPay, updatedAt, listingId, locked } = useOps();
+  const { state, booths, booth, setBooth, can, online, canPay, updatedAt, listingId, locked } = useOps();
   const tabs = useMemo(
     () => tabsFor(booth?.type ?? null, state.me.permissions, { walletEnabled: state.wallet.enabled, entryMode: state.entryMode, cardsInUse: state.cardsInUse, foodCounter: state.hasFoodCounter }),
     [booth?.type, state.me.permissions, state.wallet.enabled, state.entryMode, state.cardsInUse, state.hasFoodCounter],
@@ -152,22 +151,16 @@ function Shell() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {state.booths.length > 1 ? (
-                  <label className="min-w-0 flex-1">
-                    <span className="sr-only">Booth</span>
-                    <Select
-                      value={booth?.id ?? ""}
-                      disabled={locked}
-                      onChange={(val) => {
-                        setBooth(val);
-                        window.scrollTo({ top: 0 });
-                        // Don't keep focus on the dropdown: a card read lands as typing, and must not reopen or re-pick it.
-                        requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.blur());
-                      }}
-                      className="h-12 w-full rounded-xl border border-line-strong bg-field px-3 text-base font-semibold outline-none focus:border-brand">
-                      {state.booths.map((b) => <option key={b.id} value={b.id}>{b.name} ({BOOTH_WORD[b.type]})</option>)}
-                    </Select>
-                  </label>
+                {booths.length > 1 ? (
+                  <BoothPicker
+                    booths={booths}
+                    value={booth?.id ?? ""}
+                    disabled={locked}
+                    onPick={(id) => {
+                      setBooth(id);
+                      window.scrollTo({ top: 0 });
+                    }}
+                  />
                 ) : (
                   <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-xl bg-field px-3 text-base font-semibold">{booth ? `${booth.name} (${BOOTH_WORD[booth.type]})` : "No booth"}</p>
                 )}

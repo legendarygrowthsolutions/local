@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { splitWords } from "@/lib/split-payment";
 import { createPortal, flushSync } from "react-dom";
 import { rupees } from "./ui";
 
@@ -29,8 +30,10 @@ export interface ReceiptJob {
   discount?: { name: string; amount: number } | null;
   /** Money taken from the guest for this receipt. */
   total: number;
-  /** "cash" | "upi" | "card" | "complimentary". */
+  /** "cash" | "upi" | "card" | "split" | "complimentary". */
   method?: string | null;
+  /** Method "split": the cash part of `total`; the rest was UPI. */
+  cashPart?: number | null;
   /** The card's money balance afterwards, when the receipt is about a card. */
   balanceAfter?: number | null;
   note?: string | null;
@@ -53,7 +56,7 @@ export function receiptLines(job: ReceiptJob) {
     listed,
     discount: job.discount && job.discount.amount > 0 ? job.discount : null,
     total: job.total,
-    method: job.method ? METHOD[job.method] ?? job.method : null,
+    method: job.method === "split" ? splitWords(job.cashPart, job.total) : job.method ? METHOD[job.method] ?? job.method : null,
     guest: [job.guest?.name || null, job.guest?.phone ? maskPhone(job.guest.phone) : null].filter(Boolean).join(" · ") || null,
     card: job.guest?.cardUid ?? null,
   };

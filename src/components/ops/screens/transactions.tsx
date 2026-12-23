@@ -13,7 +13,7 @@ import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
 import { useOpsNav } from "../nav";
 import { RefundForm } from "../refund";
-import { Card, clock, ErrorNote, fieldCls, KeyButton, rupees } from "../ui";
+import { Card, clock, ErrorNote, fieldCls, KeyButton, rupees, paidWords } from "../ui";
 
 const ALL_DAYS = "all";
 const KIND_WORDS: Record<TransactionKind, string> = { all: "Everything", topup: "Top-ups", charge: "Charges", refund: "Refunds" };
@@ -146,7 +146,7 @@ export function TransactionsScreen() {
                   <div className="min-w-0 text-base">
                     <p className="font-semibold">{title(t)}</p>
                     <p className="text-sm text-muted">
-                      {day === ALL_DAYS ? `${shortDate(t.at)}, ` : ""}{clock(t.at)}{t.boothName ? ` · ${t.boothName}` : ""}{t.operatorName ? ` · ${t.operatorName}` : ""}{t.method ? ` · ${t.method}` : ""}{t.note ? ` · “${t.note}”` : ""}
+                      {day === ALL_DAYS ? `${shortDate(t.at)}, ` : ""}{clock(t.at)}{t.boothName ? ` · ${t.boothName}` : ""}{t.operatorName ? ` · ${t.operatorName}` : ""}{t.method ? ` · ${t.method === "split" ? paidWords({ method: t.method, cashPart: t.cashPart }, t.collected) : t.method}` : ""}{t.note ? ` · “${t.note}”` : ""}
                     </p>
                     {t.cardUid && <button type="button" onClick={() => nav.go({ tab: "lookup", uid: t.cardUid! })} className="inline-flex h-10 items-center font-mono text-sm font-semibold text-brand underline-offset-4 hover:underline">Card {t.cardUid}</button>}
                     {t.refund && <p className="text-sm font-medium text-warn">Refunded {clock(t.refund.at)}{t.refund.operatorName ? ` by ${t.refund.operatorName}` : ""}{t.refund.note ? `: “${t.refund.note}”` : ""}</p>}

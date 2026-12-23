@@ -54,6 +54,17 @@ export function tabsFor(boothType: BoothType | null, permissions: OpsPermission[
 }
 
 /**
+ * The booths to offer in the counter picker. Booths someone was assigned to are all theirs. Someone allowed at every booth
+ * gets only those with something for them to do (a cashier isn't offered the gate): a booth where looking up a card is all
+ * they could do doesn't count. Never empty when they have booths at all.
+ */
+export function usableBooths<B extends { type: BoothType }>(booths: B[], me: { permissions: OpsPermission[]; boothIds: string[] | null }, setup: TabSetup): B[] {
+  if (me.boothIds !== null) return booths;
+  const usable = booths.filter((b) => tabsFor(b.type, me.permissions, setup).some((t) => t !== "shift" && t !== "lookup"));
+  return usable.length ? usable : booths;
+}
+
+/**
  * Whether to offer Refund on something sold at `boothId`: with the `refund` or `topup` permission anywhere,
  * and with `charge` at a booth this operator works (`workBoothIds`: the booths in their portal state).
  * The server decides; this only hides a button that would be refused.

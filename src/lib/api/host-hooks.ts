@@ -223,13 +223,13 @@ export function useRemoveCharge(id: string) {
 
 export function useSettleDue(id: string) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (v: { method: Exclude<PaymentMethod, "online" | "pay_later">; amount?: number }) => api<{ amount: number }>(`/api/host/bookings/${id}/settle`, { body: v }), onSuccess: () => invalidateBookings(qc, id) });
+  return useMutation({ mutationFn: (v: { method: Exclude<PaymentMethod, "online" | "pay_later">; cashPart?: number; amount?: number }) => api<{ amount: number }>(`/api/host/bookings/${id}/settle`, { body: v }), onSuccess: () => invalidateBookings(qc, id) });
 }
 
 /** Pay-at-venue: the guest paid at the desk (full amount). */
 export function useMarkPaid(id: string) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (method: "cash" | "upi" | "card") => api<{ amount: number }>(`/api/host/bookings/${id}/paid`, { body: { method } }), onSuccess: () => invalidateBookings(qc, id) });
+  return useMutation({ mutationFn: (v: { method: "cash" | "upi" | "card" | "split"; cashPart?: number }) => api<{ amount: number }>(`/api/host/bookings/${id}/paid`, { body: v }), onSuccess: () => invalidateBookings(qc, id) });
 }
 
 export function useMarkNoShow(id: string) {

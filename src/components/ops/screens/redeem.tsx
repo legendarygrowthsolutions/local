@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Camera, CameraOff, ScanLine } from "lucide-react";
-import type { OpsAddonFindResult, OpsAddonGuest, OpsAddonSellResult, OpsAddonUseResult, WalletMethod } from "@/contracts/festival";
+import type { OpsAddonFindResult, OpsAddonGuest, OpsAddonSellResult, OpsAddonUseResult } from "@/contracts/festival";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { describeOpsError, opsFetch, type OpsApiError } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
@@ -12,7 +12,7 @@ import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { cn } from "@/lib/utils";
-import { BigStepper, Card, ErrorNote, Field, GuestEntry, KeyButton, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, GuestEntry, KeyButton, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, collectWords, paidWords, usePayment } from "../ui";
 
 const CAMERA_HINT: Record<CameraState, string> = {
   idle: "Use the handheld scanner, or start the camera",
@@ -57,6 +57,16 @@ function Redeem({ code: initialCode }: { code?: string }) {
   /** Today's ticket for this stall's item at the counter price, when this operator may sell it. */
   const sellableToday = state.saleItems.find((i) => i.kind === "addon" && i.itemKey === booth.itemKey && i.sessionId === state.todaySessionId) ?? null;
   const onSale = can("sell") ? sellableToday : null;
+  /** Why the stall can't sell right now, when this operator could otherwise: shown under a greyed-out Sell button, so the option is never just missing. */
+  const sellBlocked = (() => {
+    if (!can("sell") || sellableToday) return null;
+    const sold = state.saleItems.some((i) => i.kind === "addon" && i.itemKey === booth.itemKey);
+    if (state.todaySessionId) return `${booth.name} isn't on sale today: sold out, or not offered on this day. Check Days & prices.`;
+    const next = state.sessions.filter((x) => x.endsAt > state.serverTime).sort((x, y) => x.startsAt.localeCompare(y.startsAt))[0];
+    if (!next) return "The event is over, so nothing can be sold here.";
+    const when = new Date(next.startsAt).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+    return sold ? `Selling here opens on event days. Next: ${next.label}, ${when}.` : `${booth.name} isn't on sale on any coming day. Check Days & prices.`;
+  })();
   const [sellTo, setSellTo] = useState<SellTo | null>(null);
   /** Nothing left to use: where they get one. Here when this operator can sell it today, else the box office. */
   const nextStep = (verdict: OpsAddonGuest["verdict"]) =>
@@ -201,7 +211,7 @@ function Redeem({ code: initialCode }: { code?: string }) {
         {done ? (
           <ResultPanel tone="ok" title={`Used ${done.taken.qty}`} sub={done.guest.name} big={`${done.taken.qty} × ${done.taken.label}`}>
             <MemberTags tags={done.guest.memberTags} onDark />
-            {"sale" in done && <p className="text-lg font-semibold">Sold for {rupees(done.sale.total)} · {methodLabel(done.sale.method)} · booking <span className="font-mono">{done.sale.code}</span></p>}
+            {"sale" in done && <p className="text-lg font-semibold">Sold for {rupees(done.sale.total)} · {done.sale.method === "split" ? paidWords(done.sale, done.sale.total) : methodLabel(done.sale.method)} · booking <span className="font-mono">{done.sale.code}</span></p>}
             <p className="text-lg font-semibold">{done.guest.available > 0 ? `${done.guest.available} left on this ticket` : "None left on this ticket"}</p>
             <PanelButton autoFocus shortcut={["Enter", "Escape"]} onClick={clear}>Next guest</PanelButton>
           </ResultPanel>
@@ -291,9 +301,19 @@ function Redeem({ code: initialCode }: { code?: string }) {
               </p>
             </div>
             {onSale ? (
-              <KeyButton size="lg" block className="h-16 text-lg font-semibold" shortcut="s" onClick={() => setSellTo({ walkIn: true })}>
-                Sell {booth.name} · {rupees(onSale.price)}
-              </KeyButton>
+              <>
+                <KeyButton size="lg" block className="h-16 text-lg font-semibold" shortcut="s" disabled={!canPay} onClick={() => setSellTo({ walkIn: true })}>
+                  Sell {booth.name} · {rupees(onSale.price)}
+                </KeyButton>
+                {!canPay && <p className="text-sm text-muted">Selling is paused until this device is back online.</p>}
+              </>
+            ) : sellBlocked ? (
+              <>
+                <KeyButton size="lg" block className="h-16 text-lg font-semibold" disabled>
+                  Sell {booth.name}
+                </KeyButton>
+                <p className="text-sm text-muted">{sellBlocked}</p>
+              </>
             ) : sellableToday && !can("sell") ? (
               <p className="text-sm text-muted">To sell {booth.name} here, the event manager gives you “Sell tickets and add-ons”.</p>
             ) : null}
@@ -314,7 +334,8 @@ function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: s
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("phone" in to ? to.phone : "");
   const [qty, setQty] = useState(1);
-  const [method, setMethod] = useState<WalletMethod>("cash");
+  const pay = usePayment();
+  const { method } = pay;
   /** A member discount the server found for this buyer: the lower total, confirmed by pressing the button again. */
   const [offer, setOffer] = useState<{ qty: number; name: string; total: number } | null>(null);
   const sell = useOpsAction<OpsAddonSellResult>();
@@ -322,17 +343,18 @@ function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: s
   const listed = Math.round(item.price * qty * 100) / 100;
   const total = offer && offer.qty === qty ? offer.total : listed;
   const collect = method === "complimentary" ? 0 : total;
+  const splitTodo = pay.problem(collect);
   const isNew = !("bookingId" in to);
   const walkIn = "walkIn" in to;
   const digits = phone.replace(/\D/g, "").slice(-10);
   const phoneOk = /^[6-9]\d{9}$/.test(digits);
 
   const confirm = () => {
-    if (!canPay) return;
+    if (!canPay || splitTodo) return;
     if (isNew && !phoneOk) return void toast.error("Enter the guest's 10-digit mobile number");
     sell.run(
       path("addon", "sell"),
-      { boothId: booth.id, ...("bookingId" in to ? { bookingId: to.bookingId } : { customer: { name: name.trim(), phone: digits } }), qty, method, expectedTotal: collect, version: state.version },
+      { boothId: booth.id, ...("bookingId" in to ? { bookingId: to.bookingId } : { customer: { name: name.trim(), phone: digits } }), qty, ...pay.paid(collect), expectedTotal: collect, version: state.version },
       {
         onSuccess: (r) => {
           signal("ok");
@@ -364,12 +386,12 @@ function SellPanel({ to, item, onCancel, onSold }: { to: SellTo; item: { name: s
         <span className="text-lg font-semibold">How many?</span>
         <BigStepper value={qty} min={1} max={max} onChange={setQty} label="to sell" />
       </div>
-      <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
+      <MethodPicker pay={pay} total={collect} allowComp={can("comp_topup")} />
       {offer && offer.qty === qty && method !== "complimentary" && <p role="status" className="rounded-xl bg-free-tint px-3 py-2 text-base font-semibold text-free">{offer.name}: {rupees(listed)} becomes {rupees(offer.total)}. Confirm again.</p>}
       {sell.error && sell.error.code !== "stale_catalog" && sell.error.code !== "discount_applies" && <ErrorNote error={sell.error} permission="sell" />}
       <PayBlocked />
-      <KeyButton size="lg" block className="h-16 min-w-0 whitespace-normal text-lg font-semibold" shortcut="Enter" loading={sell.pending} disabled={!canPay || (isNew && !phoneOk)} onClick={confirm}>
-        {collect > 0 ? `Collect ${rupees(collect)} ${methodLabel(method).toLowerCase()} · sell and use ${qty}` : `Give ${qty} free and use`}
+      <KeyButton size="lg" block className="h-16 min-w-0 whitespace-normal text-lg font-semibold" shortcut="Enter" loading={sell.pending} disabled={!canPay || !!splitTodo || (isNew && !phoneOk)} onClick={confirm}>
+        {collect > 0 ? `Collect ${splitTodo ? rupees(collect) : collectWords(pay.paid(collect), collect)} · sell and use ${qty}` : `Give ${qty} free and use`}
       </KeyButton>
       <KeyButton size="lg" block variant="ghost" className="h-12" shortcut="Escape" disabled={sell.pending} onClick={onCancel}>Back</KeyButton>
     </Card>

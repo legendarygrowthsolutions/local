@@ -122,6 +122,8 @@ export interface BookingsTable {
   gstOnTickets?: number;
   /** JSON of the discount rule applied automatically (see TicketDiscount); null = none, or a coupon. */
   discountRule: Json | null;
+  /** See 0043_split_payments: paise. */
+  cashPart?: number | null;
   /** See 0024_listing_terms. */
   termsAcceptedAt?: string | null;
   /** See 0040_booking_import: all null unless the booking came in from an uploaded sheet. */
@@ -239,6 +241,8 @@ export interface WalletLedgerTable {
   id: string; listingId: string; cardId: string; purse: string; type: string; amount: number; balanceAfter: number; collected: number; method: string | null;
   boothId: string | null; operatorId: string; note: string | null; items: Json | null; refId: string | null; bookingId: string | null; day: string; requestId: string;
   createdAt: string; tax: Json | null; discount: Json | null; orderNo: number | null;
+  /** See 0043_split_payments: paise. */
+  cashPart?: number | null;
 }
 /** `value`: hundredths of a percent (pct) or paise (flat); `maxDiscount`: paise. `hostId` null = platform rule. */
 export interface DiscountRulesTable {
@@ -257,6 +261,8 @@ export interface FoodBillsTable {
   id: string; listingId: string; billNo: number; boothId: string; operatorId: string; phone: string | null; guestName: string | null; bookingId: string | null;
   method: string; listed: number; discount: number; manual: Json | null; total: number; note: string | null; day: string; requestId: string; createdAt: string;
   refundedAt: string | null; refundNote: string | null; refundedBy: string | null; refundDay: string | null;
+  /** See 0043_split_payments: paise. */
+  cashPart?: number | null;
 }
 /** One row per stall on a bill. `method`, `day` and `refunded` are copied from the bill so a stall's rows read on their own. */
 export interface FoodBillPartsTable {

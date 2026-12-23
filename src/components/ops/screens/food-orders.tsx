@@ -13,7 +13,7 @@ import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
 import { kotJobsOf, useKotPrinter } from "../kot";
-import { Card, clock, ErrorNote, Field, fieldCls, KeyButton, MemberTags, methodLabel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { Card, clock, ErrorNote, Field, fieldCls, KeyButton, MemberTags, methodLabel, rupees, SectionTitle, signal, UnsureRetry, paidWords } from "../ui";
 
 const ALL_DAYS = "all";
 type Status = "all" | "paid" | "refunded";
@@ -182,7 +182,7 @@ export function FoodOrdersScreen() {
                     <MemberTags tags={b.memberTags} className="mt-1" />
                     <p className="text-sm text-muted">
                       {day === ALL_DAYS ? `${shortDate(b.createdAt)}, ` : ""}{clock(b.createdAt)}
-                      {counter ? ` · ${methodLabel(b.method)}` : ` · counter bill #${b.billNo}`}
+                      {counter ? ` · ${b.method === "split" ? paidWords(b, b.total) : methodLabel(b.method)}` : ` · counter bill #${b.billNo}`}
                       {b.operatorName ? ` · ${b.operatorName}` : ""}
                       {counter && b.discount > 0 ? ` · ${b.manual ? `discount by hand (“${b.manual.note}”)` : b.parts.find((p) => p.discount)?.discount?.name ?? "discount"} −${rupees(b.discount)}` : ""}
                       {b.note ? ` · “${b.note}”` : ""}
@@ -227,7 +227,7 @@ function CancelForm({ bill, onDone, onCancel }: { bill: OpsFoodBill; onDone: (b:
         <SectionTitle>Cancel bill #{bill.billNo}</SectionTitle>
         <p className="text-3xl font-semibold">{rupees(bill.total)}</p>
         <p className="text-base text-muted">{bill.guestName ?? "Walk-in"} · {clock(bill.createdAt)} · {bill.parts.map((p) => `${p.boothName} #${p.orderNo}`).join(", ")}</p>
-        <p className="mt-2 text-base">{bill.total > 0 ? `Hand ${rupees(bill.total)} back by ${methodLabel(bill.method)}. ` : ""}The whole bill is cancelled, at every stall on it.</p>
+        <p className="mt-2 text-base">{bill.total > 0 ? bill.method === "split" ? `Hand ${paidWords(bill, bill.total)} back. ` : `Hand ${rupees(bill.total)} back by ${methodLabel(bill.method)}. ` : ""}The whole bill is cancelled, at every stall on it.</p>
       </Card>
       <Field label="Reason (required)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoFocus placeholder="e.g. Wrong item billed" />
       {cancel.error && <ErrorNote error={cancel.error} permission="refund" />}

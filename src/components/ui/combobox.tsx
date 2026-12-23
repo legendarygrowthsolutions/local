@@ -232,7 +232,8 @@ export function Combobox({
               />
             </div>
           )}
-          <ul ref={list} id={listId} role="listbox" aria-label={label} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+          {/* flex-auto, not flex-1: the panel has a max height but no height, and there Safari gives a zero basis no room at all (an empty list). */}
+          <ul ref={list} id={listId} role="listbox" aria-label={label} className="min-h-0 flex-auto overflow-y-auto overscroll-contain p-1.5">
             {shown.map((o, i) => {
               const on = o.value === value;
               return (

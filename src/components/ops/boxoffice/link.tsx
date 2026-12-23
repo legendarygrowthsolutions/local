@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { OpsBookingView, OpsCardSummary, OpsCardView, WalletMethod } from "@/contracts/festival";
+import type { OpsBookingView, OpsCardSummary, OpsCardView } from "@/contracts/festival";
 import { isOpsError, opsFetch } from "@/lib/ops/api";
 import { allPicks, classifyTap, creditPicks, dropBooking, isPhone, issueTotal, linkReceiptLines, loadable, pickedCount, type Holding, type Picks, type ReceiptLine, type TappedCard } from "@/lib/ops/boxoffice";
 import type { CartChange } from "@/lib/ops/cart";
@@ -11,7 +11,7 @@ import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useShortcut } from "@/lib/ops/use-shortcuts";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
-import { BigStepper, Card, ErrorNote, Field, KeyButton, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, KeyButton, MethodPicker, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, TapCard, UnsureRetry, collectWords, usePayment, type Paid } from "../ui";
 import { CardNow } from "./parts";
 
 export interface LinkDone {
@@ -19,7 +19,8 @@ export interface LinkDone {
   /** issued = a new card; loaded = credits put on a card they had; topped = money added; viewed = nothing to do, shown as it is. */
   kind: "issued" | "loaded" | "topped" | "viewed";
   collected: number;
-  method: WalletMethod | null;
+  /** How `collected` was paid; null when nothing was. */
+  paid: Paid | null;
   lines: ReceiptLine[];
   note: string | null;
 }
@@ -56,7 +57,8 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
   const lines = useMemo(() => loadable(guest, state.entryMode), [guest, state.entryMode]);
   const [picks, setPicks] = useState<Picks>(() => allPicks(lines));
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<WalletMethod>("cash");
+  const pay = usePayment();
+  const { method } = pay;
   const [note, setNote] = useState("");
   const [holderPhone, setHolderPhone] = useState(() => (guest ? (isPhone(guest.phone) ? guest.phone : "") : walkIn?.phone ?? ""));
   const [holderName, setHolderName] = useState(() => guest?.name ?? walkIn?.name ?? "");
@@ -88,11 +90,11 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
     : null;
 
   const runIssue = (uid: string) => {
-    if (issueProblem || !canPay) return;
+    if (issueProblem || pay.problem(issueCollect) || !canPay) return;
     const credits = creditPicks(picks, lines);
     const loaded = loadedLines(lines, picks);
     const collected = issueCollect;
-    const sentMethod = method;
+    const paid = pay.paid(collected);
     const sentNote = note.trim() || null;
     issue.run(
       path("cards", "issue"),
@@ -102,9 +104,10 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
         bookingId: guest?.id ?? null,
         ...(holderName.trim() ? { holderName: holderName.trim() } : {}),
         ...(isPhone(holderPhone) ? { holderPhone } : {}),
-        ...(fee > 0 ? { feeMethod: method } : {}),
+        ...(fee > 0 ? { feeMethod: paid.method } : {}),
         ...(credits.length ? { loadCredits: credits } : {}),
-        ...(value > 0 ? { topup: { amount: value, method } } : {}),
+        ...(value > 0 ? { topup: { amount: value, method: paid.method } } : {}),
+        ...(paid.cashPart != null && (fee > 0 || value > 0) ? { cashPart: paid.cashPart } : {}),
         expectedTotal: collected,
         version: state.version,
         ...(sentNote ? { note: sentNote } : {}),
@@ -112,7 +115,7 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
       {
         onSuccess: (c) => {
           signal("ok");
-          onLinked({ card: c, kind: "issued", collected, method: fee > 0 || value > 0 ? sentMethod : null, lines: linkReceiptLines({ fee, topup: value, loaded, comp: sentMethod === "complimentary" }), note: sentNote });
+          onLinked({ card: c, kind: "issued", collected, paid: fee > 0 || value > 0 ? paid : null, lines: linkReceiptLines({ fee, topup: value, loaded, comp: paid.method === "complimentary" }), note: sentNote });
         },
         onError: (e) => {
           signal("bad");
@@ -133,7 +136,7 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
 
   const afterLoad = (card: OpsCardView, loaded: ReceiptLine[]) => {
     if (money && value > 0) setView({ kind: "topup", card, loaded });
-    else onLinked({ card, kind: loaded.length ? "loaded" : "viewed", collected: 0, method: null, lines: loaded, note: null });
+    else onLinked({ card, kind: loaded.length ? "loaded" : "viewed", collected: 0, paid: null, lines: loaded, note: null });
   };
 
   const runLoad = (card: OpsCardView) => {
@@ -154,13 +157,13 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
   };
 
   const runTopup = (card: OpsCardView, loaded: ReceiptLine[]) => {
-    if (value <= 0 || moneyProblem || !canPay || (comp && note.trim().length < 2)) return;
-    const sentMethod = method;
+    if (value <= 0 || moneyProblem || pay.problem(value) || !canPay || (comp && note.trim().length < 2)) return;
+    const paid = pay.paid(value);
     const sentNote = note.trim() || null;
-    topup.run(path("cards", card.card.uid, "topup"), { amount: value, method, boothId: booth?.id ?? null, ...(sentNote ? { note: sentNote } : {}) }, {
+    topup.run(path("cards", card.card.uid, "topup"), { amount: value, ...paid, boothId: booth?.id ?? null, ...(sentNote ? { note: sentNote } : {}) }, {
       onSuccess: (c) => {
         signal("ok");
-        onLinked({ card: c, kind: "topped", collected: sentMethod === "complimentary" ? 0 : value, method: sentMethod, lines: [...loaded, { name: "Added to card", qty: 1, unitPrice: sentMethod === "complimentary" ? 0 : value }], note: sentNote });
+        onLinked({ card: c, kind: "topped", collected: paid.method === "complimentary" ? 0 : value, paid, lines: [...loaded, { name: "Added to card", qty: 1, unitPrice: paid.method === "complimentary" ? 0 : value }], note: sentNote });
       },
       onError: () => signal("bad"),
     });
@@ -282,13 +285,13 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
             <p className="text-sm text-muted">Every card belongs to a person: their number links it to them.</p>
           </Card>
         )}
-        {takesMoney && <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />}
+        {takesMoney && <MethodPicker pay={pay} total={issueCollect} allowComp={can("comp_topup")} />}
         {takesMoney && comp && <Field label="Reason (required for complimentary)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />}
         {issueProblem && <p role="alert" className="text-base font-semibold text-danger">{issueProblem}</p>}
         {issue.error && <ErrorNote error={issue.error} permission={comp ? "comp_topup" : "issue_card"} />}
         <PayBlocked />
-        <KeyButton size="lg" block className="h-16 text-xl" shortcut="Enter" loading={issue.pending} disabled={!!issueProblem || !canPay || feeChange.length > 0} onClick={() => runIssue(view.uid)}>
-          {issueCollect > 0 ? `Collect ${rupees(issueCollect)} ${methodLabel(method).toLowerCase()} and issue` : "Issue card"}
+        <KeyButton size="lg" block className="h-16 text-xl" shortcut="Enter" loading={issue.pending} disabled={!!issueProblem || !!pay.problem(issueCollect) || !canPay || feeChange.length > 0} onClick={() => runIssue(view.uid)}>
+          {issueCollect > 0 ? `Collect ${pay.problem(issueCollect) ? rupees(issueCollect) : collectWords(pay.paid(issueCollect), issueCollect)} and issue` : "Issue card"}
         </KeyButton>
         <KeyButton size="lg" block variant="secondary" shortcut="Escape" shortcutLabel="Cancel this card" disabled={issue.pending} onClick={toSetup}>Cancel</KeyButton>
       </div>
@@ -296,7 +299,7 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
   }
 
   if (view.kind === "topup") {
-    const done = () => onLinked({ card: view.card, kind: view.loaded.length ? "loaded" : "viewed", collected: 0, method: null, lines: view.loaded, note: null });
+    const done = () => onLinked({ card: view.card, kind: view.loaded.length ? "loaded" : "viewed", collected: 0, paid: null, lines: view.loaded, note: null });
     const room = Math.max(0, maxBalance - view.card.cash);
     const problem = moneyProblem ?? (value > room ? `A card can hold up to ${rupees(maxBalance)}. This one has room for ${rupees(room)}.` : comp && note.trim().length < 2 ? "Write why this is complimentary" : null);
     return (
@@ -305,13 +308,13 @@ export function LinkPanel({ guest, walkIn, knownCards, initialUid, onLinked, onT
           <CardNow card={view.card} />
         </ResultPanel>
         {moneyField}
-        <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
+        <MethodPicker pay={pay} total={value} allowComp={can("comp_topup")} />
         {comp && <Field label="Reason (required for complimentary)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />}
         {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
         {topup.error && <ErrorNote error={topup.error} permission={comp ? "comp_topup" : "topup"} />}
         <PayBlocked />
-        <KeyButton size="lg" block className="h-16 text-xl" shortcut={value > 0 ? "Enter" : undefined} loading={topup.pending} disabled={value <= 0 || !!problem || !canPay} onClick={() => runTopup(view.card, view.loaded)}>
-          {value > 0 ? (comp ? `Add ${rupees(value)} free` : `Collect ${rupees(value)} ${methodLabel(method).toLowerCase()} and add`) : "Enter an amount"}
+        <KeyButton size="lg" block className="h-16 text-xl" shortcut={value > 0 ? "Enter" : undefined} loading={topup.pending} disabled={value <= 0 || !!problem || !!pay.problem(value) || !canPay} onClick={() => runTopup(view.card, view.loaded)}>
+          {value > 0 ? (comp ? `Add ${rupees(value)} free` : `Collect ${pay.problem(value) ? rupees(value) : collectWords(pay.paid(value), value)} and add`) : "Enter an amount"}
         </KeyButton>
         <KeyButton size="lg" block variant="secondary" shortcut="Escape" shortcutLabel="Don't add money" disabled={topup.pending} onClick={done}>Don&apos;t add money</KeyButton>
       </div>

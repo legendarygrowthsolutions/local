@@ -4,14 +4,14 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Printer } from "lucide-react";
-import type { KotMode, OpsCardView, WalletMethod } from "@/contracts/festival";
+import type { KotMode, OpsCardView } from "@/contracts/festival";
 import { isOpsError, opsFetch } from "@/lib/ops/api";
 import { useOps } from "@/lib/ops/context";
 import { useCardReader } from "@/lib/ops/use-card-reader";
 import { useOpsAction } from "@/lib/ops/use-ops-action";
 import { useOpsNav } from "../nav";
 import { useReceiptPrinter, type ReceiptJob } from "../receipt";
-import { AmountPad, Card, ErrorNote, Field, KeyButton, MethodPicker, methodLabel, PanelButton, MemberTags, PayBlocked, ResultPanel, rupees, signal, TapCard, UnsureRetry } from "../ui";
+import { AmountPad, Card, ErrorNote, Field, KeyButton, MethodPicker, collectWords, paidWords, PanelButton, MemberTags, PayBlocked, type Paid, ResultPanel, rupees, signal, TapCard, UnsureRetry, usePayment } from "../ui";
 
 /** Tap card → amount → method → confirm → new balance. */
 export function TopupScreen({ uid: initialUid }: { uid?: string }) {
@@ -19,9 +19,10 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
   const nav = useOpsNav();
   const [card, setCard] = useState<OpsCardView | null>(null);
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<WalletMethod>("cash");
+  const pay = usePayment();
+  const { method } = pay;
   const [note, setNote] = useState("");
-  const [done, setDone] = useState<{ card: OpsCardView; added: number; method: WalletMethod; receipt: ReceiptJob } | null>(null);
+  const [done, setDone] = useState<{ card: OpsCardView; added: number; paid: Paid; receipt: ReceiptJob } | null>(null);
   const load = useMutation({ mutationFn: (uid: string) => opsFetch<OpsCardView>(path("cards", uid)), onSuccess: setCard, onError: () => signal("bad") });
   const topup = useOpsAction<OpsCardView>();
   const { mutate: loadCard } = load;
@@ -41,7 +42,7 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
     setCard(null);
     setDone(null);
     setAmount("");
-    setMethod("cash");
+    pay.reset();
     setNote("");
     topup.reset();
     load.reset();
@@ -65,17 +66,19 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
     : card && card.cash + value > maxBalance ? `A card can hold up to ${rupees(maxBalance)}. This one has room for ${rupees(Math.max(0, maxBalance - card.cash))}.`
     : comp && note.trim().length < 2 ? "Write why this is complimentary"
     : null;
+  const splitTodo = pay.problem(value);
 
   const confirm = () => {
-    if (!card || value <= 0 || problem || !canPay) return;
+    if (!card || value <= 0 || problem || splitTodo || !canPay) return;
+    const paid = pay.paid(value);
     topup.run(
       path("cards", card.card.uid, "topup"),
-      { amount: value, method, boothId: booth?.id ?? null, ...(note.trim() ? { note: note.trim() } : {}) },
+      { amount: value, ...paid, boothId: booth?.id ?? null, ...(note.trim() ? { note: note.trim() } : {}) },
       {
         onSuccess: (c) => {
           signal("ok");
-          const job = receiptFor(c, value, method);
-          setDone({ card: c, added: value, method, receipt: job });
+          const job = receiptFor(c, value, paid);
+          setDone({ card: c, added: value, paid, receipt: job });
           setCard(null);
           // After the result has rendered, so the dialog doesn't open over a half-drawn screen.
           if (receiptMode === "auto") setTimeout(() => receipt.print(job), 60);
@@ -86,7 +89,7 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
   };
 
   /** What the guest's receipt says: one line, "Added to card", and the balance after. */
-  const receiptFor = (c: OpsCardView, added: number, m: WalletMethod): ReceiptJob => {
+  const receiptFor = (c: OpsCardView, added: number, p: Paid): ReceiptJob => {
     const entry = c.recent.find((r) => r.type === "topup" || r.type === "comp_topup");
     return {
       title: "Recharge receipt",
@@ -96,8 +99,9 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
       at: entry?.createdAt ?? new Date().toISOString(),
       guest: { name: c.card.holderName ?? c.booking?.name ?? null, cardUid: c.card.uid },
       lines: [{ name: "Added to card", qty: 1, unitPrice: added }],
-      total: m === "complimentary" ? 0 : added,
-      method: m,
+      total: p.method === "complimentary" ? 0 : added,
+      method: p.method,
+      cashPart: p.cashPart,
       balanceAfter: c.cash,
     };
   };
@@ -108,7 +112,7 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
 
   if (done)
     return wrap(
-      <ResultPanel tone="ok" title={`${rupees(done.added)} added`} sub={`${done.method === "complimentary" ? "Complimentary" : `Paid by ${methodLabel(done.method).toLowerCase()}`} · new balance`} big={rupees(done.card.cash)}>
+      <ResultPanel tone="ok" title={`${rupees(done.added)} added`} sub={`${done.paid.method === "complimentary" ? "Complimentary" : `Paid by ${paidWords(done.paid, done.added)}`} · new balance`} big={rupees(done.card.cash)}>
         <p className="text-base"><span className="font-mono font-semibold">{done.card.card.uid}</span>{done.card.card.holderName ? ` · ${done.card.card.holderName}` : ""}</p>
         <MemberTags tags={done.card.memberTags} onDark />
         {receiptMode !== "off" && (
@@ -156,13 +160,13 @@ export function TopupScreen({ uid: initialUid }: { uid?: string }) {
       ) : (
         <>
           <AmountPad value={amount} onChange={setAmount} autoFocus label="Amount to add" />
-          <MethodPicker value={method} onChange={setMethod} allowComp={can("comp_topup")} />
+          <MethodPicker pay={pay} total={value} allowComp={can("comp_topup")} />
           {comp && <Field label="Reason (required for complimentary)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Artist guest" />}
           {problem && <p role="alert" className="text-base font-semibold text-danger">{problem}</p>}
           {topup.error && <ErrorNote error={topup.error} permission={comp ? "comp_topup" : "topup"} />}
           <PayBlocked />
-          <KeyButton size="lg" block className="h-16 text-xl" shortcut={value > 0 ? "Enter" : undefined} loading={topup.pending} disabled={value <= 0 || !!problem || !canPay} onClick={confirm}>
-            {value > 0 ? (comp ? `Add ${rupees(value)} free` : `Collect ${rupees(value)} ${methodLabel(method).toLowerCase()} and add`) : "Enter an amount"}
+          <KeyButton size="lg" block className="h-16 text-xl" shortcut={value > 0 ? "Enter" : undefined} loading={topup.pending} disabled={value <= 0 || !!problem || !!splitTodo || !canPay} onClick={confirm}>
+            {value > 0 ? (comp ? `Add ${rupees(value)} free` : splitTodo ? `Collect ${rupees(value)} and add` : `Collect ${collectWords(pay.paid(value), value)} and add`) : "Enter an amount"}
           </KeyButton>
           <KeyButton size="lg" block variant="secondary" shortcut="Escape" shortcutLabel="Cancel this top-up" disabled={topup.pending} onClick={() => restart()}>Cancel</KeyButton>
         </>

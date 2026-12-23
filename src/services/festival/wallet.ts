@@ -8,6 +8,7 @@ import {
   type OpsLoadCreditsSchema, type OpsRefundSchema, type OpsReplaceCardSchema, type OpsTopupSchema, type OpsUseCreditResult, type OpsUseCreditSchema, type WalletCard, type WalletConfig, type WalletMethod,
 } from "@/contracts";
 import { repo } from "@/repositories";
+import { checkedCash } from "../split";
 import { newId } from "@/lib/crypto";
 import { badRequest, forbidden, notFound, ServiceError } from "../errors";
 import { accountForPhone } from "./accounts";
@@ -82,7 +83,7 @@ async function runBooth(ctx: OpsContext, boothId: string | null | undefined) {
 export function writeLedger(
   run: OpsRun,
   card: Pick<WalletCard, "id">,
-  row: { purse: string; type: LedgerType; amount: number; balanceAfter: number; collected?: number; method?: WalletMethod | null; note?: string | null; items?: LedgerLine[] | null; refId?: string | null; bookingId?: string | null; boothId?: string | null; tax?: LedgerTax | null; discount?: LedgerEntry["discount"]; orderNo?: number | null },
+  row: { purse: string; type: LedgerType; amount: number; balanceAfter: number; collected?: number; method?: WalletMethod | null; /** Method `split`: the rupees of `collected` that were cash. */ cashPart?: number | null; note?: string | null; items?: LedgerLine[] | null; refId?: string | null; bookingId?: string | null; boothId?: string | null; tax?: LedgerTax | null; discount?: LedgerEntry["discount"]; orderNo?: number | null },
 ): Promise<LedgerEntry> {
   return repo.festival.ledger.insert({
     id: newId("wl"),
@@ -94,6 +95,7 @@ export function writeLedger(
     balanceAfter: row.balanceAfter,
     collected: row.collected ?? 0,
     method: row.method ?? null,
+    ...(row.method === "split" ? { cashPart: row.cashPart ?? null } : {}),
     boothId: row.boothId !== undefined ? row.boothId : run.boothId,
     operatorId: run.ctx.user.id,
     note: row.note || null,
@@ -202,7 +204,7 @@ export async function cardView(ctx: OpsContext, card: WalletCard, now: Date): Pr
  * Add money to a card's cash purse and write the ledger row. A complimentary top-up collects nothing
  * (type `comp_topup`).
  */
-export async function applyTopup(run: OpsRun, card: WalletCard, wallet: WalletConfig, rawAmount: number, method: WalletMethod, note: string | null | undefined): Promise<LedgerEntry> {
+export async function applyTopup(run: OpsRun, card: WalletCard, wallet: WalletConfig, rawAmount: number, method: WalletMethod, note: string | null | undefined, cashPart?: number | null): Promise<LedgerEntry> {
   const amount = r2(rawAmount);
   if (amount <= 0) throw badRequest("Enter an amount to add");
   if (amount < wallet.minTopup) throw opsError("topup_too_small", `The smallest top-up is ₹${wallet.minTopup}`, { minTopup: wallet.minTopup });
@@ -214,7 +216,7 @@ export async function applyTopup(run: OpsRun, card: WalletCard, wallet: WalletCo
     throw opsError("max_balance", `A card can hold up to ₹${wallet.maxBalance}. This one has ₹${before}.`, { balance: before, maxBalance: wallet.maxBalance, room: Math.max(0, r2(wallet.maxBalance - before)) });
   }
   const comp = method === "complimentary";
-  return writeLedger(run, card, { purse: CASH_PURSE, type: comp ? "comp_topup" : "topup", amount, balanceAfter: balance, collected: comp ? 0 : amount, method, note });
+  return writeLedger(run, card, { purse: CASH_PURSE, type: comp ? "comp_topup" : "topup", amount, balanceAfter: balance, collected: comp ? 0 : amount, method, cashPart: checkedCash(method, cashPart, amount), note });
 }
 
 /**
@@ -315,6 +317,18 @@ export async function issueCard(ctx: OpsContext, input: z.infer<typeof OpsIssueC
       const topupCollected = input.topup && input.topup.method !== "complimentary" ? r2(input.topup.amount) : 0;
       await assertTotal(ctx, input.expectedTotal, r2(feeCollected + topupCollected), now);
 
+      // Paid part cash, part UPI: one cash figure for everything collected. It covers the fee first, then the top-up, so each
+      // row says how its own money came in (a row paid wholly one way is that method, not a split).
+      const feeSplit = feeCollected > 0 && input.feeMethod === "split" ? feeCollected : 0;
+      const topupSplit = input.topup?.method === "split" ? topupCollected : 0;
+      let cashLeft = feeSplit + topupSplit > 0 ? checkedCash("split", input.cashPart, r2(feeSplit + topupSplit))! : 0;
+      const paidBy = (method: WalletMethod, amount: number): { method: WalletMethod; cashPart: number | null } => {
+        if (method !== "split" || amount <= 0) return { method, cashPart: null };
+        const cash = Math.min(cashLeft, amount);
+        cashLeft = r2(cashLeft - cash);
+        return cash <= 0 ? { method: "upi", cashPart: null } : sameMoney(cash, amount) ? { method: "cash", cashPart: null } : { method, cashPart: cash };
+      };
+
       let userId: string | null = null;
       let holderName = input.holderName || null;
       let holderPhone = input.holderPhone || null;
@@ -338,10 +352,13 @@ export async function issueCard(ctx: OpsContext, input: z.infer<typeof OpsIssueC
         holderName ??= holder.name ?? null;
       }
       let card = await repo.festival.cards.insert({ id: newId("wc"), listingId, uid: input.uid, userId, bookingId: input.bookingId ?? null, holderName, holderPhone, status: "active", issuedBy: ctx.user.id, issuedBoothId: run.boothId, issuedAt: now.toISOString(), replacedById: null });
-      if (fee > 0) await writeLedger(run, card, { purse: CASH_PURSE, type: "card_fee", amount: 0, balanceAfter: 0, collected: feeCollected, method: input.feeMethod!, note: input.note, bookingId: card.bookingId });
-      if (input.topup) await applyTopup(run, card, wallet, input.topup.amount, input.topup.method, input.note);
+      if (fee > 0) await writeLedger(run, card, { purse: CASH_PURSE, type: "card_fee", amount: 0, balanceAfter: 0, collected: feeCollected, ...paidBy(input.feeMethod!, feeCollected), note: input.note, bookingId: card.bookingId });
+      if (input.topup) {
+        const by = paidBy(input.topup.method, topupCollected);
+        await applyTopup(run, card, wallet, input.topup.amount, by.method, input.note, by.cashPart);
+      }
       if (input.loadCredits?.length) card = await applyCreditLoad(run, card, input.loadCredits);
-      await writeOpsEvent(run, "card_issued", { cardId: card.id, bookingId: card.bookingId }, { uid: card.uid, fee, feeCollected, feeMethod: fee > 0 ? input.feeMethod ?? null : null, topup: input.topup ? r2(input.topup.amount) : 0, note: input.note || null, requestId: run.requestId });
+      await writeOpsEvent(run, "card_issued", { cardId: card.id, bookingId: card.bookingId }, { uid: card.uid, fee, feeCollected, feeMethod: fee > 0 ? input.feeMethod ?? null : null, ...(input.cashPart != null ? { cashPart: input.cashPart } : {}), topup: input.topup ? r2(input.topup.amount) : 0, note: input.note || null, requestId: run.requestId });
       return cardView(ctx, card, now);
     }),
   );
@@ -376,7 +393,7 @@ export async function topupCard(ctx: OpsContext, uid: string, input: z.infer<typ
     if (!wallet.enabled) throw opsError("wallet_disabled", "Tap cards aren't switched on for this event");
     const card = await loadCard(ctx, uid);
     await assertCardUsable(card);
-    await applyTopup(run, card, wallet, input.amount, input.method, input.note);
+    await applyTopup(run, card, wallet, input.amount, input.method, input.note, input.cashPart);
     return cardView(ctx, card, now);
   });
 }

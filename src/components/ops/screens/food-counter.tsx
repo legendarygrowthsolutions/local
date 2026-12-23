@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BadgeCheck, Camera, CameraOff, Percent, Printer, Search, ShoppingBasket, UserRound, X } from "lucide-react";
-import type { FoodPayMethod, ManualDiscount, OpsFoodBill, OpsFoodGuest } from "@/contracts/festival";
+import type { ManualDiscount, OpsFoodBill, OpsFoodGuest } from "@/contracts/festival";
 import { bookingCodeFromQr, useQrCamera, type CameraState } from "@/components/host/use-qr-camera";
 import { Button } from "@/components/ui/button";
 import { describeOpsError, opsFetch, type OpsApiError } from "@/lib/ops/api";
@@ -19,7 +19,7 @@ import { priceCounterBill } from "@/lib/festival/counter-bill";
 import { gstRateLabel } from "@/lib/festival/gst";
 import { cn } from "@/lib/utils";
 import { kotJobsOf, useKotPrinter } from "../kot";
-import { BigStepper, Card, ErrorNote, Field, fieldCls, KeyButton, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry } from "../ui";
+import { BigStepper, Card, ErrorNote, Field, fieldCls, KeyButton, MemberTags, MethodPicker, methodLabel, PanelButton, PayBlocked, PriceChangeNotice, ResultPanel, rupees, SectionTitle, signal, UnsureRetry, paidWords, usePayment } from "../ui";
 
 const ALL = "all";
 /** What to tell the cashier when the camera can't be used; null while it is off or working. */
@@ -61,7 +61,7 @@ export function FoodCounterScreen() {
   const [manualValue, setManualValue] = useState("");
   const [manualNote, setManualNote] = useState("");
   const [remark, setRemark] = useState("");
-  const [method, setMethod] = useState<FoodPayMethod>("cash");
+  const payment = usePayment();
   const [done, setDone] = useState<OpsFoodBill | null>(null);
   const [failed, setFailed] = useState<OpsApiError | null>(null);
   const bill = useOpsAction<OpsFoodBill>();
@@ -102,6 +102,7 @@ export function FoodCounterScreen() {
   const manualIncomplete = manualOn && manualNum > 0 && manualNote.trim().length < 2;
   const memberRules = state.discounts.filter((r) => r.active && r.target === "stall" && r.audience === "tag");
   const note = remark.trim();
+  const splitTodo = payment.problem(priced.total);
   const blocked = !canPay || cart.changes.length > 0 || bill.busy;
 
   const startOver = () => {
@@ -112,7 +113,7 @@ export function FoodCounterScreen() {
     setManualValue("");
     setManualNote("");
     setRemark("");
-    setMethod("cash");
+    payment.reset();
     setSearch("");
     setDone(null);
     setFailed(null);
@@ -129,7 +130,7 @@ export function FoodCounterScreen() {
   };
 
   const pay = () => {
-    if (!booth || cart.isEmpty || blocked || manualIncomplete) return;
+    if (!booth || cart.isEmpty || blocked || manualIncomplete || splitTodo) return;
     setFailed(null);
     bill.run(
       path("food", "bills"),
@@ -140,7 +141,7 @@ export function FoodCounterScreen() {
         ...(guest?.bookingId ? { bookingId: guest.bookingId } : {}),
         ...(guest?.name ? { guestName: guest.name } : {}),
         ...(manual ? { manual } : {}),
-        method,
+        ...payment.paid(priced.total),
         ...(note ? { note } : {}),
         expectedTotal: priced.total,
         version: state.version,
@@ -199,7 +200,7 @@ export function FoodCounterScreen() {
     return (
       <div className="mx-auto flex max-w-md flex-col gap-4">
         {kot.node}
-        <ResultPanel tone="ok" title={`Bill #${done.billNo}`} sub={`${methodLabel(done.method)} · ${done.guestName ?? "walk-in"}`} big={rupees(done.total)}>
+        <ResultPanel tone="ok" title={`Bill #${done.billNo}`} sub={`${done.method === "split" ? paidWords(done, done.total) : methodLabel(done.method)} · ${done.guestName ?? "walk-in"}`} big={rupees(done.total)}>
           <MemberTags tags={done.memberTags} onDark />
           {done.discount > 0 && <p className="text-base font-semibold">Discount given: {rupees(done.discount)}</p>}
           <ul className="flex flex-col gap-1.5 rounded-2xl bg-white/15 p-3 text-base">
@@ -390,15 +391,15 @@ export function FoodCounterScreen() {
         )}
 
         <Field label="Remark (optional)" value={remark} onChange={(e) => setRemark(e.target.value.slice(0, 200))} placeholder="e.g. less spicy, table 4" maxLength={200} autoComplete="off" enterKeyHint="done" />
-        {!cart.isEmpty && <MethodPicker value={method} onChange={(m) => m !== "complimentary" && setMethod(m)} label="Paid by" />}
+        {!cart.isEmpty && <MethodPicker pay={payment} total={priced.total} label="Paid by" />}
 
         <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 border-t border-line bg-surface p-3 lg:static lg:border-0 lg:bg-transparent lg:p-0">
           <PayBlocked />
           {manualIncomplete && <p className="text-sm font-semibold text-warn">Say why the discount is given.</p>}
-          {!cart.isEmpty && priced.total > 0 && <p className="text-sm text-muted lg:text-center">Take {rupees(priced.total)} by {methodLabel(method).toLowerCase()} first, then make the bill.</p>}
+          {!cart.isEmpty && priced.total > 0 && <p className="text-sm text-muted lg:text-center">{splitTodo ? "Fill in the cash and UPI amounts, take the money" : payment.method === "split" ? `Take ${paidWords(payment.paid(priced.total), priced.total)}` : `Take ${rupees(priced.total)} by ${paidWords(payment, priced.total)}`} first, then make the bill.</p>}
           <div className="flex items-center gap-3">
             {!cart.isEmpty && <KeyButton variant="secondary" size="lg" className="shrink-0" shortcut="Delete" shortcutLabel="Clear the order" onClick={startOver}>Clear</KeyButton>}
-            <KeyButton size="lg" block className="h-16 min-w-0 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} disabled={cart.isEmpty || blocked || manualIncomplete} loading={bill.pending} onClick={pay}>
+            <KeyButton size="lg" block className="h-16 min-w-0 text-xl" shortcut={cart.isEmpty ? undefined : "Enter"} disabled={cart.isEmpty || blocked || manualIncomplete || !!splitTodo} loading={bill.pending} onClick={pay}>
               {cart.isEmpty ? "Add items" : priced.total > 0 ? `Make bill · ${rupees(priced.total)}` : "Make bill · free"}
             </KeyButton>
           </div>

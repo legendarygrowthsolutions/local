@@ -67,6 +67,25 @@ describe("host-recorded bookings", () => {
     expect(await err(settleDue(owner, b.id, { method: "cash" }))).toMatchObject({ status: 409 });
   });
 
+  it("part cash, part UPI: two payments on the booking, both amounts shown, and each counted under its own method", async () => {
+    const owner = await ctxFor("u_venue");
+    const { resourceId } = await makeVenue("opssplit");
+    const items = (h: number) => ({ kind: "venue" as const, resourceId, date: day(1), startMins: h * 60, endMins: h * 60 + 60 });
+    const customer = { name: "Half Half", phone: "9000000077" };
+    const b = await createHostBooking(owner, { items: items(10), customer, paymentMethod: "split", cashPart: 400, notify: false });
+    expect(b).toMatchObject({ paymentMethod: "split", cashPart: 400, amountDue: 0 });
+    expect((await repo.payments.listByBooking(b.id)).map((p) => [p.method, p.amount]).sort()).toEqual([["cash", 400], ["upi", 200]]);
+    expect((await hostBookingDetail(owner, b.id)).cashPart).toBe(400);
+    for (const cashPart of [undefined, 0, 600, 700]) expect(await err(createHostBooking(owner, { items: items(12), customer, paymentMethod: "split", cashPart, notify: false }))).toMatchObject({ status: 400 });
+
+    // What was due, collected both ways.
+    const later = await createHostBooking(owner, { items: items(14), customer, paymentMethod: "pay_later", notify: false });
+    expect(await settleDue(owner, later.id, { method: "split", cashPart: 100 })).toMatchObject({ amount: 600 });
+    expect((await repo.payments.listByBooking(later.id)).map((p) => [p.method, p.amount]).sort()).toEqual([["cash", 100], ["upi", 500]]);
+    const r = await hostReport(owner, "custom", { from: day(1), to: day(1), target: "v_bt_opssplit" });
+    expect(Object.fromEntries(r.methods.map((m) => [m.method, m.gross]))).toEqual({ cash: 500, upi: 700 });
+  });
+
   it("rejects taken slots, past times, disallowed methods and price overrides by managers", async () => {
     const owner = await ctxFor("u_venue");
     const manager = await ctxFor("u_manager");

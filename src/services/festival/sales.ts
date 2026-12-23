@@ -2,6 +2,8 @@ import "server-only";
 import type { z } from "zod";
 import type { Booking, BookingItem, Booth, JourneyTemplate, Listing, OpsSellResult, OpsSellSchema, PriceBreakdown, User } from "@/contracts";
 import { repo } from "@/repositories";
+import { moneyParts } from "@/lib/split-payment";
+import { checkedCash } from "../split";
 import { newId, randomCode } from "@/lib/crypto";
 import { bestDiscount, counterRules } from "@/lib/discounts/engine";
 import { passAdmits, priceFestivalCart, type HeldEntry } from "@/lib/festival/cart";
@@ -154,6 +156,8 @@ export async function counterSale(ctx: OpsContext, input: z.infer<typeof OpsSell
       throw opsError("discount_applies", `${discount.name}: ₹${discount.amount} off. New total ₹${total}.`, { discount, listed: r2(lines.subtotal), was: openTotal, total, memberTags: await tagLabelsFor(ctx, buyerPhone) });
     if (!sameMoney(input.expectedTotal, total) && !(comp && sameMoney(input.expectedTotal, lines.subtotal))) throw await staleCatalog(ctx, now, "The total changed. Check the new total and confirm again.");
 
+    const cashPart = checkedCash(input.method, input.cashPart, total);
+
     const code = "LCL" + randomCode(6);
     const name = input.customer?.name || existing?.attendee?.name || (shared ? "" : user.name ?? "") || "Walk-in";
     const phone = input.customer?.phone || existing?.attendee?.phone || (shared ? "" : user.phone);
@@ -179,12 +183,13 @@ export async function counterSale(ctx: OpsContext, input: z.infer<typeof OpsSell
       paymentRef: null,
       source: "host",
       paymentMethod: input.method,
+      cashPart,
       amountDue: 0,
       notes: input.note || null,
       createdBy: ctx.user.id,
     });
-    if (!comp && total > 0) await repo.payments.insert({ id: newId("pay"), bookingId: booking.id, provider: "offline", method: input.method, status: "success", amount: total, ref: "", createdAt: now.toISOString() });
-    await repo.bookingEvents.insert({ id: newId("be"), bookingId: booking.id, kind: "created", actorUserId: ctx.user.id, actorRole: "host", data: { source: "host", channel: "counter", paymentMethod: input.method, price: total, boothId: run.boothId }, createdAt: now.toISOString() });
+    if (!comp && total > 0) for (const p of moneyParts(input.method, cashPart, total)) await repo.payments.insert({ id: newId("pay"), bookingId: booking.id, provider: "offline", method: p.method, status: "success", amount: p.amount, ref: "", createdAt: now.toISOString() });
+    await repo.bookingEvents.insert({ id: newId("be"), bookingId: booking.id, kind: "created", actorUserId: ctx.user.id, actorRole: "host", data: { source: "host", channel: "counter", paymentMethod: input.method, ...(cashPart === null ? {} : { cashPart }), price: total, boothId: run.boothId }, createdAt: now.toISOString() });
 
     const entitlements = await ensureEntitlements(booking.id);
     let card = input.cardUid ? await repo.festival.cards.byUid(listingId, input.cardUid) : null;
@@ -204,6 +209,7 @@ export async function counterSale(ctx: OpsContext, input: z.infer<typeof OpsSell
       value: r2(lines.subtotal),
       discount: !comp && discount ? { name: discount.name, amount: discount.amount } : null,
       method: input.method,
+      ...(cashPart === null ? {} : { cashPart }),
       day: opsDay(now),
       items: lines.items.map((i) => ({ name: i.label, qty: i.qty, unitPrice: i.unitPrice })),
       note: input.note || null,

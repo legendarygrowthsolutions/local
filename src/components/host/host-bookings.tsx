@@ -49,7 +49,7 @@ export function HostBookings({ access, settings, fixedTarget, importHref }: { ac
   const exportCsv = () => {
     if (!data) return;
     const head = ["Code", "Name", "Phone", "Listing", "Items", "Starts", "Status", "Source", "Payment", ...(money ? ["Amount", "Due"] : []), "Tags"];
-    const lines = data.items.map((b) => [b.code, b.customer, b.phone, b.title, b.label, b.startsAt, b.status, b.source, b.paymentMethod ?? "", ...(money ? [String(b.amount ?? ""), String(b.amountDue ?? "")] : []), (b.memberTags ?? []).join(", ")]);
+    const lines = data.items.map((b) => [b.code, b.customer, b.phone, b.title, b.label, b.startsAt, b.status, b.source, b.paymentMethod === "split" ? "cash + upi" : b.paymentMethod ?? "", ...(money ? [String(b.amount ?? ""), String(b.amountDue ?? "")] : []), (b.memberTags ?? []).join(", ")]);
     const csv = [head, ...lines].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -217,7 +217,7 @@ function MarkPaidButton({ id, customer }: { id: string; customer: string }) {
       loading={m.isPending}
       onClick={(e) => {
         e.stopPropagation();
-        m.mutate("cash", { onSuccess: (r) => toast.success(`${formatINR(r.amount)} collected from ${customer}`), onError: (e) => toast.error(e.message) });
+        m.mutate({ method: "cash" }, { onSuccess: (r) => toast.success(`${formatINR(r.amount)} collected from ${customer}`), onError: (e) => toast.error(e.message) });
       }}
     >
       Mark paid

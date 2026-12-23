@@ -1,6 +1,8 @@
 import "server-only";
 import { isPayAtVenue, NO_SHOW_LIMIT, type AddChargeInput, type Booking, type BookingItem, type BulkScheduleInput, type ExtendBookingInput, type HostBookingInput, type HostRescheduleSchema, type Listing, type PaymentMethod, type PriceBreakdown, type Venue } from "@/contracts";
 import type { z } from "zod";
+import { moneyParts, SPLIT, splitWords, withSplit } from "@/lib/split-payment";
+import { checkedCash } from "./split";
 import { repo } from "@/repositories";
 import type { BookingEvent, NotificationRecord } from "@/repositories/types";
 import { newId, randomCode } from "@/lib/crypto";
@@ -76,9 +78,27 @@ export async function guestAccount(ctx: HostContext, customer: { name: string; p
   return (await repo.users.byPhone(phone)) ?? repo.users.insert({ id: newId("u"), phone, name: `Walk-in guests · ${ctx.host.brandName}`, gender: null, dob: null, cityId: ctx.host.cityId, interests: [], role: "user", saved: [], following: [], createdAt: new Date().toISOString() });
 }
 
-async function recordOfflinePayment(bookingId: string, method: Exclude<PaymentMethod, "online" | "pay_later">, amount: number, now: Date) {
-  if (amount <= 0) return;
-  await repo.payments.insert({ id: newId("pay"), bookingId, provider: "offline", method, status: "success", amount: r2(amount), ref: "", createdAt: now.toISOString() });
+/** Money taken by the team. Part cash, part UPI is two payments, one each, so every payment row has one method. Returns the cash part of a split. */
+async function recordOfflinePayment(bookingId: string, method: Exclude<PaymentMethod, "online" | "pay_later">, cashPart: number | undefined, amount: number, now: Date) {
+  const cash = checkedCash(method, cashPart, amount);
+  if (amount <= 0) return cash;
+  for (const p of moneyParts(method, cash, r2(amount))) await repo.payments.insert({ id: newId("pay"), bookingId, provider: "offline", method: p.method, status: "success", amount: p.amount, ref: "", createdAt: now.toISOString() });
+  return cash;
+}
+
+/**
+ * What a booking's payment method becomes once more money is recorded on it (call after `recordOfflinePayment`).
+ * `settled`: this payment paid off everything that was due. Cash one time and UPI another is a split too, read from the
+ * payments themselves.
+ */
+async function methodAfter(b: Booking, method: PaymentMethod, settled: boolean): Promise<Partial<Booking>> {
+  const atVenue = !b.paymentRef && ["cash", "upi", "split"].includes(b.paymentMethod ?? "");
+  if (!settled && !(atVenue && (method === "split" || b.paymentMethod === "split"))) return {};
+  const taken = (await repo.payments.listByBooking(b.id)).filter((p) => p.provider === "offline" && p.status === "success");
+  const sum = (m: string) => r2(taken.filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0));
+  const cash = sum("cash");
+  if (cash > 0 && sum("upi") > 0 && (method === "split" || b.paymentMethod === "split" || sum("card") === 0)) return { paymentMethod: "split", cashPart: cash };
+  return { paymentMethod: method, cashPart: null };
 }
 
 const event = (bookingId: string, kind: BookingEvent["kind"], ctx: HostContext, data: Record<string, unknown>, now: Date) =>
@@ -87,7 +107,8 @@ const event = (bookingId: string, kind: BookingEvent["kind"], ctx: HostContext, 
 function assertMethodAllowed(ctx: HostContext, method: PaymentMethod) {
   const s = hostSettings(ctx.host);
   if (!s.hostBookings.enabled) throw forbidden("Recording bookings from the console is switched off in your settings");
-  if (!s.hostBookings.methods.includes(method as Exclude<PaymentMethod, "online">)) throw badRequest(`"${method}" isn't an allowed payment method in your settings`);
+  const allowed: readonly string[] = withSplit(s.hostBookings.methods);
+  if (!allowed.includes(method)) throw badRequest(`"${method}" isn't an allowed payment method in your settings`);
 }
 
 /** The date window a host may book into. Hosts see the whole day, so the public window doesn't apply. */
@@ -149,7 +170,10 @@ export async function createHostBooking(ctx: HostContext, input: HostBookingInpu
       const items = lines.items.map((i) => ({ ...i, unitPrice: r2(i.unitPrice * factor) }));
       b = await repo.bookings.insert({ ...base, kind: "listing", listingId: listing.id, venueId: null, cityId: listing.cityId, title: listing.title, venueName: listing.venueName ?? "Venue to be shared", status: "confirmed", items, price: hostPrice(subtotal), startsAt: lines.startsAt, endsAt: lines.endsAt, amountDue: input.paymentMethod === "pay_later" ? subtotal : 0 });
     }
-    if (input.paymentMethod !== "pay_later" && input.paymentMethod !== "complimentary") await recordOfflinePayment(b.id, input.paymentMethod, b.price.total, now);
+    if (input.paymentMethod !== "pay_later" && input.paymentMethod !== "complimentary") {
+      const cashPart = await recordOfflinePayment(b.id, input.paymentMethod, input.cashPart, b.price.total, now);
+      if (cashPart !== null) b = (await repo.bookings.update(b.id, { cashPart }))!;
+    }
     await event(b.id, "created", ctx, { source: "host", paymentMethod: input.paymentMethod, price: b.price.total }, now);
     return b;
   });
@@ -264,7 +288,10 @@ export async function bulkSchedule(ctx: HostContext, input: BulkScheduleInput, n
           createdBy: ctx.user.id,
           groupId,
         });
-        if (input.paymentMethod !== "pay_later" && input.paymentMethod !== "complimentary") await recordOfflinePayment(b.id, input.paymentMethod!, b.price.total, now);
+        if (input.paymentMethod !== "pay_later" && input.paymentMethod !== "complimentary") {
+          const cashPart = await recordOfflinePayment(b.id, input.paymentMethod!, input.cashPart, b.price.total, now);
+          if (cashPart !== null) await repo.bookings.update(b.id, { cashPart });
+        }
         await event(b.id, "created", ctx, { source: "host", bulk: true, groupId, paymentMethod: input.paymentMethod, price: b.price.total }, now);
         result.bookingIds.push(b.id);
         result.created++;
@@ -319,9 +346,9 @@ export async function extendBooking(ctx: HostContext, id: string, input: ExtendB
     const add = priceOverride(ctx, input.price, line.subtotal);
     const startMins = fromISO(court.startsAt!).mins;
     const items = b.items.map((i) => (i === court ? { ...i, endsAt: line.endsAt, label: courtLabel(resource, startMins, input.endMins), unitPrice: r2(i.unitPrice + add) } : i));
-    const updated = (await repo.bookings.update(b.id, { ...nextLines(b, items, add, input.collect ? 0 : add), endsAt: line.endsAt }))!;
-    if (input.collect) await recordOfflinePayment(b.id, input.collect.method, add, now);
-    const ev = { from: court.endsAt, to: line.endsAt, amount: add, collected: input.collect?.method ?? null };
+    const cashPart = input.collect ? await recordOfflinePayment(b.id, input.collect.method, input.collect.cashPart, add, now) : null;
+    const updated = (await repo.bookings.update(b.id, { ...nextLines(b, items, add, input.collect ? 0 : add), endsAt: line.endsAt, ...(input.collect ? await methodAfter(b, input.collect.method, false) : {}) }))!;
+    const ev = { from: court.endsAt, to: line.endsAt, amount: add, collected: input.collect?.method ?? null, ...(cashPart === null ? {} : { cashPart }) };
     await event(b.id, "extended", ctx, ev, now);
     return { booking: updated, added: add, to: line.endsAt };
   });
@@ -353,9 +380,9 @@ export async function addCharge(ctx: HostContext, id: string, input: AddChargeIn
     if (!label) throw badRequest("Name the charge");
     const amount = r2(unit * input.qty);
     const item: BookingItem = { ticketTypeId: null, sessionId: null, resourceId: null, startsAt: null, endsAt: null, label, qty: input.qty, unitPrice: unit };
-    const updated = (await repo.bookings.update(b.id, nextLines(b, [...b.items, item], amount, input.collect ? 0 : amount)))!;
-    if (input.collect) await recordOfflinePayment(b.id, input.collect.method, amount, now);
-    await event(b.id, "charge_added", ctx, { label, qty: input.qty, unitPrice: unit, amount, collected: input.collect?.method ?? null, extraId: input.extraId ?? null }, now);
+    const cashPart = input.collect ? await recordOfflinePayment(b.id, input.collect.method, input.collect.cashPart, amount, now) : null;
+    const updated = (await repo.bookings.update(b.id, { ...nextLines(b, [...b.items, item], amount, input.collect ? 0 : amount), ...(input.collect ? await methodAfter(b, input.collect.method, false) : {}) }))!;
+    await event(b.id, "charge_added", ctx, { label, qty: input.qty, unitPrice: unit, amount, collected: input.collect?.method ?? null, ...(cashPart === null ? {} : { cashPart }), extraId: input.extraId ?? null }, now);
     return { booking: updated, amount, label };
   });
   if (input.notify) queueNotification(id, "updated", { actor: "host", dedupe: `charge:${result.booking.items.length}`, change: `${result.label} added` });
@@ -382,7 +409,7 @@ export async function removeCharge(ctx: HostContext, id: string, line: number, n
   });
 }
 
-export async function settleDue(ctx: HostContext, id: string, input: { method: Exclude<PaymentMethod, "online" | "pay_later">; amount?: number }, now = new Date()) {
+export async function settleDue(ctx: HostContext, id: string, input: { method: Exclude<PaymentMethod, "online" | "pay_later">; cashPart?: number; amount?: number }, now = new Date()) {
   assertOperate(ctx);
   return repo.transaction(async () => {
     const b = await ownBooking(ctx, id);
@@ -395,11 +422,11 @@ export async function settleDue(ctx: HostContext, id: string, input: { method: E
     if (due <= 0) throw conflict("Nothing is due on this booking");
     const amount = r2(input.amount ?? due);
     if (amount <= 0 || amount > due + 0.005) throw badRequest(`Enter an amount up to ${due}`);
-    await recordOfflinePayment(b.id, input.method, amount, now);
+    const cashPart = await recordOfflinePayment(b.id, input.method, input.cashPart, amount, now);
     // Once fully collected, the booking records how the money actually came in (pay-later and pay-at-venue start as a promise).
     const settledInFull = amount >= due - 0.005 && (b.paymentMethod === "pay_later" || isPayAtVenue(b));
-    const updated = (await repo.bookings.update(b.id, { amountDue: r2(due - amount), paymentMethod: settledInFull ? input.method : b.paymentMethod }))!;
-    await event(b.id, "settled", ctx, { method: input.method, amount, remaining: updated.amountDue }, now);
+    const updated = (await repo.bookings.update(b.id, { amountDue: r2(due - amount), ...(await methodAfter(b, input.method, settledInFull)) }))!;
+    await event(b.id, "settled", ctx, { method: input.method, ...(cashPart === null ? {} : { cashPart }), amount, remaining: updated.amountDue }, now);
     return { booking: updated, amount };
   });
 }
@@ -409,12 +436,12 @@ export async function settleDue(ctx: HostContext, id: string, input: { method: E
 // ---------------------------------------------------------------------------
 
 /** The guest paid at the desk: the whole amount due, in one go. Any team member can do this. */
-export async function markPaidAtVenue(ctx: HostContext, id: string, method: (typeof import("@/contracts").OFFLINE_METHODS)[number] = "cash", now = new Date()) {
+export async function markPaidAtVenue(ctx: HostContext, id: string, method: (typeof import("@/contracts").OFFLINE_METHODS)[number] = "cash", now = new Date(), cashPart?: number) {
   assertOperate(ctx);
   const b = await ownBooking(ctx, id);
   if (!isPayAtVenue(b)) throw badRequest("This booking wasn't a pay-at-venue booking");
   if (!["confirmed", "checked_in"].includes(b.status)) throw conflict("This booking can't be marked as paid");
-  return settleDue(ctx, id, { method }, now);
+  return settleDue(ctx, id, { method, cashPart }, now);
 }
 
 /** Lifetime no-shows for the guest who holds this booking (across every host). */
@@ -536,6 +563,8 @@ export interface HostBookingDetail {
   price: PriceBreakdown | null;
   amountDue: number | null;
   paymentMethod: PaymentMethod | null;
+  /** Paid part cash, part UPI: the cash. */
+  cashPart: number | null;
   paymentRef: string | null;
   online: boolean;
   notes: string | null;
@@ -558,21 +587,24 @@ export interface HostBookingDetail {
   hostCancelRefundPct: 0 | 50 | 100;
 }
 
+/** A payment method inside a sentence. */
+const how = (m: unknown) => (m === SPLIT ? "cash and UPI" : String(m ?? "").replace("_", " "));
+
 const summarise = (e: BookingEvent, now: Date): string => {
   const d = e.data as Record<string, string | number | null | boolean>;
   switch (e.kind) {
     case "created":
       if (d.source === "import")
         return `Imported from ${d.fileName || "a sheet"}${d.line ? ` (line ${d.line})` : ""}${d.soldVia ? ` · sold on ${d.soldVia}` : ""}${d.reference ? ` · ref ${d.reference}` : ""}`;
-      return d.bulk ? "Recorded in a bulk booking" : `Recorded at the venue (${String(d.paymentMethod ?? "").replace("_", " ")})`;
+      return d.bulk ? "Recorded in a bulk booking" : `Recorded at the venue (${how(d.paymentMethod)})`;
     case "extended":
-      return `Extended to ${formatWhen(String(d.to), now).split(" · ")[1]}${d.collected ? `, ${d.collected} collected` : ", added to amount due"}`;
+      return `Extended to ${formatWhen(String(d.to), now).split(" · ")[1]}${d.collected ? `, ${how(d.collected)} collected` : ", added to amount due"}`;
     case "charge_added":
-      return `${d.label} added${d.collected ? ` (${d.collected} collected)` : ""}`;
+      return `${d.label} added${d.collected ? ` (${how(d.collected)} collected)` : ""}`;
     case "charge_removed":
       return `${d.label} removed`;
     case "settled":
-      return `Collected ₹${d.amount} by ${String(d.method).toUpperCase()}`;
+      return d.method === SPLIT ? `Collected ${splitWords(d.cashPart as number, d.amount as number)}` : `Collected ₹${d.amount} by ${String(d.method).toUpperCase()}`;
     case "rescheduled":
       return `Moved from ${formatWhen(String(d.from), now)} to ${formatWhen(String(d.to), now)}`;
     case "cancelled":
@@ -623,6 +655,7 @@ export async function hostBookingDetail(ctx: HostContext, id: string, now = new 
     price: can(ctx, "money") ? b.price : null,
     amountDue: money(b.amountDue ?? 0),
     paymentMethod: b.paymentMethod ?? (b.paymentRef ? "online" : null),
+    cashPart: b.paymentMethod === "split" && b.cashPart != null ? money(b.cashPart) : null,
     paymentRef: can(ctx, "money") ? b.paymentRef : null,
     online: !!b.paymentRef,
     notes: b.notes ?? null,

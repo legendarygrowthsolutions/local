@@ -146,7 +146,7 @@ export async function sellAddon(ctx: OpsContext, input: z.infer<typeof OpsAddonS
     if (!today) throw opsError("not_valid_today", "The event isn't on today, so nothing can be sold here");
     const ticket = (await repo.listings.ticketTypes([listingId])).find((t) => t.kind === "addon" && (t.itemKey ?? t.id) === booth.itemKey && t.sessionId === today.id);
     if (!ticket) throw opsError("wrong_booth", `${booth.name} has nothing on sale for ${today.label}. Send the guest to the box office.`);
-    const sale = await counterSale(ctx, { boothId: booth.id, bookingId: input.bookingId ?? null, customer: input.bookingId ? undefined : input.customer, lines: [{ ticketTypeId: ticket.id, qty: input.qty }], method: input.method, expectedTotal: input.expectedTotal, version: input.version, idempotencyKey: input.idempotencyKey }, account, now, { atStall: true });
+    const sale = await counterSale(ctx, { boothId: booth.id, bookingId: input.bookingId ?? null, customer: input.bookingId ? undefined : input.customer, lines: [{ ticketTypeId: ticket.id, qty: input.qty }], method: input.method, cashPart: input.cashPart, expectedTotal: input.expectedTotal, version: input.version, idempotencyKey: input.idempotencyKey }, account, now, { atStall: true });
     // Use what was just sold: the new booking's own units, so nothing else the guest holds is touched.
     let left = input.qty;
     for (const e of (await repo.festival.entitlements.byBooking(sale.bookingId)).filter((x) => x.kind === "addon" && x.itemKey === booth.itemKey)) {
@@ -158,6 +158,6 @@ export async function sellAddon(ctx: OpsContext, input: z.infer<typeof OpsAddonS
     }
     if (left > 0) throw new ServiceError(409, "conflict", "That sale couldn't be used. Try again.");
     const view = await guestView(ctx, { bookingId: sale.bookingId }, now);
-    return { sale: { code: sale.code, total: sale.total, method: input.method }, taken: { qty: input.qty, label: booth.name }, guest: await guestAt(booth, view ?? sale.booking, now) };
+    return { sale: { code: sale.code, total: sale.total, method: input.method, ...(input.method === "split" ? { cashPart: input.cashPart } : {}) }, taken: { qty: input.qty, label: booth.name }, guest: await guestAt(booth, view ?? sale.booking, now) };
   });
 }

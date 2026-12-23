@@ -18,7 +18,7 @@ import { LinkPanel, type LinkDone } from "../boxoffice/link";
 import { CardNow, FindStep, GuestSummary, StepBar, type Step } from "../boxoffice/parts";
 import { SalePanel, type SaleDone } from "../boxoffice/sale";
 import { useReceiptPrinter, type ReceiptJob } from "../receipt";
-import { Card, GuestStrip, KeyButton, methodLabel, PanelButton, ResultPanel, rupees } from "../ui";
+import { Card, GuestStrip, KeyButton, paidWords, PanelButton, ResultPanel, rupees, collectWords } from "../ui";
 
 type At = Step | "linked";
 const LINKED_TITLE: Record<LinkDone["kind"], string> = { issued: "Card issued", loaded: "On the card", topped: "Money added", viewed: "The card as it is" };
@@ -162,12 +162,13 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
       lines: d.lines,
       discount: d.discount,
       total: d.result.total,
-      method: d.method,
+      method: d.paid.method,
+      cashPart: d.paid.cashPart,
       note: d.note,
     });
     // What they bought went straight onto their card (a guest with no number): show the card.
     if (d.result.card) {
-      setLinked({ card: d.result.card, kind: "loaded", collected: 0, method: null, lines: [], note: null });
+      setLinked({ card: d.result.card, kind: "loaded", collected: 0, paid: null, lines: [], note: null });
       return setAt("linked");
     }
     if (canLink && loadable(g, state.entryMode).length > 0) return openLink();
@@ -194,7 +195,8 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
         guest: { name: d.card.card.holderName ?? guest?.name ?? null, phone: guest?.phone || d.card.card.holderPhone || null, cardUid: d.card.card.uid },
         lines: d.lines,
         total: d.collected,
-        method: d.method,
+        method: d.paid?.method ?? null,
+        cashPart: d.paid?.cashPart,
         balanceAfter: d.card.cash,
         note: d.note,
       });
@@ -214,7 +216,7 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
   const soldBanner = sold && (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-free-tint px-4 py-3 text-free">
       <p className="min-w-0 text-base font-semibold">
-        Sold {sold.result.total > 0 ? `${rupees(sold.result.total)} · ${methodLabel(sold.method).toLowerCase()}` : "free"} · booking <span className="font-mono">{sold.result.code}</span>
+        Sold {sold.result.total > 0 ? `${rupees(sold.result.total)} · ${paidWords(sold.paid, sold.result.total)}` : "free"} · booking <span className="font-mono">{sold.result.code}</span>
       </p>
       {at !== "linked" && cards && printButton}
     </div>
@@ -313,7 +315,7 @@ export function BoxOfficeScreen({ guest: initialGuest, query }: { guest?: OpsBoo
           {soldBanner}
           <ResultPanel tone="ok" title={LINKED_TITLE[linked.kind]} sub={guest ? `${guest.name} · money on the card` : "Money on the card"} big={rupees(linked.card.cash)}>
             <CardNow card={linked.card} />
-            {linked.collected > 0 && linked.method && <p className="text-base font-semibold">Collected {rupees(linked.collected)} by {methodLabel(linked.method).toLowerCase()}</p>}
+            {linked.collected > 0 && linked.paid && <p className="text-base font-semibold">Collected {collectWords(linked.paid, linked.collected)}</p>}
             {cardReceipt && <PanelButton shortcut="p" onClick={() => receipts.print(cardReceipt)}><Printer className="size-5" /> Print card receipt</PanelButton>}
             {saleReceipt && <PanelButton shortcut="r" onClick={() => receipts.print(saleReceipt)}><Printer className="size-5" /> Print sale receipt</PanelButton>}
             {canLink && left > 0 && !refresh.isPending && <PanelButton shortcut="l" disabled={refresh.isPending} onClick={() => openLink()}>Tap another card for the rest ({left} left)</PanelButton>}

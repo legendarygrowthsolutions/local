@@ -1,5 +1,6 @@
 "use client";
 
+import { withSplit } from "@/lib/split-payment";
 import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,7 +9,7 @@ import { useBulkSchedule, type Schedule } from "@/lib/api/host-hooks";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { addDays, todayIST } from "@/lib/time";
-import { Field, METHOD_LABEL, Seg, Toggle, inputCls, timeOptions } from "./ops-ui";
+import { CashPartField, cashPartOf, Field, METHOD_LABEL, Seg, Toggle, inputCls, timeOptions } from "./ops-ui";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -26,12 +27,14 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [method, setMethod] = useState<Exclude<BulkScheduleInput["paymentMethod"], undefined>>(settings.hostBookings.methods[0] ?? "cash");
+  const [cash, setCash] = useState("");
   const [price, setPrice] = useState("");
   const [notify, setNotify] = useState(true);
   const run = useBulkSchedule();
   const canPrice = access.priceOverride;
   const times = timeOptions(0, 1440, 30);
-  const ready = resourceIds.length > 0 && endMins > startMins && to >= from && (action === "block" || (name.trim().length >= 2 && /^[6-9]\d{9}$/.test(phone)));
+  const split = cashPartOf(method, cash, canPrice && price !== "" ? Number(price) : null);
+  const ready = resourceIds.length > 0 && endMins > startMins && to >= from && (action === "block" || (name.trim().length >= 2 && /^[6-9]\d{9}$/.test(phone) && split.ok));
 
   const submit = () =>
     run.mutate(
@@ -47,6 +50,7 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { 
         reason: action === "block" ? reason : undefined,
         customer: action === "book" ? { name: name.trim(), phone } : undefined,
         paymentMethod: action === "book" ? method : undefined,
+        cashPart: action === "book" ? split.cashPart : undefined,
         price: action === "book" && canPrice && price !== "" ? Number(price) : undefined,
         notify,
       },
@@ -141,7 +145,8 @@ export function BulkSheet({ open, onOpenChange, schedule, settings, access }: { 
                 <input className={inputCls} inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} />
               </Field>
             </div>
-            <Seg label="Payment per slot" value={method} onChange={setMethod} options={settings.hostBookings.methods.map((m) => [m, METHOD_LABEL[m]] as [typeof m, string])} size="sm" />
+            <Seg label="Payment per slot" value={method} onChange={setMethod} options={withSplit(settings.hostBookings.methods).map((m) => [m, METHOD_LABEL[m]] as [typeof m, string])} size="sm" />
+            {method === "split" && <CashPartField value={cash} onChange={setCash} total={canPrice && price !== "" ? Number(price) : null} label="Cash part per slot ₹" />}
             {canPrice && method !== "complimentary" && (
               <Field label="Price per slot ₹" hint="Leave blank for the court's own price (peak included)">
                 <input type="number" min={0} className={inputCls} value={price} onChange={(e) => setPrice(e.target.value)} />

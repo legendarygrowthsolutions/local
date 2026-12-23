@@ -1,6 +1,7 @@
 import "server-only";
 import { parsePurse, type FestivalAuditRow, type LedgerEntry, type OpsEvent, type OpsHandoverRow, type Redemption } from "@/contracts";
 import { repo } from "@/repositories";
+import { moneyParts, splitWords } from "@/lib/split-payment";
 import { badRequest } from "../errors";
 import { entryItemKeys, opsDay } from "./config";
 import { opsBooth, type OpsContext } from "./ops-context";
@@ -15,7 +16,9 @@ import { opsNames } from "./wallet";
 
 const MONEY = ["cash", "upi", "card"] as const;
 type Money = (typeof MONEY)[number];
-const isMoney = (m: unknown): m is Money => (MONEY as readonly string[]).includes(m as string);
+type Paid = Money | "split";
+const isMoney = (m: unknown): m is Paid => m === "split" || (MONEY as readonly string[]).includes(m as string);
+const inWords = (method: string | null, cashPart: unknown, amount: number) => (method === "split" ? splitWords(typeof cashPart === "number" ? cashPart : null, amount) : method);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 
@@ -26,6 +29,7 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : null);
  * - `counterSales`: the counter-sale part of those three, for reference.
  * - `complimentary`: value given away (complimentary top-ups, and complimentary sales at their list price). Not money to hand over.
  * - `count`: how many of those transactions there were.
+ * Money paid part cash, part UPI counts in both columns, each with its part.
  * An operator without the `stats` permission sees only their own rows. `day` defaults to today.
  */
 export async function handover(ctx: OpsContext, day: string | null | undefined, now = new Date()): Promise<OpsHandoverRow[]> {
@@ -44,10 +48,13 @@ export async function handover(ctx: OpsContext, day: string | null | undefined, 
     if (!rows.has(key)) rows.set(key, { operatorId, operatorName: null, boothId, boothName: null, cash: 0, upi: 0, card: 0, complimentary: 0, counterSales: 0, count: 0 });
     return rows.get(key)!;
   };
+  const add = (r: OpsHandoverRow, method: Paid, cashPart: number | null | undefined, amount: number, sign: 1 | -1 = 1) => {
+    for (const p of moneyParts(method, cashPart, amount)) r[p.method] = r2(r[p.method] + sign * p.amount);
+  };
   for (const l of ledger) {
     if (l.collected > 0 && isMoney(l.method)) {
       const r = row(l.operatorId, l.boothId);
-      r[l.method] = r2(r[l.method] + l.collected);
+      add(r, l.method, l.cashPart, l.collected);
       r.count++;
     } else if (l.type === "comp_topup") {
       const r = row(l.operatorId, l.boothId);
@@ -60,21 +67,21 @@ export async function handover(ctx: OpsContext, day: string | null | undefined, 
     const r = row(s.operatorId, s.boothId);
     const total = num(s.data?.total);
     if (isMoney(s.data?.method)) {
-      r[s.data.method] = r2(r[s.data.method] + total);
+      add(r, s.data.method, num(s.data.cashPart), total);
       r.counterSales = r2(r.counterSales + total);
     } else r.complimentary = r2(r.complimentary + num(s.data?.value));
     r.count++;
   }
   // Food-counter bills: the money with whoever took it; a cancelled bill comes back out for whoever handed it back, on that day.
-  const food = (operatorId: string, boothId: string, method: Money, amount: number, made: boolean) => {
-    const r = row(operatorId, boothId);
-    r[method] = r2(r[method] + amount);
-    r.foodSales = r2((r.foodSales ?? 0) + amount);
+  const food = (operatorId: string, b: (typeof foodBills)[number], made: boolean) => {
+    const r = row(operatorId, b.boothId);
+    add(r, b.method, b.cashPart, b.total, made ? 1 : -1);
+    r.foodSales = r2((r.foodSales ?? 0) + (made ? b.total : -b.total));
     if (made) r.count++;
   };
   for (const b of foodBills) {
-    if (b.day === date && (!own || b.operatorId === own)) food(b.operatorId, b.boothId, b.method, b.total, true);
-    if (b.refund && b.refund.day === date && (!own || b.refund.operatorId === own)) food(b.refund.operatorId, b.boothId, b.method, -b.total, false);
+    if (b.day === date && (!own || b.operatorId === own)) food(b.operatorId, b, true);
+    if (b.refund && b.refund.day === date && (!own || b.refund.operatorId === own)) food(b.refund.operatorId, b, false);
   }
   const names = await opsNames(ctx, [...rows.values()].map((r) => r.operatorId));
   return [...rows.values()]
@@ -161,7 +168,7 @@ export async function recentActivity(ctx: OpsContext, opts: { boothId?: string |
       const day = entry ? l.items?.[0]?.name.split(" · ").slice(1).join(" · ") : "";
       return {
         id: l.id, at: l.createdAt, kind: l.type, summary: entry ? `${entry}${day ? ` · ${day}` : ""}` : `${l.orderNo != null ? `#${l.orderNo} · ` : ""}${LEDGER_WORDS[l.type]}${units}${what ? ` · ${what}` : ""}`, orderNo: l.orderNo,
-        amount: l.type === "card_fee" ? l.collected : money ? l.amount : null, method: l.method,
+        amount: l.type === "card_fee" ? l.collected : money ? l.amount : null, method: inWords(l.method, l.cashPart, l.collected),
         boothName: names.booth(l.boothId), operatorName: names.operator(l.operatorId), cardUid: uid(l.cardId), bookingCode: l.bookingId ? codes.get(l.bookingId) ?? null : null, note: l.note,
       };
     }
@@ -178,7 +185,7 @@ export async function recentActivity(ctx: OpsContext, opts: { boothId?: string |
     const what = sale ? itemList(e.data?.items as { name: string; qty: number }[] | undefined) : "";
     return {
       id: e.id, at: e.createdAt, kind: e.kind, summary: `${EVENT_WORDS[e.kind] ?? e.kind}${what ? ` · ${what}` : ""}`,
-      amount: sale ? num(e.data?.total) : null, method: sale ? str(e.data?.method) : null,
+      amount: sale ? num(e.data?.total) : null, method: sale ? inWords(str(e.data?.method), e.data?.cashPart, num(e.data?.total)) : null,
       boothName: names.booth(e.boothId), operatorName: names.operator(e.operatorId), cardUid: uid(e.cardId) ?? str(e.data?.uid), bookingCode: e.bookingId ? codes.get(e.bookingId) ?? null : str(e.data?.code), note: str(e.data?.note),
     };
   });

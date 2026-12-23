@@ -9,7 +9,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/pricing";
 import { addDays, formatDate, formatMins, formatWhen, todayIST } from "@/lib/time";
-import { Field, METHOD_LABEL, Seg, Toggle, inputCls } from "./ops-ui";
+import { CashPartField, cashPartOf, Field, METHOD_LABEL, Seg, Toggle, inputCls } from "./ops-ui";
+import { withSplit } from "@/lib/split-payment";
 import { cn } from "@/lib/utils";
 
 export interface RecordPreset {
@@ -43,6 +44,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [method, setMethod] = useState<HostBookingInput["paymentMethod"]>(settings.hostBookings.methods[0] ?? "cash");
+  const [cash, setCash] = useState("");
   const [price, setPrice] = useState("");
   const [notes, setNotes] = useState("");
   const [notify, setNotify] = useState(true);
@@ -65,6 +67,9 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
   const dates = Array.from({ length: Math.min(settings.hostBookings.advanceDays, 60) }, (_, i) => addDays(todayIST(), i));
   const endMins = startMins !== undefined ? startMins + slots * slotLen : undefined;
 
+  const total = canPrice && price !== "" ? Number(price) : computed;
+  const split = cashPartOf(method, cash, total);
+
   const submit = () => {
     const customer = { name: name.trim(), phone };
     const items: HostBookingInput["items"] =
@@ -72,7 +77,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
         ? { kind: "venue", resourceId: res!.resource.id, date, startMins: startMins!, endMins: endMins! }
         : { kind: "listing", listingId, sessionId: sessionId || null, tickets: Object.entries(tickets).filter(([, q]) => q > 0).map(([ticketTypeId, qty]) => ({ ticketTypeId, qty })) };
     create.mutate(
-      { items, customer, paymentMethod: method, price: canPrice && price !== "" ? Number(price) : undefined, notes: notes || undefined, notify },
+      { items, customer, paymentMethod: method, cashPart: split.cashPart, price: canPrice && price !== "" ? Number(price) : undefined, notes: notes || undefined, notify },
       {
         onSuccess: (r) => {
           toast.success(`Booked · ${r.booking.code}`);
@@ -80,6 +85,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
           setName("");
           setPhone("");
           setPrice("");
+          setCash("");
           setNotes("");
           setTickets({});
         },
@@ -87,7 +93,7 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
       },
     );
   };
-  const ready = name.trim().length >= 2 && /^[6-9]\d{9}$/.test(phone) && (kind === "venue" ? !!res && startMins !== undefined && chosenOk : !!listingId && Object.values(tickets).some((q) => q > 0));
+  const ready = split.ok && name.trim().length >= 2 && /^[6-9]\d{9}$/.test(phone) && (kind === "venue" ? !!res && startMins !== undefined && chosenOk : !!listingId && Object.values(tickets).some((q) => q > 0));
 
   return (
     <Sheet
@@ -198,7 +204,8 @@ function RecordForm({ open, onOpenChange, preset, settings, access, eventId }: {
             <input className={inputCls} inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="For their confirmation" />
           </Field>
         </div>
-        <Seg label="Payment" value={method} onChange={setMethod} options={settings.hostBookings.methods.map((m) => [m, METHOD_LABEL[m]] as [typeof m, string])} size="sm" />
+        <Seg label="Payment" value={method} onChange={setMethod} options={withSplit(settings.hostBookings.methods).map((m) => [m, METHOD_LABEL[m]] as [typeof m, string])} size="sm" />
+        {method === "split" && <CashPartField value={cash} onChange={setCash} total={total} />}
         {canPrice && method !== "complimentary" && (
           <Field label="Price ₹" hint={computed !== null ? `Slot price ${formatINR(computed)}. Leave blank to use it.` : undefined}>
             <input type="number" min={0} className={inputCls} value={price} onChange={(e) => setPrice(e.target.value)} placeholder={computed !== null ? String(computed) : ""} />

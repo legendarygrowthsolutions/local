@@ -17,9 +17,13 @@ import { Card, ErrorNote, Field, fieldCls, KeyButton, rupees, SectionTitle } fro
 type Draft = { id?: string; name: string; price: string };
 const digits = (v: string) => v.replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").slice(0, 6);
 
-/** The booth's own menu: whoever runs the stall adds items, changes prices and switches things off when they run out. */
+/**
+ * A food stall's menu. The stall's staff only switch items off when they run out and back on. Adding, renaming, pricing
+ * and removing are the organiser's (an event manager signed in here, or the host console); the server refuses them too.
+ */
 export function MenuScreen() {
-  const { booth, path, refresh, listingId } = useOps();
+  const { booth, path, refresh, listingId, state } = useOps();
+  const edits = state.me.isManager;
   const qc = useQueryClient();
   const key = ["ops", "menu", listingId, booth?.id ?? ""];
   const menu = useQuery({ queryKey: key, enabled: !!booth, queryFn: () => opsFetch<BoothItem[]>(path("booths", booth!.id, "items")), refetchOnMount: "always", staleTime: 0 });
@@ -29,7 +33,7 @@ export function MenuScreen() {
   const [removing, setRemoving] = useState<BoothItem | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!booth) return <ErrorNote error={new Error("Pick a food & drinks booth at the top to edit its menu.")} />;
+  if (!booth) return <ErrorNote error={new Error("Pick a food & drinks booth at the top to see its menu.")} />;
 
   /** Every change answers with the whole menu; prices on every device follow within seconds. */
   const send = async (url: string, init: { method?: string; body?: unknown }, done: string) => {
@@ -71,11 +75,11 @@ export function MenuScreen() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-medium leading-tight">{booth.name} menu</h1>
-          <p className="text-base text-muted">Changes show on every device at this booth within a few seconds.{booth.allowCustomAmount ? " You can also type any amount on the Charge screen." : ""}</p>
+          <p className="text-base text-muted">{edits ? "" : "Switch an item off when it runs out, and back on when you have it again. The organiser sets the items and prices. "}Changes show on every device at this booth within a few seconds.{booth.allowCustomAmount ? " You can also type any amount on the Charge screen." : ""}</p>
           {booth.gstRate > 0 && <p className="text-base font-semibold text-ink-2">{gstSummary(booth)}. The organiser sets this.</p>}
           {vendorLine(booth.vendor) && <p className="text-base text-muted">Sold by {vendorLine(booth.vendor)}</p>}
         </div>
-        {!draft && bulk === null && (
+        {edits && !draft && bulk === null && (
           <div className="flex shrink-0 gap-2">
             <KeyButton size="lg" variant="secondary" shortcut="m" onClick={() => setBulk("")}>
               <ListPlus className="size-5" /> Add many
@@ -149,7 +153,7 @@ export function MenuScreen() {
       ) : menu.isPending ? (
         <Card className="text-center text-base text-muted">Loading the menu…</Card>
       ) : items.length === 0 ? (
-        <Card className="text-center text-base text-muted">Nothing on the menu yet. Add your first item above.</Card>
+        <Card className="text-center text-base text-muted">Nothing on the menu yet. {edits ? "Add your first item above." : "Ask the event manager to add your items."}</Card>
       ) : (
         <Card className="p-0">
           <ul className="divide-y divide-line">
@@ -157,15 +161,15 @@ export function MenuScreen() {
               <li key={i.id} className={cn("flex items-center gap-2 px-4 py-3", !i.active && "bg-field/60")}>
                 <div className="min-w-0 flex-1">
                   <p className={cn("text-lg font-semibold leading-tight [overflow-wrap:anywhere]", !i.active && "text-muted")}>{i.name}</p>
-                  <p className="text-base tabular-nums text-muted">{rupees(i.price)}{!i.active && " · off the menu"}</p>
+                  <p className="text-base tabular-nums text-muted">{rupees(i.price)}{!i.active && " · out of stock"}</p>
                 </div>
-                <button type="button" role="switch" aria-checked={i.active} aria-label={`${i.name}: on the menu`} disabled={busy} onClick={() => void send(path("booths", booth.id, "items", i.id), { method: "PATCH", body: { active: !i.active } }, i.active ? `${i.name} switched off` : `${i.name} is back on`)} className="grid size-12 shrink-0 place-items-center disabled:opacity-50">
+                <button type="button" role="switch" aria-checked={i.active} aria-label={`${i.name}: in stock`} disabled={busy} onClick={() => void send(path("booths", booth.id, "items", i.id), { method: "PATCH", body: { active: !i.active } }, i.active ? `${i.name} marked out of stock` : `${i.name} is back in stock`)} className="grid size-12 shrink-0 place-items-center disabled:opacity-50">
                   <span className={cn("relative h-7 w-12 rounded-full transition-colors", i.active ? "bg-brand" : "bg-line-strong")}>
                     <span className={cn("absolute top-[2px] size-[24px] rounded-full bg-white transition-[left]", i.active ? "left-[22px]" : "left-[2px]")} />
                   </span>
                 </button>
-                <button type="button" aria-label={`Edit ${i.name}`} disabled={busy} onClick={() => setDraft({ id: i.id, name: i.name, price: String(i.price) })} className="grid size-12 shrink-0 place-items-center rounded-xl border border-line-strong bg-surface active:bg-field"><Pencil className="size-5" /></button>
-                <button type="button" aria-label={`Remove ${i.name}`} disabled={busy} onClick={() => setRemoving(i)} className="grid size-12 shrink-0 place-items-center rounded-xl border border-line-strong bg-surface text-danger active:bg-field"><Trash2 className="size-5" /></button>
+                {edits && <button type="button" aria-label={`Edit ${i.name}`} disabled={busy} onClick={() => setDraft({ id: i.id, name: i.name, price: String(i.price) })} className="grid size-12 shrink-0 place-items-center rounded-xl border border-line-strong bg-surface active:bg-field"><Pencil className="size-5" /></button>}
+                {edits && <button type="button" aria-label={`Remove ${i.name}`} disabled={busy} onClick={() => setRemoving(i)} className="grid size-12 shrink-0 place-items-center rounded-xl border border-line-strong bg-surface text-danger active:bg-field"><Trash2 className="size-5" /></button>}
               </li>
             ))}
           </ul>

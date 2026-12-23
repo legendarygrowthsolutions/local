@@ -211,6 +211,21 @@ describe("the food billing counter", () => {
     const csv = await festivalExportCsv(L, "food", {}, DAY1);
     expect(csv.split("\n").filter((l) => l.includes("Wrong order"))).toHaveLength(2);
   });
+
+  it("a bill paid part cash, part UPI: the counter's totals split it, and a refund takes both back", async () => {
+    const till = await staffCtx(["bill", "refund"], [B.billing]);
+    const before = (await foodBills(counter, { boothId: B.billing })).stats.byMethod;
+    const bill = await createFoodBill(till, await order([[MOMOS, 1], [CHAI, 3]], 160, { method: "split", cashPart: 100 }), DAY1);
+    expect(bill).toMatchObject({ total: 160, method: "split", cashPart: 100 });
+    const now = Object.fromEntries((await foodBills(till, { boothId: B.billing })).stats.byMethod.map((m) => [m.method, m.amount]));
+    const was = Object.fromEntries(before.map((m) => [m.method, m.amount]));
+    expect((now.cash ?? 0) - (was.cash ?? 0)).toBe(100);
+    expect((now.upi ?? 0) - (was.upi ?? 0)).toBe(60);
+    expect(await refusal(createFoodBill(till, await order([[CHAI, 1]], 20, { method: "split", cashPart: 20 }), DAY1))).toMatchObject({ status: 400 });
+    await refundFoodBill(till, bill.id, { note: "wrong order", idempotencyKey: key() }, DAY1);
+    const after = Object.fromEntries((await foodBills(till, { boothId: B.billing })).stats.byMethod.map((m) => [m.method, m.amount]));
+    expect([after.cash ?? 0, after.upi ?? 0]).toEqual([was.cash ?? 0, was.upi ?? 0]);
+  });
 });
 
 describe("switching tap cards off at an event that already issued some", () => {

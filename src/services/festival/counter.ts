@@ -2,13 +2,14 @@ import "server-only";
 import type { z } from "zod";
 import {
   type Booth, type FoodBill, type FoodBillPart, type LedgerLine, type LedgerTax, type OpsFoodBill, type OpsFoodBillSchema, type OpsFoodBillsPage, type OpsFoodGuest, type OpsFoodGuestSchema, type OpsRefundSchema,
-  FOOD_PAY_METHODS,
 } from "@/contracts";
 import { phoneKey, tagLabel } from "@/lib/discounts/engine";
 import { priceCounterBill } from "@/lib/festival/counter-bill";
 import { newId } from "@/lib/crypto";
 import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { repo } from "@/repositories";
+import { moneyParts, splitWords } from "@/lib/split-payment";
+import { checkedCash } from "../split";
 import { badRequest, forbidden, notFound } from "../errors";
 import { readLookup } from "../lookup";
 import { isSharedWalkIn, opsDay } from "./config";
@@ -98,7 +99,7 @@ async function billViews(ctx: OpsContext, bills: FoodBill[], stallId?: string): 
     return {
       ...b, ...own, parts,
       // A stall sees the order, not who paid or what they said at the counter.
-      ...(stallId ? { phone: null, bookingId: null, manual: null } : {}),
+      ...(stallId ? { phone: null, bookingId: null, manual: null, cashPart: null } : {}),
       boothName: names.booth(b.boothId), operatorName: names.operator(b.operatorId), bookingCode: !stallId && b.bookingId ? codes.get(b.bookingId) ?? null : null,
       memberTags: !stallId && b.phone ? tags.get(b.phone) ?? [] : [],
       refund: b.refund ? { at: b.refund.at, note: b.refund.note, operatorName: names.operator(b.refund.operatorId) } : null,
@@ -146,6 +147,8 @@ export async function createFoodBill(ctx: OpsContext, input: z.infer<typeof OpsF
     if (priced.listed <= 0) throw badRequest("There is nothing to bill");
     await assertTotal(ctx, input.expectedTotal, priced.total, now);
 
+    const cashPart = checkedCash(input.method, input.cashPart, priced.total);
+
     // Numbers are taken last, once nothing can fail: a refused bill doesn't use any up.
     const id = newId("fb");
     const parts: FoodBillPart[] = [];
@@ -156,7 +159,7 @@ export async function createFoodBill(ctx: OpsContext, input: z.infer<typeof OpsF
     }
     const stored = await repo.festival.foodBills.insert({
       id, listingId, billNo: await repo.festival.booths.nextOrderNo(counter.id), boothId: counter.id, operatorId: ctx.user.id, phone, guestName: input.guestName || fromBooking?.name || null,
-      bookingId: fromBooking?.booking.id ?? null, method: input.method, listed: priced.listed, discount: priced.discount, manual: input.manual ?? null, total: priced.total,
+      bookingId: fromBooking?.booking.id ?? null, method: input.method, ...(cashPart === null ? {} : { cashPart }), listed: priced.listed, discount: priced.discount, manual: input.manual ?? null, total: priced.total,
       note: input.note || null, day: opsDay(now), requestId: input.idempotencyKey, createdAt: now.toISOString(), refund: null, parts,
     });
     // A discount given by hand is a decision someone made: it goes in the activity log under their name.
@@ -197,6 +200,7 @@ export async function foodBills(ctx: OpsContext, opts: { boothId?: string | null
   const worth = (b: FoodBill) => (stall ? r2(b.parts.filter((p) => p.boothId === booth.id).reduce((s, p) => s + p.total, 0)) : b.total);
   const gross = r2(all.reduce((s, b) => s + worth(b), 0));
   const back = all.filter((b) => b.refund);
+  const taken = all.filter((b) => !b.refund).flatMap((b) => moneyParts(b.method, b.cashPart, b.total));
   const cancelled = r2(back.reduce((s, b) => s + worth(b), 0));
   return {
     bills: await billViews(ctx, bills, stall ? booth.id : undefined),
@@ -204,7 +208,7 @@ export async function foodBills(ctx: OpsContext, opts: { boothId?: string | null
     stats: {
       bills: all.length, gross, cancelledBills: back.length, cancelled, sales: r2(gross - cancelled),
       // How the money came in is the counter's business, not a stall's.
-      byMethod: stall ? [] : FOOD_PAY_METHODS.map((method) => ({ method, amount: r2(all.filter((b) => !b.refund && b.method === method).reduce((s, b) => s + b.total, 0)) })).filter((m) => m.amount > 0),
+      byMethod: stall ? [] : (["cash", "upi", "card"] as const).map((method) => ({ method, amount: r2(taken.filter((p) => p.method === method).reduce((s, p) => s + p.amount, 0)) })).filter((m) => m.amount > 0),
     },
   };
 }
@@ -220,7 +224,7 @@ export async function refundFoodBill(ctx: OpsContext, billId: string, input: z.i
     if (!ctx.permissions.includes("refund") && !(ctx.permissions.includes("bill") && canWorkBooth(ctx, found.boothId))) throw forbidden("You can only cancel bills made at your own counter");
     const refund = { at: now.toISOString(), note: input.note, operatorId: ctx.user.id, day: opsDay(now) };
     if (!(await repo.festival.foodBills.refund(found.id, refund))) throw opsError("already_refunded", "That bill was already cancelled");
-    await writeOpsEvent({ ctx, now, boothId: found.boothId }, "food_refund", { bookingId: found.bookingId }, { billId: found.id, billNo: found.billNo, total: found.total, method: found.method, note: input.note, summary: `Food bill #${found.billNo} cancelled · ₹${found.total} back by ${found.method} · ${input.note}` });
+    await writeOpsEvent({ ctx, now, boothId: found.boothId }, "food_refund", { bookingId: found.bookingId }, { billId: found.id, billNo: found.billNo, total: found.total, method: found.method, ...(found.cashPart == null ? {} : { cashPart: found.cashPart }), note: input.note, summary: `Food bill #${found.billNo} cancelled · ${found.method === "split" ? `${splitWords(found.cashPart, found.total)} back` : `₹${found.total} back by ${found.method}`} · ${input.note}` });
     return { ...found, refund };
   });
   return (await billViews(ctx, [bill]))[0];

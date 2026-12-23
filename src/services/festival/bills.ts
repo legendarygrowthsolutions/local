@@ -62,7 +62,7 @@ export async function eventTransactions(
   const sum = (types: LedgerType[], k: "amount" | "collected") => r2(money.filter((m) => types.includes(m.type)).reduce((s, m) => s + Math.abs(m[k]), 0));
   return {
     rows: rows.map(({ entry: e, cardUid, refund }) => ({
-      id: e.id, at: e.createdAt, day: e.day, type: e.type, money: e.purse === CASH_PURSE, amount: e.amount, collected: e.collected, method: e.method, orderNo: e.orderNo, items: e.items, note: e.note,
+      id: e.id, at: e.createdAt, day: e.day, type: e.type, money: e.purse === CASH_PURSE, amount: e.amount, collected: e.collected, method: e.method, cashPart: e.cashPart ?? null, orderNo: e.orderNo, items: e.items, note: e.note,
       cardUid, boothId: e.boothId, boothName: names.booth(e.boothId), operatorName: names.operator(e.operatorId),
       refund: refund ? { at: refund.createdAt, note: refund.note, operatorName: names.operator(refund.operatorId) } : null,
     })),

@@ -1,6 +1,7 @@
 import "server-only";
 import { isPayAtVenue, type Booking } from "@/contracts";
 import { repo } from "@/repositories";
+import { moneyParts, splitWords } from "@/lib/split-payment";
 import { addDays, daysBetween, fromISO, istParts, weekdayOf } from "@/lib/time";
 import { assertOperate, hostTargets, type HostContext } from "./host";
 import { assertCan, can } from "./host-permissions";
@@ -156,7 +157,9 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
     const via = b.soldVia?.trim() || "Not given";
     vias.set(via, [...(vias.get(via) ?? []), b]);
   }
-  const methodSet = [...new Set(counted.map(methodOf))];
+  // Paid part cash, part UPI: each part counts under its own method.
+  const partsOf = (b: Booking) => moneyParts(methodOf(b), b.cashPart, gross([b]));
+  const methodSet = [...new Set(counted.flatMap((b) => partsOf(b).map((p) => p.method)))];
   const extrasTotal = counted.reduce((s, b) => s + b.items.filter((i) => !i.resourceId && !i.ticketTypeId).reduce((a, i) => a + i.unitPrice * i.qty, 0), 0);
   const online = bySource("online");
   const host = bySource("host");
@@ -197,7 +200,10 @@ export async function hostReport(ctx: HostContext, range: ReportRange, custom: {
     byTarget,
     sources: (imported.length ? (["online", "host", "import"] as const) : (["online", "host"] as const)).map((source) => ({ source, bookings: bySource(source).length, gross: money(gross(bySource(source))) })),
     soldVia: [...vias].map(([via, list]) => ({ via, bookings: list.length, gross: money(gross(list)) })).sort((a, b) => b.bookings - a.bookings),
-    methods: methodSet.map((method) => ({ method, bookings: counted.filter((b) => methodOf(b) === method).length, gross: money(gross(counted.filter((b) => methodOf(b) === method))) })).sort((a, b) => b.bookings - a.bookings),
+    methods: methodSet.map((method) => {
+      const parts = counted.flatMap((b) => partsOf(b).filter((p) => p.method === method));
+      return { method, bookings: parts.length, gross: money(r2(parts.reduce((s, p) => s + p.amount, 0))) };
+    }).sort((a, b) => b.bookings - a.bookings),
     topGuests: [...guests.values()]
       .sort((a, b) => b.bookings - a.bookings || b.spend - a.spend)
       .slice(0, 10)
@@ -234,7 +240,7 @@ export async function hostReportCsv(ctx: HostContext, range: ReportRange, custom
       b.importId ? "import" : (b.source ?? "online"),
       b.soldVia ?? "",
       b.externalRef ?? "",
-      b.importId && b.paymentMethod === "online" ? "elsewhere" : (b.paymentMethod ?? (b.paymentRef ? "online" : "")),
+      b.importId && b.paymentMethod === "online" ? "elsewhere" : b.paymentMethod === "split" ? splitWords(can(ctx, "money") ? b.cashPart : null, r2(b.price.subtotal - b.price.discount)) : (b.paymentMethod ?? (b.paymentRef ? "online" : "")),
       ...(can(ctx, "money") ? [String(r2(b.price.subtotal - b.price.discount)), String(b.amountDue ?? 0)] : []),
       guests ? tagsText(tags, bookingPhone(b, accounts)) : "",
     ]);
