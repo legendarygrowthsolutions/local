@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { splitWords } from "@/lib/split-payment";
 import { createPortal, flushSync } from "react-dom";
 import type { Booth, LedgerEntry, OpsFoodBill } from "@/contracts/festival";
@@ -9,7 +9,7 @@ import { rupees } from "./ui";
 
 /**
  * Kitchen order tickets (KOT) for food stalls. The ticket is ordinary HTML printed with the browser's
- * print dialog to the device's default printer; a 58 / 80 mm thermal printer (USB, Bluetooth via the
+ * print dialog to the device's default printer; an 80 mm thermal printer (USB, Bluetooth via the
  * OS, or RawBT on Android) prints it as a receipt. With Chrome started with `--kiosk-printing` there is
  * no dialog at all, which is what "Print every order" is meant for.
  */
@@ -153,29 +153,47 @@ function BillTicket({ job }: { job: FoodBillJob }) {
   );
 }
 
+/** The paper tickets are made for: an 80 mm roll, whose print head covers the middle 72 mm. */
+const PAPER_MM = 80;
+const SIDE_MM = 4;
+const END_MM = 2;
+
+/**
+ * The page to ask the printer for. Without a size the browser uses the device's own default (often A4), which a
+ * receipt printer may refuse. CSS has no "as long as it needs", so the length is the tallest ticket's; never
+ * shorter than the width, or the browser would treat the page as landscape and turn it.
+ */
+export function kotPageCss(tallestPx: number) {
+  const length = Math.max(PAPER_MM + 1, Math.ceil((tallestPx * 25.4) / 96) + 2 * END_MM + 1);
+  return `@page { size: ${PAPER_MM}mm ${length}mm; margin: ${END_MM}mm ${SIDE_MM}mm; }`;
+}
+
 const PRINT_CSS = `
-#kot-print-root { display: none; }
+/* On screen: out of sight, but laid out at the printed width so its height can be measured. */
+#kot-print-root { position: fixed; top: 0; left: -10000px; visibility: hidden; pointer-events: none; }
 @media print {
-  @page { margin: 2mm; }
   body > *:not(#kot-print-root) { display: none !important; }
-  #kot-print-root { display: block; color: #000; background: #fff; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; width: 100%; max-width: 80mm; }
-  #kot-print-root .kot-ticket { break-after: page; page-break-after: always; padding: 1mm 0 3mm; }
+  #kot-print-root { position: static; visibility: visible; }
+  #kot-print-root .kot-ticket { break-after: page; page-break-after: always; }
   #kot-print-root .kot-ticket:last-child { break-after: auto; page-break-after: auto; }
-  #kot-print-root p { margin: 0; }
-  #kot-print-root hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
-  #kot-print-root table { width: 100%; border-collapse: collapse; }
-  #kot-print-root td { vertical-align: top; padding: 1px 0; }
-  #kot-print-root .kot-qty { white-space: nowrap; padding-right: 4px; font-weight: 700; }
-  #kot-print-root .kot-r { text-align: right; white-space: nowrap; padding-left: 4px; }
-  #kot-print-root .kot-c { text-align: center; }
-  #kot-print-root .kot-b { font-weight: 700; }
-  #kot-print-root .kot-s { font-size: 10px; }
-  #kot-print-root .kot-no { font-size: 32px; font-weight: 800; line-height: 1.1; }
-  #kot-print-root .kot-big { font-size: 18px; font-weight: 800; }
-  #kot-print-root .kot-row { display: flex; justify-content: space-between; gap: 6px; }
-  #kot-print-root .kot-total { font-size: 14px; margin-top: 2px; }
-  #kot-print-root .kot-by { margin-top: 6px; padding-top: 3px; border-top: 1px dashed #000; }
-}`;
+}
+#kot-print-root { color: #000; background: #fff; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; width: ${PAPER_MM - 2 * SIDE_MM}mm; max-width: 100%; }
+#kot-print-root .kot-ticket { padding: 1mm 0 3mm; }
+#kot-print-root p { margin: 0; }
+#kot-print-root hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
+#kot-print-root table { width: 100%; border-collapse: collapse; }
+#kot-print-root td { vertical-align: top; padding: 1px 0; }
+#kot-print-root .kot-qty { white-space: nowrap; padding-right: 4px; font-weight: 700; }
+#kot-print-root .kot-r { text-align: right; white-space: nowrap; padding-left: 4px; }
+#kot-print-root .kot-c { text-align: center; }
+#kot-print-root .kot-b { font-weight: 700; }
+#kot-print-root .kot-s { font-size: 10px; }
+#kot-print-root .kot-no { font-size: 32px; font-weight: 800; line-height: 1.1; }
+#kot-print-root .kot-big { font-size: 18px; font-weight: 800; }
+#kot-print-root .kot-row { display: flex; justify-content: space-between; gap: 6px; }
+#kot-print-root .kot-total { font-size: 14px; margin-top: 2px; }
+#kot-print-root .kot-by { margin-top: 6px; padding-top: 3px; border-top: 1px dashed #000; }
+`;
 
 /**
  * `print(job)` renders the ticket(s) into a print-only node and opens the print dialog; `node` must be
@@ -185,9 +203,14 @@ const PRINT_CSS = `
  */
 export function useKotPrinter() {
   const [jobs, setJobs] = useState<PrintJob[] | null>(null);
+  const page = useRef<HTMLStyleElement>(null);
   const printAll = useCallback((next: PrintJob[]) => {
     if (!next.length) return;
     flushSync(() => setJobs(next));
+    if (page.current) {
+      const tickets = page.current.parentElement!.querySelectorAll(".kot-ticket");
+      page.current.textContent = kotPageCss(Math.max(...Array.from(tickets, (t) => t.getBoundingClientRect().height)));
+    }
     window.print();
   }, []);
   const print = useCallback((next: KotJob) => printAll([{ kot: next }]), [printAll]);
@@ -196,6 +219,7 @@ export function useKotPrinter() {
       ? createPortal(
           <div id="kot-print-root" aria-hidden>
             <style>{PRINT_CSS}</style>
+            <style ref={page} />
             {jobs.flatMap((j, n) => ("bill" in j ? [<BillTicket key={`b${n}`} job={j.bill} />] : Array.from({ length: Math.max(1, j.kot.booth.kotCopies) }, (_, i) => <Ticket key={`${n}-${i}`} job={j.kot} copy={i + 1} />)))}
           </div>,
           document.body,

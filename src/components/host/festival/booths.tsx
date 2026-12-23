@@ -272,7 +272,7 @@ export function Booths({ setup, onSetup }: Props) {
                     <span className="text-xs text-muted">e.g. 2 = kitchen + customer</span>
                   </label>
                 )}
-                <span className="text-xs text-muted">Every order gets a number (#1, #2, …) that runs for the whole festival. Tickets print from the staff device to its default printer; a 58 or 80 mm thermal printer works best.</span>
+                <span className="text-xs text-muted">Every order gets a number (#1, #2, …) that runs for the whole festival. Tickets print from the staff device to its default printer, sized for an 80 mm thermal printer.</span>
               </div>
             )}
             {editing.type === "fnb" && <VendorFields value={editing.vendor} set={(vendor) => setEditing({ ...editing, vendor })} />}
