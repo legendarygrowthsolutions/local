@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { describeOpsError, isOpsError } from "@/lib/ops/api";
 import { OpsProvider, useOps, type OpsLoad } from "@/lib/ops/context";
-import { TAB_LABEL, TAB_PERMISSION, tabsFor, type OpsTab } from "@/lib/ops/tabs";
+import { seesBoothStats, TAB_LABEL, TAB_PERMISSION, tabsFor, type OpsTab } from "@/lib/ops/tabs";
 import { CardReaderProvider } from "@/lib/ops/use-card-reader";
 import { Kbd, KEYBOARD_ONLY, roveArrows, ShortcutProvider, useOpenShortcutHelp, useShortcut } from "@/lib/ops/use-shortcuts";
 import { cn } from "@/lib/utils";
@@ -164,8 +164,8 @@ function Shell() {
                 ) : (
                   <p className="flex h-12 min-w-0 flex-1 items-center truncate rounded-xl bg-field px-3 text-base font-semibold">{booth ? `${booth.name} (${BOOTH_WORD[booth.type]})` : "No booth"}</p>
                 )}
-                {can("stats") && (
-                  <Link href={`/ops/${urlId(listingId)}/stats`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold"><BarChart3 className="size-4" /> Stats</Link>
+                {(booth ? seesBoothStats(booth.type, state.me.permissions) : can("stats")) && (
+                  <Link href={`/ops/${urlId(listingId)}/stats${booth ? `?booth=${encodeURIComponent(booth.id)}` : ""}`} onClick={holdLink} aria-disabled={locked || undefined} className="flex h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold"><BarChart3 className="size-4" /> Stats</Link>
                 )}
                 <OpsLogout compact blocked={locked} onBlocked={() => toast.warning(WAIT)} />
               </div>

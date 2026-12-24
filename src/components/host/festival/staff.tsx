@@ -216,7 +216,7 @@ Event staff and outside vendors sign in at <b>/host/login</b> with their phone n
                 </ul>
               )}
               {editing.boothIds !== null && <p className="text-xs text-muted">They only see the booths ticked here, and a card&apos;s history only at those booths (unless they issue cards, top up or refund).</p>}
-              {editing.permissions.includes("stats") && <p className="text-xs font-semibold text-warn">Event stats show sales of every booth, whichever booths they work at. Don&apos;t give it to outside vendors.</p>}
+              {editing.permissions.includes("stats") && <p className="text-xs font-semibold text-warn">Event stats show sales of every booth, whichever booths they work at. Don&apos;t give it to outside vendors: everyone already sees their own counter&apos;s stats.</p>}
             </div>
           </div>
         )}

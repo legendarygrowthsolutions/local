@@ -251,7 +251,7 @@ export const OPS_PERMISSION_LABELS: Record<OpsPermission, string> = {
   menu: "Mark menu items in or out of stock at their booth",
   refund: "Refund a charge at any booth",
   lookup: "Look up card balance and history",
-  stats: "See stats",
+  stats: "See stats of the whole event",
 };
 
 /** Someone who works the event. They sign in to `/ops` with their phone; no host console access. */
@@ -947,6 +947,36 @@ export interface FestivalStats {
   foodCounter?: { bills: number; cancelled: number; revenue: number; gst: number; discounts: number; byMethod: { method: string; amount: number; count: number }[] };
   booths: { boothId: string; name: string; type: BoothType; /** The business running the stall and its GSTIN, when recorded. */ vendorName: string | null; gstin: string | null; charges: number; revenue: number; /** GST inside `revenue` (charges less refunds). */ gst: number; /** Discounts given (charges less refunds); `revenue` is already after them. */ discounts: number; topups: number; admits: number; topItems: { name: string; qty: number; revenue: number }[] }[];
   operators: OpsHandoverRow[];
+}
+
+/**
+ * What one counter did, for the people working it (/api/ops/[listingId]/stats/booth). Only that booth's own rows, no names of
+ * staff or guests. A cancelled or refunded order comes off the day it was made, as on the counter's Orders and Bills screens.
+ */
+export interface OpsBoothStats {
+  generatedAt: string;
+  /** null = whole event; else one IST date. */
+  day: string | null;
+  days: { day: string; label: string }[];
+  booth: { id: string; name: string; type: BoothType };
+  /** Orders that stand (bills, card charges, counter sales), and what they came to after discounts. */
+  orders: number;
+  sales: number;
+  /** Inside `sales`. */
+  gst: number;
+  discounts: number;
+  cancelled: { orders: number; amount: number };
+  /** Money put onto tap cards here (not complimentary). */
+  topups: { count: number; amount: number };
+  /** People let in (a gate) or tickets and credits taken (a stall). */
+  admits: number;
+  /** Real money taken here, by method. null at a food stall: its orders are paid at the counter or from cards. */
+  collected: { method: "cash" | "upi" | "card"; amount: number }[] | null;
+  /** Everything sold, best seller first; `amount` is at listed prices, before discounts. */
+  items: { name: string; qty: number; amount: number }[];
+  byDay: { day: string; label: string; sales: number; orders: number; topups: number; admits: number }[];
+  /** By IST hour, in the order of an event evening (6 AM … 5 AM). */
+  byHour: { hour: number; orders: number; topups: number; admits: number }[];
 }
 
 /**

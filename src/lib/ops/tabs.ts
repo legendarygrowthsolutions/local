@@ -71,3 +71,15 @@ export function usableBooths<B extends { type: BoothType }>(booths: B[], me: { p
  */
 export const mayRefund = (permissions: OpsPermission[], workBoothIds: string[], boothId: string | null | undefined) =>
   permissions.includes("refund") || permissions.includes("topup") || (permissions.includes("charge") && !!boothId && workBoothIds.includes(boothId));
+
+/** Who sees a booth's own stats: whoever does that booth's work. Looking up cards alone isn't enough. */
+const BOOTH_STATS: Record<BoothType, OpsPermission[]> = {
+  gate: ["scan", "issue_card", "topup"],
+  desk: ["sell", "scan", "issue_card"],
+  topup: ["topup"],
+  fnb: ORDERS_AT_STALL,
+  activity: ["charge"],
+  billing: ["bill"],
+};
+/** Whether to offer this booth's own stats (the server checks the same, and that they work at the booth). `stats` covers every booth. */
+export const seesBoothStats = (type: BoothType, permissions: OpsPermission[]) => permissions.includes("stats") || BOOTH_STATS[type].some((p) => permissions.includes(p));
