@@ -22,7 +22,7 @@ import { buildScreens, type ScreenId } from "./screens";
 import { locationLine } from "./location";
 import { selectionSummary, TicketSelect } from "./ticket-select";
 import { FestivalBreakdown, FestivalSelect } from "./festival-select";
-import { festivalCart, festivalPick, pickSummary } from "./festival-format";
+import { festivalCart, festivalPick, matchedDraft, pickSummary } from "./festival-format";
 import { SlotSelect, slotSummary } from "./slot-select";
 import { DetailsForm, detailsErrors } from "./details-form";
 import { GuestReview, Review, reviewDetailsErrors } from "./review";
@@ -80,8 +80,9 @@ function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect:
   const heldEntry = heldQ.data ?? NO_HELD_ENTRY;
   const fest = useMemo(() => {
     if (!festivalDetail) return null;
-    const pick = festivalPick(festivalDetail.ticketTypes, festivalSessions, draft, heldEntry, now);
-    return { pick, cart: festivalCart(festivalDetail.ticketTypes, festivalSessions, pick, { now, maxPerType: festivalDetail.template.rules.maxPerOrder, held: heldEntry }) };
+    const matched = matchedDraft(festivalDetail.ticketTypes, festivalSessions, draft, heldEntry, now, festivalDetail.template.rules.maxPerOrder);
+    const pick = festivalPick(festivalDetail.ticketTypes, festivalSessions, matched, heldEntry, now);
+    return { draft: matched, pick, cart: festivalCart(festivalDetail.ticketTypes, festivalSessions, pick, { now, maxPerType: festivalDetail.template.rules.maxPerOrder, held: heldEntry }) };
   }, [festivalDetail, festivalSessions, draft, heldEntry, now]);
   // Don't hold until we know what the buyer already has: otherwise they could pay twice for entry.
   const festReady = !fest || (!meLoading && (!me || !heldQ.isLoading));
@@ -312,7 +313,7 @@ function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect:
             <m.div key={current.id} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
               {current.id === "select" &&
                 (festivalDetail && fest ? (
-                  <FestivalSelect d={festivalDetail} draft={draft} patch={patch} pick={fest.pick} cart={fest.cart} held={heldEntry} signedIn={!!me} policy={policy} />
+                  <FestivalSelect d={festivalDetail} draft={fest.draft} patch={patch} pick={fest.pick} cart={fest.cart} held={heldEntry} signedIn={!!me} policy={policy} />
                 ) : target.kind === "e" ? (
                   <TicketSelect d={target.detail} draft={draft} patch={patch} policy={policy} />
                 ) : (

@@ -7,7 +7,7 @@ import { FESTIVAL_DEMO as D, seedFestivalDemo } from "@/db/seed/festival-demo";
 import { NO_HELD_ENTRY, type HeldEntry } from "@/lib/festival/cart";
 import { getListingDetailById } from "@/services/discover";
 import { setupTestDb } from "@/test/db";
-import { festivalCart, festivalPick, withAddonEntry } from "./festival-format";
+import { festivalCart, festivalPick, matchedDraft, matchEntry } from "./festival-format";
 import { FestivalBreakdown, FestivalSelect } from "./festival-select";
 
 // Two weeks before the event (23-26 Dec 2026).
@@ -50,7 +50,7 @@ describe("FestivalSelect renders", () => {
     expect(text).toMatch(/Sat, 26 Dec Day 4 · .*? ₹100/);
     expect(text).not.toContain("How many people");
     expect(text.match(/DJ on Track ₹/g)).toHaveLength(4); // every day's extras, before any entry is picked
-    expect(text).toContain("Adding an extra also adds that day's entry");
+    expect(text).toContain("Entry is added to match your extras");
     expect(text).not.toContain("Admission for the day"); // descriptions aren't shown
   });
 
@@ -97,22 +97,57 @@ describe("FestivalSelect renders", () => {
   });
 });
 
-describe("withAddonEntry", () => {
-  const add = (tickets: Record<string, number>, covered = false, held: HeldEntry = NO_HELD_ENTRY) =>
-    withAddonEntry(tickets, festivalPick(d.ticketTypes, d.sessions, { tickets }, held, NOW).days, covered);
+describe("matchEntry", () => {
+  /** One edit after another, as the picker does it: the picks and what was added automatically carry over. */
+  const match = (tickets: Record<string, number>, passQty = 0, auto: Record<string, number> = {}, held: HeldEntry = NO_HELD_ENTRY, max = 8) =>
+    matchEntry(tickets, festivalPick(d.ticketTypes, d.sessions, { tickets }, held, NOW).days, passQty, auto, () => max);
 
-  it("an add-on on its own brings one entry for its day, and the order is valid", () => {
-    const { tickets, added } = add({ [T.dj[1]]: 2 });
-    expect(tickets).toEqual({ [T.dj[1]]: 2, [T.entry[1]]: 1 });
-    expect(added).toEqual([S2]);
-    expect(render({ tickets }).cart).toMatchObject({ ok: true, total: 300 + 100 });
+  it("entry follows an add-on's quantity up and down, and leaves with it", () => {
+    const three = match({ [T.dj[1]]: 3 });
+    expect(three).toEqual({ tickets: { [T.dj[1]]: 3, [T.entry[1]]: 3 }, auto: { [S2]: 3 } });
+    expect(render({ tickets: three.tickets }).cart).toMatchObject({ ok: true, total: 3 * 150 + 3 * 100 });
+    const two = match({ ...three.tickets, [T.dj[1]]: 2 }, 0, three.auto);
+    expect(two.tickets).toEqual({ [T.dj[1]]: 2, [T.entry[1]]: 2 });
+    expect(match({ ...two.tickets, [T.dj[1]]: 0 }, 0, two.auto).tickets).toEqual({});
   });
 
-  it("adds nothing when entry is picked, held, or covered by a pass", () => {
-    expect(add({ [T.dj[0]]: 1, [T.entry[0]]: 3 }).added).toEqual([]);
-    expect(add({ [T.dj[0]]: 1 }, false, { pass: false, entryDays: [S1] }).added).toEqual([]);
-    expect(add({ [T.dj[0]]: 1, [T.passTier1]: 1 }, true).added).toEqual([]);
-    expect(add({}).added).toEqual([]);
+  it("different add-ons on a day share its entries: as many as the most-picked one", () => {
+    expect(match({ [T.dj[0]]: 2, [T.movie[0]]: 3 }).tickets[T.entry[0]]).toBe(3);
+  });
+
+  it("the buyer's own entries stay when add-ons go", () => {
+    const up = match({ [T.entry[0]]: 2, [T.dj[0]]: 3 });
+    expect(up).toMatchObject({ tickets: { [T.entry[0]]: 3 }, auto: { [S1]: 1 } });
+    expect(match({ ...up.tickets, [T.dj[0]]: 0 }, 0, up.auto).tickets).toEqual({ [T.entry[0]]: 2 });
+  });
+
+  it("passes count as people; days already held need nothing", () => {
+    expect(match({ [T.dj[0]]: 3, [T.passTier1]: 1 }, 1).tickets[T.entry[0]]).toBe(2);
+    expect(match({ [T.dj[0]]: 1, [T.passTier1]: 1 }, 1).tickets[T.entry[0]]).toBeUndefined();
+    expect(match({ [T.dj[0]]: 3 }, 0, {}, { pass: false, entryDays: [S1] }).tickets).toEqual({ [T.dj[0]]: 3 });
+  });
+
+  /** Two Day 1 entries and one DJ already booked. */
+  const HELD: HeldEntry = { pass: false, entryDays: [S1], counts: { passes: 0, entries: { [S1]: 2 }, addons: { [T.dj[0]]: 1 } } };
+
+  it("held entry is counted, less the same add-ons already bought", () => {
+    expect(match({ [T.dj[0]]: 1, [T.movie[0]]: 2 }, 0, {}, HELD).tickets[T.entry[0]]).toBeUndefined();
+    expect(match({ [T.dj[0]]: 2 }, 0, {}, HELD).tickets[T.entry[0]]).toBe(1);
+    expect(match({ [T.movie[0]]: 5 }, 0, {}, HELD).tickets[T.entry[0]]).toBe(3);
+    const pass: HeldEntry = { pass: true, entryDays: [], counts: { passes: 1, entries: {}, addons: {} } };
+    expect(match({ [T.dj[1]]: 3 }, 0, {}, pass).tickets[T.entry[1]]).toBe(2);
+  });
+
+  it("signing in later drops entry that came with add-ons but is already held; the buyer's own stays", () => {
+    const signedOut = matchedDraft(d.ticketTypes, d.sessions, { tickets: { [T.movie[0]]: 2 } }, NO_HELD_ENTRY, NOW, 8);
+    expect(signedOut).toEqual({ tickets: { [T.movie[0]]: 2, [T.entry[0]]: 2 }, autoEntry: { [S1]: 2 } });
+    expect(matchedDraft(d.ticketTypes, d.sessions, signedOut, HELD, NOW, 8)).toEqual({ tickets: { [T.movie[0]]: 2 }, autoEntry: {} });
+    const own = { tickets: { [T.movie[0]]: 2, [T.entry[0]]: 2 } };
+    expect(matchedDraft(d.ticketTypes, d.sessions, own, HELD, NOW, 8).tickets).toEqual(own.tickets);
+  });
+
+  it("never more add-ons than people who can still get in", () => {
+    expect(match({ [T.dj[0]]: 5 }, 1, {}, NO_HELD_ENTRY, 2).tickets).toEqual({ [T.dj[0]]: 3, [T.entry[0]]: 2 });
   });
 });
 

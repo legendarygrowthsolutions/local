@@ -103,7 +103,7 @@ describe("an event without tap cards", () => {
 
   it("box office and gate see what a guest bought, the VIP ticket included", async () => {
     const u = await makeUser({ name: "Meera" });
-    const b = await buy(u, [{ ticketTypeId: D.tickets.membership, qty: 1 }, { ticketTypeId: D.tickets.dj[0], qty: 2 }]);
+    const b = await buy(u, [{ ticketTypeId: D.tickets.membership, qty: 1 }, { ticketTypeId: D.tickets.entry[0], qty: 1 }, { ticketTypeId: D.tickets.dj[0], qty: 2 }]);
     const found = await findGuest(desk, { query: b.code }, DAY1);
     expect(found.guests[0].memberTags).toEqual(["VIP"]);
     expect(found.guests[0].tickets.map((t) => [t.qty, t.name, t.kind, t.tags])).toEqual(expect.arrayContaining([[1, "Event Membership", "pass", ["VIP"]], [2, expect.stringContaining("DJ"), "addon", []]]));
