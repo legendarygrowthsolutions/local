@@ -209,6 +209,23 @@ export function festivalPick(tickets: CartTicket[], sessions: CartSession[], dra
   return { people, passQty, passes, days, heldPass: held.pass, selection };
 }
 
+/**
+ * Add-ons need entry for their day. Gives every day that has add-ons picked but no way in (no entry picked, no pass,
+ * none held) one entry, when it is on sale. `added` = the session ids that got one.
+ */
+export function withAddonEntry(tickets: Record<string, number>, days: FestivalDayPick[], covered: boolean): { tickets: Record<string, number>; added: string[] } {
+  const next = { ...tickets };
+  const added: string[] = [];
+  if (covered) return { tickets: next, added };
+  for (const { entry, held, addons, session } of days) {
+    if (held || !entry?.available || (next[entry.ticket.id] ?? 0) > 0) continue;
+    if (!addons.some((a) => a.reason !== "wrong_channel" && (next[a.ticket.id] ?? 0) > 0)) continue;
+    next[entry.ticket.id] = 1;
+    added.push(session.id);
+  }
+  return { tickets: next, added };
+}
+
 /** Price the picks with the same function (and the same per-type cap) the server uses. */
 export function festivalCart(tickets: CartTicket[], sessions: CartSession[], pick: FestivalPick, opts: { now: Date; maxPerType: number; held?: HeldEntry }): CartResult {
   return priceFestivalCart(tickets, sessions, pick.selection, { channel: "online", now: opts.now, maxPerType: opts.maxPerType, held: opts.held ?? NO_HELD_ENTRY });

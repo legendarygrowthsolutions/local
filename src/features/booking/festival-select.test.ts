@@ -7,7 +7,7 @@ import { FESTIVAL_DEMO as D, seedFestivalDemo } from "@/db/seed/festival-demo";
 import { NO_HELD_ENTRY, type HeldEntry } from "@/lib/festival/cart";
 import { getListingDetailById } from "@/services/discover";
 import { setupTestDb } from "@/test/db";
-import { festivalCart, festivalPick } from "./festival-format";
+import { festivalCart, festivalPick, withAddonEntry } from "./festival-format";
 import { FestivalBreakdown, FestivalSelect } from "./festival-select";
 
 // Two weeks before the event (23-26 Dec 2026).
@@ -38,7 +38,7 @@ function render(draft: { days?: string[]; tickets: Record<string, number> }, hel
 }
 
 describe("FestivalSelect renders", () => {
-  it("an empty draft: passes, then the four days with their entry price; no head count, no extras yet", () => {
+  it("an empty draft: passes, then the four days with their entry price; no head count; extras on show", () => {
     const { text } = render({ tickets: {} });
     expect(text).toContain("Passes Entry on all 4 days");
     expect(text).toContain("Season Pass (first 100)");
@@ -49,7 +49,8 @@ describe("FestivalSelect renders", () => {
     expect(text).toMatch(/Wed, 23 Dec Day 1 · .*? ₹100/);
     expect(text).toMatch(/Sat, 26 Dec Day 4 · .*? ₹100/);
     expect(text).not.toContain("How many people");
-    expect(text).not.toContain("DJ on Track"); // extras appear once someone can get in that day
+    expect(text.match(/DJ on Track ₹/g)).toHaveLength(4); // every day's extras, before any entry is picked
+    expect(text).toContain("Adding an extra also adds that day's entry");
     expect(text).not.toContain("Admission for the day"); // descriptions aren't shown
   });
 
@@ -93,6 +94,25 @@ describe("FestivalSelect renders", () => {
     const { text, cart } = render({ tickets: { [T.entry[0]]: 1, [T.dj[0]]: 9 } });
     expect(cart.ok).toBe(false);
     expect(text).toContain("Max 8 × DJ on Track · Day 1 per order");
+  });
+});
+
+describe("withAddonEntry", () => {
+  const add = (tickets: Record<string, number>, covered = false, held: HeldEntry = NO_HELD_ENTRY) =>
+    withAddonEntry(tickets, festivalPick(d.ticketTypes, d.sessions, { tickets }, held, NOW).days, covered);
+
+  it("an add-on on its own brings one entry for its day, and the order is valid", () => {
+    const { tickets, added } = add({ [T.dj[1]]: 2 });
+    expect(tickets).toEqual({ [T.dj[1]]: 2, [T.entry[1]]: 1 });
+    expect(added).toEqual([S2]);
+    expect(render({ tickets }).cart).toMatchObject({ ok: true, total: 300 + 100 });
+  });
+
+  it("adds nothing when entry is picked, held, or covered by a pass", () => {
+    expect(add({ [T.dj[0]]: 1, [T.entry[0]]: 3 }).added).toEqual([]);
+    expect(add({ [T.dj[0]]: 1 }, false, { pass: false, entryDays: [S1] }).added).toEqual([]);
+    expect(add({ [T.dj[0]]: 1, [T.passTier1]: 1 }, true).added).toEqual([]);
+    expect(add({}).added).toEqual([]);
   });
 });
 

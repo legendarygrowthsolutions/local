@@ -1,23 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import { Check, Plus, Ticket } from "lucide-react";
 import type { ListingDetail } from "@/contracts";
 import type { Draft } from "@/stores/booking-draft";
-import { CART_UNLIMITED, type CartResult, type FestivalSaleItem, type HeldEntry } from "@/lib/festival/cart";
+import { CART_UNLIMITED, passAdmits, type CartResult, type FestivalSaleItem, type HeldEntry } from "@/lib/festival/cart";
 import { Stepper } from "@/components/ui/stepper";
 import { formatINR } from "@/lib/pricing";
 import { formatDate, formatRange, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { tagKey, tagLabel } from "@/lib/discounts/engine";
-import { dayTitle, saleReason, type FestivalDayPick, type FestivalPick } from "./festival-format";
+import { dayTitle, saleReason, withAddonEntry, type FestivalDayPick, type FestivalPick } from "./festival-format";
 import { featuredFirst } from "@/components/listing/ticket-list";
 
 type Patch = (p: Partial<Draft>) => void;
 
 /**
  * The ticket picker for a multi-day event (`listing.festival.enabled`), in two plain steps: passes (every day), then
- * day tickets, each day with its own quantity and its add-ons as small chips under it. No head count: buyers pick as
- * many of anything as they want. Ticket names stand on their own (descriptions aren't shown here), and things sold
+ * day tickets, each day with its own quantity and its add-ons as small chips under it. Add-ons are always on show;
+ * picking one for a day without entry brings one entry with it. No head count: buyers pick as many of anything as they want. Ticket names stand on their own (descriptions aren't shown here), and things sold
  * only at the venue (channel "counter") aren't listed at all.
  *
  * It only edits the draft. The order itself (`pick`) and its price and problems (`cart`) are worked out by the journey
@@ -51,19 +52,35 @@ export function FestivalSelect({
   const covered = pick.passQty > 0 || held.pass;
 
   const setTickets = (tickets: Record<string, number>, days = draft.days) => patch({ tickets, days });
+  /** Days whose entry came along with an add-on: it leaves again with the last add-on, unless the buyer set it themselves. */
+  const [autoEntry, setAutoEntry] = useState<string[]>([]);
+  /** Save the picks, adding one entry to any day that has add-ons but no way in. */
+  const setWithEntry = (next: Record<string, number>, isCovered: boolean, auto = autoEntry) => {
+    const { tickets, added } = withAddonEntry(next, pick.days, isCovered);
+    setAutoEntry([...auto, ...added]);
+    setTickets(tickets);
+  };
   /** Entry for a day. Back to 0 with nothing else covering the day: its add-ons go too (they need entry). */
   const setEntry = (day: FestivalDayPick, q: number) => {
     const tickets = { ...draft.tickets, [day.entry!.ticket.id]: q };
     if (q === 0 && !covered && !day.held) for (const a of day.addons) delete tickets[a.ticket.id];
+    setAutoEntry(autoEntry.filter((id) => id !== day.session.id));
     setTickets(tickets);
   };
   /** An add-on for a day. Added to a day nobody can enter yet: one entry comes with it. */
   const setAddon = (day: FestivalDayPick, id: string, q: number) => {
     const tickets = { ...draft.tickets, [id]: q };
-    if (q > 0 && !covered && !day.held && day.entry?.available && qtyOf(day.entry.ticket.id) === 0) tickets[day.entry.ticket.id] = 1;
-    setTickets(tickets);
+    const auto = autoEntry.includes(day.session.id);
+    if (auto && day.entry && !day.addons.some((a) => (tickets[a.ticket.id] ?? 0) > 0)) {
+      delete tickets[day.entry.ticket.id];
+      setWithEntry(tickets, covered, autoEntry.filter((x) => x !== day.session.id));
+    } else setWithEntry(tickets, covered);
   };
-  const setPass = (id: string, q: number) => setTickets({ ...draft.tickets, [id]: q });
+  /** A pass. Taking the last one away leaves add-ons without entry: their days get one. */
+  const setPass = (id: string, q: number) => {
+    const tickets = { ...draft.tickets, [id]: q };
+    setWithEntry(tickets, held.pass || pick.passes.some((p) => passAdmits(p.ticket) && (tickets[p.ticket.id] ?? 0) > 0));
+  };
 
   const passes = featuredFirst(pick.passes.map((p) => ({ ...p, featured: p.ticket.featured })));
   const dayEntryTotal = pick.days.reduce((s, x) => s + (x.entry?.available ? x.entry.price : 0), 0);
@@ -92,7 +109,7 @@ export function FestivalSelect({
       )}
 
       <section className="flex flex-col gap-2.5" aria-labelledby="fs-days">
-        <Heading id="fs-days" title="Day tickets" sub={covered ? "Your pass covers entry: add extras to any day" : "Pick the days you're coming, then add extras"} />
+        <Heading id="fs-days" title="Day tickets" sub={covered ? "Your pass covers entry: add extras to any day" : "Adding an extra also adds that day's entry"} />
         <ul className="overflow-hidden rounded-[20px] border border-line bg-surface">
           {pick.days.map((day) => (
             <DayRow key={day.session.id} day={day} covered={covered} qtyOf={qtyOf} maxOf={maxOf} issueFor={issueFor} onEntry={(q) => setEntry(day, q)} onAddon={(id, q) => setAddon(day, id, q)} />
@@ -164,8 +181,7 @@ function PassRow({ item, days, qty, max, onChange, issue, dayEntryTotal }: { ite
 }
 
 /**
- * One day: date and hours, the entry price and quantity, and (once someone can get in that day: a ticket here, a pass,
- * or entry they already hold) its add-ons as chips. Add-ons sold only at the venue aren't listed.
+ * One day: date and hours, the entry price and quantity, and its add-ons as chips (picking one brings entry along). Add-ons sold only at the venue aren't listed.
  */
 function DayRow({
   day,
@@ -188,7 +204,6 @@ function DayRow({
   const entry = day.entry;
   const entryQty = entry ? qtyOf(entry.ticket.id) : 0;
   const addons = day.addons.filter((a) => a.reason !== "wrong_channel");
-  const canEnter = covered || day.held || entryQty > 0;
   const issues = [issueFor(entry?.ticket.id), ...addons.map((a) => issueFor(a.ticket.id))].filter((x): x is string => !!x);
   const note = !day.selectable ? (day.reason ?? "Unavailable") : day.held ? "You have entry" : covered ? "Entry with your pass" : null;
   return (
@@ -209,7 +224,7 @@ function DayRow({
         )}
         {day.selectable && !entry?.available && !covered && !day.held && <span className="flex-none text-xs text-muted">{entry ? saleReason(entry) : "Pass holders only"}</span>}
       </div>
-      {day.selectable && canEnter && addons.length > 0 && (
+      {day.selectable && addons.length > 0 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label={`Extras for ${s.label}`}>
           {addons.map((a) => (
             <AddonChip key={a.ticket.id} item={a} qty={qtyOf(a.ticket.id)} max={maxOf(a)} onChange={(q) => onAddon(a.ticket.id, q)} day={s.label} />
