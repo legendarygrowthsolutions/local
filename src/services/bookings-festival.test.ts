@@ -77,6 +77,9 @@ describe("holding a multi-day event", () => {
     const u = await makeUser();
     expect(await err(holdBooking(u.id, order(pick([T.movie[0], 1])), NOW))).toMatchObject({ status: 400, message: expect.stringContaining("needs entry for Day 1") });
     expect(await err(holdBooking(u.id, order(pick([T.entry[1], 1], [T.movie[0], 1])), NOW))).toMatchObject({ status: 400 });
+    // As many entries (or passes) as there are of an add-on.
+    expect(await err(holdBooking(u.id, order(pick([T.entry[0], 1], [T.dj[0], 2])), NOW))).toMatchObject({ status: 400, message: expect.stringContaining("add 1 more for Day 1") });
+    expect(await err(holdBooking(u.id, order(pick([T.passTier1, 1], [T.entry[0], 1], [T.dj[0], 3])), NOW))).toMatchObject({ status: 400 });
     expect(await err(holdBooking(u.id, order(pick([T.entry[0], 1], [T.kart[0], 1])), NOW))).toMatchObject({ status: 400, message: expect.stringContaining("only sold at the venue") });
     expect(await err(holdBooking(u.id, order(pick([T.passTier2, 1])), NOW))).toMatchObject({ status: 409, code: "pass_tier_unavailable" });
     expect(await err(holdBooking(u.id, order([]), NOW))).toMatchObject({ status: 400 });
@@ -86,7 +89,7 @@ describe("holding a multi-day event", () => {
   it("an add-on alone is fine once the account holds that day's entry", async () => {
     const u = await makeUser();
     await buy(u.id, pick([T.entry[1], 2]));
-    expect(await heldEntry(L, u.id)).toEqual({ pass: false, entryDays: [S2] });
+    expect(await heldEntry(L, u.id)).toEqual({ pass: false, entryDays: [S2], counts: { passes: 0, entries: { [S2]: 2 }, addons: {} } });
     const b = await holdBooking(u.id, order(pick([T.dj[1], 2])), NOW);
     expect(b.price.subtotal).toBe(300);
     // Still only for the day they hold.
@@ -337,6 +340,22 @@ describe("the picker's order is the server's order", () => {
     expect(all.cart).toMatchObject({ ok: true, total: 250 + 1000 });
     // Tier 2 isn't on sale while tier 1 has stock, so a stale quantity for it is ignored.
     expect((await cartFor(draft({ [T.passTier2]: 1, [T.entry[0]]: 1 }))).p.selection).toEqual(pick([T.entry[0], 1]));
+  });
+
+  it("held entry covers as many of an add-on as there are entries, counting ones bought before", async () => {
+    const u = await makeUser();
+    await buy(u.id, pick([T.entry[1], 2]));
+    expect(await err(holdBooking(u.id, order(pick([T.dj[1], 3])), NOW))).toMatchObject({ status: 400, message: expect.stringContaining("add 1 more for Day 2") });
+    await buy(u.id, pick([T.dj[1], 1]));
+    expect((await heldEntry(L, u.id)).counts).toEqual({ passes: 0, entries: { [S2]: 2 }, addons: { [T.dj[1]]: 1 } });
+    expect(await err(holdBooking(u.id, order(pick([T.dj[1], 2])), NOW))).toMatchObject({ status: 400 });
+    // A different add-on has its own count, and new entry makes room.
+    await buy(u.id, pick([T.dj[1], 2], [T.movie[1], 2], [T.entry[1], 1]));
+    // A held pass is one person a day.
+    const p = await makeUser();
+    await buy(p.id, pick([T.passTier1, 1]));
+    expect(await err(holdBooking(p.id, order(pick([T.dj[1], 2])), NOW))).toMatchObject({ status: 400 });
+    expect((await holdBooking(p.id, order(pick([T.dj[1], 1])), NOW)).price.subtotal).toBe(150);
   });
 
   it("someone who already holds entry buys add-ons only for that day", async () => {

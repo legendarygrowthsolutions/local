@@ -2,6 +2,7 @@ import type { BookingItem } from "@/contracts";
 import type { Draft } from "@/stores/booking-draft";
 import {
   festivalSaleItems,
+  heldSpare,
   NO_HELD_ENTRY,
   passAdmits,
   priceFestivalCart,
@@ -127,6 +128,8 @@ export interface FestivalDayPick {
   entryQty: number;
   /** People admitted on this day by a pass in this order. */
   passCovered: number;
+  /** How many more of each add-on (by ticket id) the entry the buyer already holds allows. */
+  spare: Record<string, number>;
 }
 
 export interface FestivalPick {
@@ -189,7 +192,7 @@ export function festivalPick(tickets: CartTicket[], sessions: CartSession[], dra
       const wanted = picked.has(session.id) || ofDay.some((i) => i.reason !== "wrong_channel" && qtyOf(i.ticket.id) > 0);
       const selected = selectable && wanted;
       const entryQty = !selected || !entry?.available ? 0 : qtyOf(entry.ticket.id);
-      return { session, entry, addons, selected, held: isHeld, selectable, reason, entryQty, passCovered: selected ? passQty : 0 };
+      return { session, entry, addons, selected, held: isHeld, selectable, reason, entryQty, passCovered: selected ? passQty : 0, spare: Object.fromEntries(addons.map((a) => [a.ticket.id, heldSpare(held, session.id, a.ticket.id)])) };
     });
 
   // Ticket order (entry, add-ons, passes as the host arranged them) so the lines read the same everywhere.
@@ -210,25 +213,65 @@ export function festivalPick(tickets: CartTicket[], sessions: CartSession[], dra
 }
 
 /**
- * Add-ons need entry for their day. Gives every day that has add-ons picked but no way in (no entry picked, no pass,
- * none held) one entry, when it is on sale. `added` = the session ids that got one.
+ * Keep each day's entry in step with its add-ons: someone admitted (by `passQty`, an entry ticket, or entry already
+ * held) for each of the add-on picked most, so 2 DJ + 2 Movie Night needs two entries.
+ *
+ * `auto` is how many of a day's entries (by session id) came with add-ons rather than from the buyer: those leave
+ * again when the add-ons do, the buyer's own stay. Add-ons are cut to the people that can still get in (`maxOf` the
+ * entry, plus passes and held entry).
  */
-export function withAddonEntry(tickets: Record<string, number>, days: FestivalDayPick[], covered: boolean): { tickets: Record<string, number>; added: string[] } {
+export function matchEntry(
+  tickets: Record<string, number>,
+  days: FestivalDayPick[],
+  passQty: number,
+  auto: Record<string, number>,
+  maxOf: (i: FestivalSaleItem) => number,
+): { tickets: Record<string, number>; auto: Record<string, number> } {
   const next = { ...tickets };
-  const added: string[] = [];
-  if (covered) return { tickets: next, added };
-  for (const { entry, held, addons, session } of days) {
-    if (held || !entry?.available || (next[entry.ticket.id] ?? 0) > 0) continue;
-    if (!addons.some((a) => a.reason !== "wrong_channel" && (next[a.ticket.id] ?? 0) > 0)) continue;
-    next[entry.ticket.id] = 1;
-    added.push(session.id);
+  const nextAuto: Record<string, number> = {};
+  const set = (id: string, qty: number) => {
+    if (qty > 0) next[id] = qty;
+    else delete next[id];
+  };
+  for (const day of days) {
+    const { entry } = day;
+    const entryMax = entry?.available ? maxOf(entry) : 0;
+    let need = 0;
+    for (const a of day.addons) {
+      if (a.reason === "wrong_channel") continue;
+      const id = a.ticket.id;
+      const qty = Math.min(next[id] ?? 0, addonRoom(day, id, passQty, entryMax));
+      set(id, qty);
+      need = Math.max(need, qty - addonRoom(day, id, passQty, 0));
+    }
+    if (!entry?.available) continue;
+    const own = Math.max(0, (next[entry.ticket.id] ?? 0) - (auto[day.session.id] ?? 0));
+    const qty = Math.max(own, need);
+    set(entry.ticket.id, qty);
+    if (qty > own) nextAuto[day.session.id] = qty - own;
   }
-  return { tickets: next, added };
+  return { tickets: next, auto: nextAuto };
+}
+
+/** The most of an add-on a day allows with this many passes and entry tickets in the order. */
+export const addonRoom = (day: FestivalDayPick, addonId: string, passQty: number, entries: number) => passQty + entries + (day.spare[addonId] ?? 0);
+
+/** The most of an item one order can have. */
+export const maxPerOrder = (i: FestivalSaleItem, cap: number) => Math.max(0, Math.min(i.ticket.perOrderMax, cap, i.remaining));
+
+/**
+ * The draft with each day's entry matched to its add-ons for what the buyer holds now. Worked out on every read, so
+ * someone who signs in at the last step isn't charged for entry that came with an add-on but that they already have.
+ */
+export function matchedDraft<D extends Pick<Draft, "tickets" | "people" | "days" | "autoEntry">>(tickets: CartTicket[], sessions: CartSession[], draft: D, held: HeldEntry, now: Date, cap: number): D {
+  const pick = festivalPick(tickets, sessions, draft, held, now);
+  const m = matchEntry(draft.tickets, pick.days, pick.passQty, draft.autoEntry ?? {}, (i) => maxPerOrder(i, cap));
+  return { ...draft, tickets: m.tickets, autoEntry: m.auto };
 }
 
 /** Price the picks with the same function (and the same per-type cap) the server uses. */
 export function festivalCart(tickets: CartTicket[], sessions: CartSession[], pick: FestivalPick, opts: { now: Date; maxPerType: number; held?: HeldEntry }): CartResult {
-  return priceFestivalCart(tickets, sessions, pick.selection, { channel: "online", now: opts.now, maxPerType: opts.maxPerType, held: opts.held ?? NO_HELD_ENTRY });
+  return priceFestivalCart(tickets, sessions, pick.selection, { channel: "online", now: opts.now, maxPerType: opts.maxPerType, held: opts.held ?? NO_HELD_ENTRY, entryPerAddon: true });
 }
 
 /** The cart's priced lines grouped by day, for the summary ("Day 1: Entry × 2 ₹200, Movie Night × 1 ₹250"). */

@@ -147,7 +147,7 @@ describe("buildFestivalLines (and the cart helper agrees)", () => {
     const held = await book(guest.id, pick([T.entry[0], 2]), { status: "held", holdExpiresAt: new Date(NOW.getTime() + 600_000).toISOString() });
     expect(await order(pick([T.dj[0], 1]), { userId: guest.id })).toMatchObject({ error: "addon_needs_entry" }); // an unpaid hold isn't entry
     await repo.bookings.update(held.id, { status: "confirmed", holdExpiresAt: null });
-    expect(await heldEntry(L, guest.id)).toEqual({ pass: false, entryDays: [S1] });
+    expect(await heldEntry(L, guest.id)).toMatchObject({ pass: false, entryDays: [S1] });
     expect(await order(pick([T.dj[0], 1]), { userId: guest.id })).toEqual({ total: 150, labels: ["1 × DJ on Track · Day 1"] });
     expect(await order(pick([T.dj[1], 1]), { userId: guest.id })).toMatchObject({ error: "addon_needs_entry" });
     expect(await order(pick([T.dj[0], 1]))).toMatchObject({ error: "addon_needs_entry" }); // no userId: only the order counts

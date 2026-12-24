@@ -12,7 +12,7 @@ export const ENTITLED: Booking["status"][] = ["confirmed", "checked_in"];
 
 /**
  * Entry the account already holds for this event from confirmed / checked-in bookings: a pass, and
- * the days it has day entry for. Nothing for the shared walk-in account (see `isSharedWalkIn`).
+ * the days it has day entry for, with how many of each and the add-ons already bought. Nothing for the shared walk-in account (see `isSharedWalkIn`).
  */
 export async function heldEntry(listingId: string, userId: string): Promise<HeldEntry> {
   const user = await repo.users.byId(userId);
@@ -20,14 +20,22 @@ export async function heldEntry(listingId: string, userId: string): Promise<Held
   const mine = (await repo.bookings.listByUser(userId)).filter((b) => b.listingId === listingId && ENTITLED.includes(b.status));
   if (!mine.length) return NO_HELD_ENTRY;
   const tickets = await repo.listings.ticketTypes([listingId]);
-  const held: HeldEntry = { pass: false, entryDays: [] };
+  const counts = { passes: 0, entries: {} as Record<string, number>, addons: {} as Record<string, number> };
+  const held: HeldEntry = { pass: false, entryDays: [], counts };
   for (const b of mine)
     for (const it of b.items) {
       const t = tickets.find((x) => x.id === it.ticketTypeId);
       if (!t) continue;
-      if (passAdmits(t)) held.pass = true;
+      if (passAdmits(t)) {
+        held.pass = true;
+        counts.passes += it.qty;
+      }
+      if (t.kind === "addon") counts.addons[t.id] = (counts.addons[t.id] ?? 0) + it.qty;
       const day = it.sessionId ?? t.sessionId;
-      if (t.kind === "entry" && day && !held.entryDays.includes(day)) held.entryDays.push(day);
+      if (t.kind === "entry" && day) {
+        if (!held.entryDays.includes(day)) held.entryDays.push(day);
+        counts.entries[day] = (counts.entries[day] ?? 0) + it.qty;
+      }
     }
   return held;
 }
@@ -57,7 +65,7 @@ export async function buildFestivalLines(
   tpl: JourneyTemplate,
   req: { tickets: { ticketTypeId: string; qty: number }[] },
   now: Date,
-  opts: { channel: CartChannel; userId?: string | null; ignoreOrderLimits?: boolean; /** The buyer is already inside the venue (a sale at an event stall): an add-on doesn't need their own entry on record. */ assumeEntry?: boolean },
+  opts: { channel: CartChannel; userId?: string | null; ignoreOrderLimits?: boolean; /** The buyer is already inside the venue (a sale at an event stall): an add-on doesn't need their own entry on record. */ assumeEntry?: boolean; /** A buyer's own order: one entry (or pass) for each of an add-on. */ entryPerAddon?: boolean },
 ): Promise<TicketLines> {
   if (!isFestival(listing)) throw badRequest("This listing isn't set up as a multi-day event");
   if (tpl.bookingMode === "none") throw badRequest("This listing doesn't take bookings");
@@ -72,6 +80,7 @@ export async function buildFestivalLines(
     maxPerType: tpl.rules.maxPerOrder,
     ignoreOrderLimits: opts.ignoreOrderLimits,
     held,
+    entryPerAddon: opts.entryPerAddon,
   });
   const problem = cart.issues[0];
   if (problem) throw new ServiceError(problem.status, problem.status === 409 ? problem.code : "bad_request", problem.message, { ticketTypeId: problem.ticketTypeId, issues: cart.issues });

@@ -25,6 +25,9 @@ import { istParts } from "@/lib/time";
  *     has stock left can be bought; the others answer `pass_tier_unavailable`.
  *  7. An add-on for day D needs entry for day D: an entry ticket for D or a pass in this order, or one
  *     the guest already holds (`opts.held`). Passes and day entries can be mixed freely.
+ *  8. With `entryPerAddon` (buyers ordering online): no more of an add-on for day D than people this order admits on
+ *     D (its passes plus its entry tickets for D). Each kind of add-on counts on its own: 2 DJ + 2 Movie Night is two
+ *     people, so two entries. Entry the guest already holds counts, less the same add-ons they already bought (`heldSpare`).
  */
 
 /** Tickets with this quantity (or more) are unlimited. Same number as services/inventory `UNLIMITED`. */
@@ -41,8 +44,25 @@ export interface HeldEntry {
   pass: boolean;
   /** Session ids they hold day entry for. */
   entryDays: string[];
+  /** How many of each they hold. Left out where only whether they can get in matters (staff sales). */
+  counts?: {
+    /** Passes that admit, each good for one person every day. */
+    passes: number;
+    /** Day-entry tickets by session id. */
+    entries: Record<string, number>;
+    /** Add-ons already bought, by ticket type id. */
+    addons: Record<string, number>;
+  };
 }
 export const NO_HELD_ENTRY: HeldEntry = { pass: false, entryDays: [] };
+
+/** How many more of an add-on the entry a guest already holds for its day allows. No limit when the counts aren't known. */
+export function heldSpare(held: HeldEntry, sessionId: string, addonId: string): number {
+  if (!held.pass && !held.entryDays.includes(sessionId)) return 0;
+  if (!held.counts) return Infinity;
+  const { passes, entries, addons } = held.counts;
+  return Math.max(0, passes + (entries[sessionId] ?? 0) - (addons[addonId] ?? 0));
+}
 
 export interface CartOptions {
   channel: CartChannel;
@@ -51,6 +71,8 @@ export interface CartOptions {
   maxPerType?: number;
   ignoreOrderLimits?: boolean;
   held?: HeldEntry;
+  /** Rule 8: as many entries (or passes) as there are of each add-on. */
+  entryPerAddon?: boolean;
 }
 
 export interface CartLine {
@@ -198,6 +220,8 @@ export function priceFestivalCart(tickets: CartTicket[], sessions: CartSession[]
   // Entry this order brings with it, counted before the add-on check so the order of picks doesn't matter.
   const chosen = tickets.filter((t) => picked.has(t.id));
   const orderHasPass = chosen.some(passAdmits);
+  const orderPasses = chosen.filter(passAdmits).reduce((s, t) => s + picked.get(t.id)!, 0);
+  const admittedOn = (sessionId: string) => orderPasses + chosen.filter((t) => t.kind === "entry" && t.sessionId === sessionId).reduce((s, t) => s + picked.get(t.id)!, 0);
   const orderEntryDays = new Set(chosen.filter((t) => t.kind === "entry" && t.sessionId).map((t) => t.sessionId!));
 
   const lines: CartLine[] = [];
@@ -238,6 +262,11 @@ export function priceFestivalCart(tickets: CartTicket[], sessions: CartSession[]
     }
     if (t.kind === "addon" && !(orderHasPass || held.pass || orderEntryDays.has(session!.id) || held.entryDays.includes(session!.id))) {
       issue("addon_needs_entry", 400, `${name} needs entry for ${session!.label}: add that day's entry or a pass`, t.id);
+      continue;
+    }
+    const short = opts.entryPerAddon && t.kind === "addon" ? qty - admittedOn(session!.id) - heldSpare(held, session!.id, t.id) : 0;
+    if (short > 0) {
+      issue("addon_needs_entry", 400, `${name} needs one entry per person: add ${short} more for ${session!.label}, or pick fewer`, t.id);
       continue;
     }
     const unitPrice = festivalUnitPrice(t, opts.channel);

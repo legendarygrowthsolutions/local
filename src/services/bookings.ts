@@ -134,7 +134,7 @@ async function holdOnce(userId: string, req: HoldRequest, now: Date, unlock: str
   // A multi-day event prices per-day entry, add-ons and passes together; there is no single date (`req.sessionId` is ignored).
   const festival = isFestival(listing);
   const { items, subtotal, session, startsAt, endsAt } = festival
-    ? await buildFestivalLines(listing, tpl, { tickets: req.tickets ?? [] }, now, { channel: "online", userId })
+    ? await buildFestivalLines(listing, tpl, { tickets: req.tickets ?? [] }, now, { channel: "online", userId, entryPerAddon: true })
     : await buildTicketLines(listing, tpl, req, now);
 
   const required = tpl.bookingMode === "rsvp" || tpl.bookingMode === "registration";

@@ -11,6 +11,8 @@ export interface Draft {
   people?: number;
   /** Multi-day events: the session ids of the days picked. */
   days?: string[];
+  /** Multi-day events: how many of each day's entries (by session id) came with add-ons rather than from the buyer. */
+  autoEntry?: Record<string, number>;
   date?: string;
   sport?: string;
   resourceId?: string | "any";

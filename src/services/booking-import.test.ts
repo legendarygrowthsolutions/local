@@ -107,7 +107,7 @@ describe("importing bookings into a multi-day event", () => {
     expect(entry!.items.map((i) => [i.label, i.sessionId, i.qty, i.unitPrice])).toEqual([["Entry · Day 1", D.sessionIds[0], 2, 100]]);
     // The guest's account is their mobile number: the booking is theirs when they sign in.
     expect((await repo.users.byPhone("9820000001"))?.id).toBe(entry!.userId);
-    expect(await heldEntry(L, entry!.userId)).toEqual({ pass: false, entryDays: [D.sessionIds[0]] });
+    expect(await heldEntry(L, entry!.userId)).toMatchObject({ pass: false, entryDays: [D.sessionIds[0]] });
     // Money: UPI and cash are in the ledger as paid at the venue; paid on the other site is not. None of it is in the payout.
     expect(await repo.payments.listByBooking(entry!.id)).toEqual([]);
     expect((await repo.payments.listByBooking(pass!.id))[0]).toMatchObject({ provider: "offline", method: "upi", amount: 450 });
