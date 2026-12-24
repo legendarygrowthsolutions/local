@@ -9,6 +9,7 @@ import { renderBookingEmail } from "@/lib/providers/email";
 import { handleRazorpayWebhook, startCheckout } from "./payments";
 import { adminRefund } from "./admin";
 import { ServiceError } from "./errors";
+import { flushNotifications } from "./notifications";
 import type { Host } from "@/contracts";
 import { canPayOnline, connectGatewayAccount, gatewayAccountView, setGatewayAccountEnabled } from "./gateway-accounts";
 import { adminPayouts, hostPayouts } from "./payouts";
@@ -58,6 +59,7 @@ const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
     if (m[2] === "/refund") {
       if (gw.failRefunds) return new Response(JSON.stringify({ error: { description: "refund failed" } }), { status: 400 });
       gw.refunds.push({ payment: p.id, amount: body.amount, ...(account === KEY ? {} : { account }) });
+      if (body.amount === p.amount) p.status = "refunded";
       return ok({ id: `rfnd_${gw.refunds.length}`, amount: body.amount, status: "processed" });
     }
     return ok(p);
@@ -86,7 +88,7 @@ async function heldBooking(price = 500) {
   const u = await makeUser();
   const { listing, tickets } = await makeListing({ tickets: [{ price, qty: 10 }] });
   const b = await holdBooking(u.id, { kind: "listing", targetId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty: 2 }], attendee: attendee() });
-  return { u, b, listing };
+  return { u, b, listing, tickets };
 }
 
 beforeAll(() => {
@@ -169,15 +171,75 @@ describe("Razorpay checkout", () => {
     expect((await repo.bookings.byId(b.id))!.status).toBe("confirmed");
   });
 
-  it("money that arrives after the hold expired is refunded in full", async () => {
+  const lapse = (id: string) => repo.bookings.update(id, { holdExpiresAt: new Date(Date.now() - 1000).toISOString() });
+  const captured = (paymentId: string, orderId: string) => JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { id: paymentId, order_id: orderId } } } });
+
+  it("opening the payment gives at least ten minutes to pay, but never more than thirty in all", async () => {
+    const { u, b } = await heldBooking();
+    const created = Date.parse(b.createdAt);
+    const min = 60_000;
+    // Keep the hold live against the real clock while the service is told a later time.
+    const first = await startCheckout(u.id, b.id, new Date(created + 9 * min));
+    expect(Date.parse(first.holdExpiresAt!)).toBe(created + 19 * min);
+    const again = await startCheckout(u.id, b.id, new Date(created + 5 * min));
+    expect(Date.parse(again.holdExpiresAt!)).toBe(created + 19 * min);
+    const last = await startCheckout(u.id, b.id, new Date(created + 28 * min));
+    expect(Date.parse(last.holdExpiresAt!)).toBe(created + 30 * min);
+    expect((await repo.bookings.byId(b.id))!.holdExpiresAt).toBe(last.holdExpiresAt);
+  });
+
+  it("money that arrives after the hold expired still gets the tickets when they are free", async () => {
     const { u, b } = await heldBooking();
     const order = await startCheckout(u.id, b.id);
-    await repo.bookings.update(b.id, { holdExpiresAt: new Date(Date.now() - 1000).toISOString() });
+    await lapse(b.id);
     const paid = payInSheet(order.orderId, "captured");
-    const body = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { id: paid.razorpayPaymentId, order_id: order.orderId } } } });
+    const r = await payBooking(u.id, b.id, paid);
+    expect(r).toMatchObject({ outcome: "success", booking: { status: "confirmed", paymentRef: paid.razorpayPaymentId } });
+    const body = captured(paid.razorpayPaymentId, order.orderId);
+    expect(await handleRazorpayWebhook(body, sign(HOOK, body))).toEqual({ outcome: "success" });
+    expect(gw.refunds).toEqual([]);
+  });
+
+  it("refunds a late payment in full, once, and tells the buyer when the tickets have gone", async () => {
+    const { u, b, listing, tickets } = await heldBooking();
+    const order = await startCheckout(u.id, b.id);
+    await lapse(b.id);
+    const other = await makeUser();
+    // Nine of ten taken by someone else: the two paid for no longer fit.
+    for (const qty of [5, 4]) {
+      const h = await holdBooking((qty === 5 ? other : await makeUser()).id, { kind: "listing", targetId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty }], attendee: attendee() });
+      await repo.bookings.update(h.id, { status: "confirmed", holdExpiresAt: null });
+    }
+    const paid = payInSheet(order.orderId, "captured");
+    const body = captured(paid.razorpayPaymentId, order.orderId);
     expect(await handleRazorpayWebhook(body, sign(HOOK, body))).toEqual({ outcome: "refunded" });
+    // The browser reports the same payment: same answer, no second refund.
+    expect((await payBooking(u.id, b.id, paid)).outcome).toBe("refunded");
     expect(gw.refunds).toEqual([{ payment: paid.razorpayPaymentId, amount: Math.round(b.price.total * 100) }]);
     expect((await repo.bookings.byId(b.id))!.status).toBe("expired");
+    await flushNotifications();
+    const told = (await repo.notifications.listByBooking(b.id)).filter((x) => x.kind === "guest_payment_refunded");
+    expect(told.length).toBeGreaterThan(0);
+    expect(told[0].body).toContain("no ticket was booked");
+    expect((await repo.inbox.listByUser(u.id)).filter((x) => x.kind === "guest_payment_refunded")).toHaveLength(1);
+  });
+
+  it("refunds a late payment when the buyer has already bought the same tickets again, or the event is off sale", async () => {
+    const { u, b, listing, tickets } = await heldBooking();
+    const order = await startCheckout(u.id, b.id);
+    await lapse(b.id);
+    await new Promise((r) => setTimeout(r, 5));
+    const again = await holdBooking(u.id, { kind: "listing", targetId: listing.id, tickets: [{ ticketTypeId: tickets[0].id, qty: 2 }], attendee: attendee() });
+    const o2 = await startCheckout(u.id, again.id);
+    expect((await payBooking(u.id, again.id, payInSheet(o2.orderId))).outcome).toBe("success");
+    expect((await payBooking(u.id, b.id, payInSheet(order.orderId, "captured"))).outcome).toBe("refunded");
+
+    const off = await heldBooking();
+    const o3 = await startCheckout(off.u.id, off.b.id);
+    await lapse(off.b.id);
+    await repo.listings.update(off.listing.id, { status: "ended" });
+    expect((await payBooking(off.u.id, off.b.id, payInSheet(o3.orderId, "captured"))).outcome).toBe("refunded");
+    expect(gw.refunds).toHaveLength(2);
   });
 });
 

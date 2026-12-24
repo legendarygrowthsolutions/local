@@ -1,7 +1,7 @@
 "use client";
 
 import { Select } from "@/components/ui/select";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
 import { ShieldCheck, Tag, X } from "lucide-react";
@@ -15,6 +15,7 @@ import { formatINR } from "@/lib/pricing";
 import { formatDate, fromISO } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useCountdown } from "./hold-timer";
+import { withHold, type HoldEnd } from "./use-razorpay";
 import { PriceBreakdown } from "./price-breakdown";
 import { daysLabel, dayTitle, groupByDay, type DaySession } from "./festival-format";
 import { urlId } from "@/lib/url-id";
@@ -41,6 +42,7 @@ export function Review({
   onBack,
   policy,
   onState,
+  holdEnd,
   details,
   festivalDays,
   entryMode,
@@ -51,6 +53,8 @@ export function Review({
   onBack: () => void;
   policy: string;
   onState: (b: Booking | null, busy: boolean) => void;
+  /** The hold's new end once the payment has been opened from here. */
+  holdEnd?: HoldEnd | null;
   /** When set, name/phone/email and optional host questions are edited here. */
   details?: DetailsProps;
   /** Set for a multi-day event (its days): the order is shown grouped by day with a date range. */
@@ -60,7 +64,8 @@ export function Review({
 }) {
   const hold = useHold();
   const router = useRouter();
-  const [booking, setBooking] = useState<Booking | null>(null);
+  const [heldBooking, setBooking] = useState<Booking | null>(null);
+  const booking = useMemo(() => heldBooking && withHold(heldBooking, holdEnd), [heldBooking, holdEnd]);
   const started = useRef(false);
   const coupon = useApplyCoupon(booking?.id ?? "");
   const [code, setCode] = useState("");

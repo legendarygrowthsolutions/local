@@ -19,6 +19,7 @@ export type InboxKind =
   | "guest_rescheduled"
   | "guest_updated"
   | "guest_no_show"
+  | "guest_payment_refunded"
   | "host_new_booking"
   | "host_cancelled"
   | "host_rescheduled";
@@ -58,6 +59,11 @@ export function inboxCopy(kind: InboxKind, v: InboxVars): { title: string; body:
       return { title: "Booking updated", body: `${v.title}: ${v.change ?? "details changed"}.${due}` };
     case "guest_no_show":
       return { title: "Marked as a no-show", body: `${v.title} · ${at}. Contact the host if this is a mistake.` };
+    case "guest_payment_refunded":
+      return {
+        title: "Payment refunded, no ticket booked",
+        body: `Your payment for ${v.title} arrived after your hold ran out.${v.refundAmount ? ` ${formatINR(v.refundAmount)} will be refunded to your original payment method in 5-7 days.` : ""} Please book again if you'd still like to come.`,
+      };
     case "host_new_booking":
       return { title: v.count && v.count > 1 ? `${v.count} new bookings` : "New booking", body: `${v.customer} · ${v.title} · ${at}` };
     case "host_cancelled":

@@ -13,8 +13,24 @@ import { assertCouponUsable } from "./coupons";
 import { assertDiscountStillValid } from "./discounts";
 import { queueNotification } from "./notifications";
 import { ensureEntitlements } from "./festival";
+import { whyNotRevivable } from "./late-payment";
 
 const HOLDING: Booking["status"][] = ["held", "pending_payment"];
+
+/** Opening the payment window gives the buyer at least this long to finish paying… */
+const PAY_WINDOW_MS = 10 * 60_000;
+/** …but reopening it can't keep unpaid seats off sale for longer than this in all. */
+const MAX_HOLD_MS = 30 * 60_000;
+
+/** Push an unpaid hold's end out so there is time to pay. Never shortens it. */
+async function extendHold(userId: string, id: string, now: Date) {
+  return repo.transaction(async () => {
+    const b = await ownHold(userId, id, now);
+    const current = b.holdExpiresAt ? Date.parse(b.holdExpiresAt) : 0;
+    const until = Math.max(current, Math.min(now.getTime() + PAY_WINDOW_MS, Date.parse(b.createdAt) + MAX_HOLD_MS));
+    return until > current ? (await repo.bookings.update(id, { holdExpiresAt: new Date(until).toISOString() }))! : b;
+  });
+}
 
 async function ownHold(userId: string, id: string, now: Date) {
   const b = await repo.bookings.byId(id);
@@ -46,10 +62,11 @@ async function hostOfBooking(b: Booking) {
 export async function startCheckout(userId: string, id: string, now = new Date()) {
   if (config.paymentProvider() !== "razorpay") throw new ServiceError(503, "payments_unavailable", "Payments aren't available right now. Please try again later.");
   await rateLimit(`checkout:${userId}`, 20, 10 * 60_000, "Too many payment attempts. Please wait a few minutes.", now);
-  const b = await ownHold(userId, id, now);
-  if (b.price.total <= 0) throw conflict("This booking is free; there's nothing to pay");
+  const held = await ownHold(userId, id, now);
+  if (held.price.total <= 0) throw conflict("This booking is free; there's nothing to pay");
+  const { client, gatewayHostId } = await gatewayForHost(await hostOfBooking(held));
+  const b = await extendHold(userId, id, now);
   const amount = toPaise(b.price.total);
-  const { client, gatewayHostId } = await gatewayForHost(await hostOfBooking(b));
   const order = await client.createOrder({ amount, receipt: b.code, notes: { bookingId: b.id, code: b.code } });
   if (order.amount !== amount || order.currency !== "INR") throw new ServiceError(502, "gateway_error", "The payment gateway returned an unexpected amount.");
   await repo.payments.insert({ id: newId("pay"), bookingId: b.id, provider: "razorpay", method: "checkout", status: "created", amount: b.price.total, ref: "", orderId: order.id, gatewayHostId, createdAt: now.toISOString() });
@@ -60,6 +77,7 @@ export async function startCheckout(userId: string, id: string, now = new Date()
     orderId: order.id,
     amount,
     currency: "INR",
+    holdExpiresAt: b.holdExpiresAt,
     // Paid into the host's own Razorpay account: Checkout names the host, who is the seller (./seller.ts).
     name: gatewayHostId ? ((await repo.hosts.byId(gatewayHostId))?.brandName ?? SITE_NAME) : SITE_NAME,
     description: (gatewayHostId ? `${b.title} · booked on ${SITE_NAME}` : b.title).slice(0, 120),
@@ -88,7 +106,8 @@ export async function confirmCheckout(userId: string, id: string, r: { razorpayO
 /**
  * Settle a gateway payment against its booking. Shared by the checkout callback and the webhook, so
  * it's idempotent. The gateway is asked for the payment's real state (never trusting the client),
- * authorised payments are captured, and money that arrives after the hold is gone is refunded.
+ * authorised payments are captured, and money that arrives after the hold ran out still gets its
+ * tickets if they are free. Only when they aren't is it refunded, and the buyer told.
  */
 export async function settle(rec: PaymentRecord, paymentId: string, now = new Date()): Promise<{ outcome: "success" | "failed" | "refunded"; booking: Booking }> {
   const razorpay = await gatewayForPayment(rec);
@@ -108,6 +127,8 @@ export async function settle(rec: PaymentRecord, paymentId: string, now = new Da
     });
     return { outcome: "failed", booking: (await repo.bookings.byId(rec.bookingId))! };
   }
+  // Already returned in full by an earlier call for this same payment (the webhook and the browser both report it).
+  if (p.status === "refunded" && rec.ref === p.id) return { outcome: "refunded", booking: (await repo.bookings.byId(rec.bookingId))! };
   if (p.status === "authorized") await razorpay.capture(p.id, p.amount);
   else if (p.status !== "captured") throw conflict("That payment hasn't completed yet");
 
@@ -115,10 +136,13 @@ export async function settle(rec: PaymentRecord, paymentId: string, now = new Da
     const b = (await repo.bookings.byId(rec.bookingId))!;
     if (b.paymentRef === p.id) return { outcome: "success" as const, booking: b, refund: false };
     await repo.payments.update(rec.id, { status: "success", ref: p.id, method: p.method ?? "checkout" });
-    if (HOLDING.includes(b.status)) {
+    const lost = HOLDING.includes(b.status) ? null : await whyNotRevivable(b, now);
+    if (!lost) {
+      if (!HOLDING.includes(b.status)) console.info("[razorpay] paid after the hold ran out; tickets still free, confirming", { bookingId: b.id, paymentId: p.id });
       const booking = (await repo.bookings.update(b.id, { status: "confirmed", holdExpiresAt: null, paymentRef: p.id, paymentMethod: "online" }))!;
       return { outcome: "success" as const, booking, refund: false, fresh: true };
     }
+    console.warn("[razorpay] paid too late, refunding", { bookingId: b.id, paymentId: p.id, why: lost });
     return { outcome: "refunded" as const, booking: b, refund: true };
   });
   if (result.outcome === "success" && "fresh" in result) {
@@ -128,9 +152,17 @@ export async function settle(rec: PaymentRecord, paymentId: string, now = new Da
     queueNotification(rec.bookingId, "confirmed", { actor: "guest" });
   }
   if (result.refund) {
-    // Paid after the hold expired (or was cancelled): the seats may be gone, so return the money in full.
-    const rf = await razorpay.refund(p.id, p.amount, { bookingId: rec.bookingId, reason: "hold_expired" });
+    // Paid after the hold expired (or was cancelled) and the tickets can't be given any more: return the money in full.
+    let rf: Awaited<ReturnType<typeof razorpay.refund>>;
+    try {
+      rf = await razorpay.refund(p.id, p.amount, { bookingId: rec.bookingId, reason: "hold_expired" });
+    } catch (e) {
+      // The webhook and the browser can get here together; whichever refunded first has recorded it and told the buyer.
+      if ((await razorpay.fetchPayment(p.id)).status === "refunded") return { outcome: "refunded", booking: result.booking };
+      throw e;
+    }
     await repo.payments.insert({ id: newId("pay"), bookingId: rec.bookingId, provider: "razorpay", method: "refund", status: "refund", amount: fromPaise(p.amount), ref: rf.id, gatewayHostId: rec.gatewayHostId ?? null, createdAt: now.toISOString() });
+    queueNotification(rec.bookingId, "payment_refunded", { actor: "system", refundAmount: fromPaise(p.amount) });
   }
   return { outcome: result.outcome, booking: result.booking };
 }

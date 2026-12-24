@@ -8,13 +8,13 @@ import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/pricing";
 import { useCountdown } from "./hold-timer";
 import { PayAtVenueOption } from "./pay-at-venue";
-import { useRazorpayCheckout } from "./use-razorpay";
+import { useRazorpayCheckout, withHold } from "./use-razorpay";
 
 export function RazorpayCheckout({ initial, scriptSrc }: { initial: BookingView; scriptSrc: string }) {
   const router = useRouter();
   const { data: booking = initial } = useBooking(initial.id, initial);
-  const { start, opening, error } = useRazorpayCheckout(scriptSrc);
-  const left = useCountdown(booking.holdExpiresAt);
+  const { start, opening, error, hold } = useRazorpayCheckout(scriptSrc);
+  const left = useCountdown(withHold(booking, hold).holdExpiresAt);
   const expired = left === 0 || booking.status === "expired";
   const total = formatINR(booking.price.total);
 
