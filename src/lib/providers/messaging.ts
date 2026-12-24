@@ -19,6 +19,7 @@ export type MessageKind =
   | "guest_rescheduled"
   | "guest_updated"
   | "guest_no_show"
+  | "guest_payment_refunded"
   | "host_new_booking"
   | "host_cancelled"
   | "host_rescheduled"
@@ -48,6 +49,7 @@ export const TEMPLATE_VARS: Record<MessageKind, (keyof MessageVars)[]> = {
   guest_rescheduled: ["title", "when", "venue", "code"],
   guest_updated: ["title", "when", "code", "change", "due"],
   guest_no_show: ["title", "when", "code"],
+  guest_payment_refunded: ["title", "when", "code", "refund"],
   host_new_booking: ["venue", "customer", "title", "when", "amount", "code", "count"],
   host_cancelled: ["venue", "customer", "title", "when", "code"],
   host_rescheduled: ["venue", "customer", "title", "when", "oldWhen", "code"],
@@ -72,6 +74,8 @@ export function renderMessage(kind: MessageKind, v: MessageVars): string {
       return `Update to booking ${v.code} (${v.title}, ${v.when}): ${v.change ?? "details changed"}.${due}${SIGN}`;
     case "guest_no_show":
       return `You were marked as a no-show for ${v.title} on ${v.when} (booking ${v.code}). After ${NO_SHOW_LIMIT} no-shows, pay at venue is switched off for your account. Contact the host if this is a mistake.${SIGN}`;
+    case "guest_payment_refunded":
+      return `Your payment for ${v.title} (${v.when}, booking ${v.code}) arrived after your hold ran out, so no ticket was booked.${v.refund ? ` ${v.refund}` : ""} Please book again if you'd still like to come.${SIGN}`;
     case "host_new_booking":
       return `New booking at ${v.venue}${multi}: ${v.customer ?? "Guest"}, ${v.title}, ${v.when}${v.amount ? `, ${v.amount}` : ""}. Code ${v.code}.${SIGN}`;
     case "host_cancelled":

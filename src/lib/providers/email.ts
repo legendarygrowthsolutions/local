@@ -41,6 +41,7 @@ const SUBJECT: Partial<Record<MessageKind, (v: MessageVars) => string>> = {
   guest_rescheduled: (v) => `New time for ${v.title}`,
   guest_updated: (v) => `Update to your booking for ${v.title}`,
   guest_no_show: (v) => `Marked as a no-show: ${v.title}`,
+  guest_payment_refunded: (v) => `Payment refunded, no ticket booked: ${v.title}`,
 };
 
 const HEADLINE: Partial<Record<MessageKind, string>> = {
@@ -49,6 +50,7 @@ const HEADLINE: Partial<Record<MessageKind, string>> = {
   guest_rescheduled: "Your booking has moved.",
   guest_updated: "Your booking was updated.",
   guest_no_show: "You were marked as a no-show.",
+  guest_payment_refunded: "We've refunded your payment.",
 };
 
 export interface EmailAttachment {
@@ -69,6 +71,9 @@ export interface BookingEmail {
   replyTo?: string;
 }
 
+/** Kinds that leave the guest without a ticket. */
+const NO_TICKET: ReadonlySet<MessageKind> = new Set<MessageKind>(["guest_cancelled", "guest_payment_refunded"]);
+
 /** Kinds whose ticket is still good, so the email carries its QR code. */
 const WITH_QR: ReadonlySet<MessageKind> = new Set<MessageKind>(["guest_confirmed", "guest_rescheduled", "guest_updated"]);
 
@@ -86,11 +91,11 @@ async function ticketQr(code: string): Promise<EmailAttachment> {
 /** The email for one booking event. `link` opens the booking (its ticket, or what's left of it). */
 export async function renderBookingEmail(kind: MessageKind, v: MessageVars, link: string): Promise<BookingEmail> {
   const subject = (SUBJECT[kind] ?? ((x: MessageVars) => `${x.title} · booking ${x.code}`))(v);
-  const text = `${renderMessage(kind, v)}\n\n${kind === "guest_cancelled" ? "Booking details" : "Your ticket"}: ${link}\n\nQuestions? Write to ${COMPANY.email}`;
+  const text = `${renderMessage(kind, v)}\n\n${NO_TICKET.has(kind) ? "Booking details" : "Your ticket"}: ${link}\n\nQuestions? Write to ${COMPANY.email}`;
   const rows: [string, string | undefined][] = [
     ["Event", v.title],
     ["When", v.when],
-    ["Where", kind === "guest_cancelled" || kind === "guest_no_show" ? undefined : v.venue],
+    ["Where", NO_TICKET.has(kind) || kind === "guest_no_show" ? undefined : v.venue],
     ["Booking ID", v.code],
     ["Sold by", v.seller ? `${v.seller} (paid to ${v.seller} through Razorpay)` : undefined],
     ["Due at the venue", v.due],
@@ -107,7 +112,9 @@ export async function renderBookingEmail(kind: MessageKind, v: MessageVars, link
       ? "One code covers everyone on this booking. It's also on your ticket."
       : kind === "guest_rescheduled"
         ? "Your ticket and code stay the same."
-        : "";
+        : kind === "guest_payment_refunded"
+          ? "Your payment arrived after your hold ran out, so no ticket was booked. Please book again if you'd still like to come."
+          : "";
   const qr = WITH_QR.has(kind) && v.code ? await ticketQr(v.code) : null;
   const qrBlock = qr
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0;"><tr><td align="center" style="background:#FFFFFF;border:1px solid #F1E3D0;border-radius:16px;padding:18px 12px;">
@@ -127,7 +134,7 @@ export async function renderBookingEmail(kind: MessageKind, v: MessageVars, link
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${table}</table>
 ${qrBlock}
 ${note ? `<p style="margin:18px 0 0;font-size:14px;line-height:1.5;color:#6E5566;">${esc(note)}</p>` : ""}
-<p style="margin:24px 0 0;"><a href="${esc(link)}" style="display:inline-block;background:#FF6B00;color:#470937;font-size:15px;font-weight:700;text-decoration:none;padding:13px 22px;border-radius:12px;">${kind === "guest_cancelled" ? "See booking details" : "Open your ticket"}</a></p>
+<p style="margin:24px 0 0;"><a href="${esc(link)}" style="display:inline-block;background:#FF6B00;color:#470937;font-size:15px;font-weight:700;text-decoration:none;padding:13px 22px;border-radius:12px;">${NO_TICKET.has(kind) ? "See booking details" : "Open your ticket"}</a></p>
 </td></tr>
 <tr><td style="padding:18px 4px 0;font-size:12px;line-height:1.6;color:#6E5566;">${esc(SITE_TAGLINE)}<br>Questions? Write to <a href="mailto:${esc(COMPANY.email)}" style="color:#470937;">${esc(COMPANY.email)}</a>. You are getting this because this address was given for booking ${esc(v.code)}.</td></tr>
 </table></td></tr></table></body></html>`;

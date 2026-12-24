@@ -28,7 +28,7 @@ describe("booking email", () => {
     expect(qr).toMatchObject({ content_id: "ticket-qr", content_type: "image/png", filename: "ticket-TN123.png" });
     expect(Buffer.from(qr.content, "base64").subarray(1, 4).toString()).toBe("PNG");
     expect(ticketQrValue("LC7Q2KX")).toBe("LOCAL:LC7Q2KX");
-    for (const kind of ["guest_cancelled", "guest_no_show"] as const) {
+    for (const kind of ["guest_cancelled", "guest_no_show", "guest_payment_refunded"] as const) {
       const m = await renderBookingEmail(kind, vars, "https://x.test/b");
       expect(m.attachments).toBeUndefined();
       expect(m.html).not.toContain("cid:");

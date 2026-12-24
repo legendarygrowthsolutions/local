@@ -12,12 +12,22 @@ interface CheckoutOrder {
   orderId: string;
   amount: number;
   currency: string;
+  /** Opening the payment extends the hold; this is its new end. */
+  holdExpiresAt: string | null;
   name: string;
   description: string;
   prefill: { contact?: string; name?: string };
 }
 type RazorpayResult = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 type RazorpayCtor = new (o: Record<string, unknown>) => { open(): void; on(evt: string, cb: (r: { error?: { description?: string } }) => void): void };
+
+/** When a booking's hold now ends, once its payment has been opened. */
+export interface HoldEnd {
+  bookingId: string;
+  expiresAt: string | null;
+}
+/** The booking with its hold's end as last extended by opening the payment. */
+export const withHold = <T extends { id: string; holdExpiresAt: string | null }>(b: T, h: HoldEnd | null | undefined): T => (h && h.bookingId === b.id && b.holdExpiresAt ? { ...b, holdExpiresAt: h.expiresAt } : b);
 
 let scriptPromise: Promise<void> | null = null;
 /** Razorpay Checkout is loaded only when someone pays. */
@@ -46,12 +56,14 @@ export function useRazorpayCheckout(scriptSrc: string) {
   const qc = useQueryClient();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hold, setHold] = useState<HoldEnd | null>(null);
 
   const start = async (bookingId: string) => {
     setError(null);
     setOpening(true);
     try {
       const [order] = await Promise.all([api<CheckoutOrder>(`/api/bookings/${bookingId}/checkout`, { method: "POST" }), loadCheckout(scriptSrc)]);
+      setHold({ bookingId, expiresAt: order.holdExpiresAt });
       const Razorpay = (window as unknown as { Razorpay: RazorpayCtor }).Razorpay;
       const rz = new Razorpay({
         key: order.keyId,
@@ -90,5 +102,5 @@ export function useRazorpayCheckout(scriptSrc: string) {
     }
   };
 
-  return { start, opening, error, setError };
+  return { start, opening, error, setError, hold };
 }

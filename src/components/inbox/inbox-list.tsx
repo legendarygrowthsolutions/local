@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { Ban, Bell, CalendarClock, CheckCircle2, ChevronLeft, Megaphone, PencilLine, Settings2, Sparkles, Ticket, UserX } from "lucide-react";
+import { Ban, Bell, CalendarClock, CheckCircle2, ChevronLeft, Megaphone, PencilLine, Settings2, Sparkles, Ticket, Undo2, UserX } from "lucide-react";
 import { useInbox, useMarkInboxRead } from "@/lib/api/hooks";
 import type { InboxEntry } from "@/services/inbox";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ const ICONS: Record<string, typeof Bell> = {
   guest_rescheduled: CalendarClock,
   guest_updated: PencilLine,
   guest_no_show: UserX,
+  guest_payment_refunded: Undo2,
   host_new_booking: Ticket,
   host_cancelled: Ban,
   host_rescheduled: CalendarClock,

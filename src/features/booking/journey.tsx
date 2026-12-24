@@ -44,7 +44,7 @@ export function Journey({ target, payDirect = null }: { target: JourneyTarget; p
 function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect: string | null }) {
   const direct = useRazorpayCheckout(payDirect ?? "");
   useEffect(() => {
-    if (direct.error) toast.error(direct.error);
+    if (direct.error) toast.error(direct.error, { duration: 20_000 });
   }, [direct.error]);
   const router = useRouter();
   const pathname = usePathname();
@@ -368,6 +368,7 @@ function JourneyInner({ target, payDirect }: { target: JourneyTarget; payDirect:
                   onBack={() => router.replace(stepHref("select"))}
                   policy={policy}
                   onState={(booking, busy) => setHeld({ booking, busy })}
+                  holdEnd={direct.hold}
                   details={reviewEditsDetails ? { attendee, onChange: (a) => patch({ attendee: a }), fields: reviewFields, showErrors } : undefined}
                 />
               )}
