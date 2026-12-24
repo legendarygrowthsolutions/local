@@ -76,3 +76,27 @@ export function todaySession<S extends Pick<Session, "startsAt" | "endsAt">>(ses
  * for it), it holds no entry for the add-on rule, and its cards are found by booking, not by user.
  */
 export const isSharedWalkIn = (user: Pick<User, "phone"> | null | undefined): boolean => !!user && user.phone.startsWith("walkin-");
+
+/**
+ * Readable names for the item credits on a card: the event's entry and add-on tickets, then pass credits.
+ * An add-on can go by a different name each day (a film per evening) under one item key, so a credit for a
+ * day takes that day's name. One good on any day (from a pass) takes the credit's own label, never one film's.
+ */
+export function creditLabels(tickets: TicketType[]): (itemKey: string, sessionId: string | null) => string {
+  const first = new Map<string, string>();
+  const credit = new Map<string, string>();
+  const byDay = new Map<string, Map<string, string>>();
+  for (const t of tickets) {
+    const key = t.kind === "entry" ? t.itemKey ?? "entry" : t.kind === "addon" ? t.itemKey : null;
+    if (key && !first.has(key)) first.set(key, t.name);
+    if (key && t.kind === "addon" && t.sessionId) byDay.set(key, (byDay.get(key) ?? new Map<string, string>()).set(t.sessionId, t.name));
+    for (const c of t.includes?.credits ?? []) if (!credit.has(c.itemKey)) credit.set(c.itemKey, c.label);
+  }
+  return (itemKey, sessionId) => {
+    const days = byDay.get(itemKey);
+    const own = sessionId ? days?.get(sessionId) : undefined;
+    if (own) return own;
+    const varies = !!days && new Set(days.values()).size > 1;
+    return (varies ? credit.get(itemKey) : undefined) ?? first.get(itemKey) ?? credit.get(itemKey) ?? itemKey;
+  };
+}

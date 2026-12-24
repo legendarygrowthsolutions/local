@@ -12,7 +12,7 @@ import { checkedCash } from "../split";
 import { newId } from "@/lib/crypto";
 import { badRequest, forbidden, notFound, ServiceError } from "../errors";
 import { accountForPhone } from "./accounts";
-import { entryItemKeys, festivalOf, isSharedWalkIn, opsDay, todaySession } from "./config";
+import { creditLabels, entryItemKeys, festivalOf, isSharedWalkIn, opsDay, todaySession } from "./config";
 import { entitlementUnitPrice } from "./entitlements";
 import { guestView } from "./guest";
 import { ENTITLED } from "./lines";
@@ -163,13 +163,8 @@ export async function cardView(ctx: OpsContext, card: WalletCard, now: Date): Pr
   // A stall only sees the card's history at its own booths: what the guest spent elsewhere isn't its business.
   const recent = history.filter((r) => seesCardRow(ctx, r.boothId));
   const today = todaySession(sessions, now);
-  const labels = new Map<string, string>();
+  const labelOf = creditLabels(tickets);
   const entryKeys = entryItemKeys(tickets);
-  for (const t of tickets) {
-    if (t.kind === "entry" && !labels.has(t.itemKey ?? "entry")) labels.set(t.itemKey ?? "entry", t.name);
-    if (t.kind === "addon" && t.itemKey && !labels.has(t.itemKey)) labels.set(t.itemKey, t.name);
-    for (const c of t.includes?.credits ?? []) if (!labels.has(c.itemKey)) labels.set(c.itemKey, c.label);
-  }
   const start = (sessionId: string | null) => (sessionId ? sessions.find((s) => s.id === sessionId)?.startsAt ?? "" : "~");
   const credits = balances
     .filter((b) => b.purse !== CASH_PURSE && b.balance > 0)
@@ -178,7 +173,7 @@ export async function cardView(ctx: OpsContext, card: WalletCard, now: Date): Pr
       return {
         purse: b.purse,
         itemKey: p.itemKey,
-        label: labels.get(p.itemKey) ?? p.itemKey,
+        label: labelOf(p.itemKey, p.sessionId),
         sessionId: p.sessionId,
         dayLabel: p.sessionId ? sessions.find((s) => s.id === p.sessionId)?.label ?? null : null,
         balance: b.balance,

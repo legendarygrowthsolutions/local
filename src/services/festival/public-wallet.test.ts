@@ -8,7 +8,7 @@ import { makeUser, setupTestDb } from "@/test/db";
 import { bookingRow } from "@/test/fixtures";
 import { buildFestivalLines, ensureEntitlements, resolveOpsContext, type OpsContext } from ".";
 import { lookupPublicWallet, publicWallet, walletPageListing, WALLET_LOOKUP_LIMITS } from "./public-wallet";
-import { issueCard, topupCard } from "./wallet";
+import { cardView, issueCard, topupCard } from "./wallet";
 
 // Day 1 of the demo festival (23-26 Dec 2026, 16:00-23:00 IST).
 const DAY1 = new Date("2026-12-23T18:00:00+05:30");
@@ -99,6 +99,32 @@ describe("publicWallet", () => {
       expect(await publicWallet(L, freshPhone(), { verified: true, now: DAY1 })).toEqual({ verified: true, name: null, memberTags: [], cards: [], toCollect: [], recent: [] });
     } finally {
       spy.mockRestore();
+    }
+  });
+});
+
+describe("a different film each evening under one add-on", () => {
+  const films = ["Movie: Kabhi Khushi Kabhi Gham", "Movie: Yeh Jawani hai Dewani", "Movie: Zindagi Na Milegi Dobara", "Movie: Hera Pheri"];
+
+  it("names each credit by its own day's film, and a pass credit by neither, for the guest and for staff", async () => {
+    try {
+      for (const [i, id] of T.movie.entries()) await repo.listings.updateTicketType(id, { name: films[i] });
+      const user = await makeUser({ name: "Asha", phone: freshPhone() });
+      const booking = await book(user, [{ ticketTypeId: T.entry[3], qty: 1 }, { ticketTypeId: T.movie[3], qty: 1 }, { ticketTypeId: T.passTier1, qty: 1 }]);
+      const movies = (await ensureEntitlements(booking.id)).filter((e) => e.itemKey === "movie-night");
+      expect(movies).toHaveLength(2);
+      const CARD = uid();
+      await issueCard(desk, OpsIssueCardSchema.parse({ uid: CARD, boothId: D.booths.desk, bookingId: booking.id, loadCredits: movies.map((e) => ({ entitlementId: e.id, qty: 1 })), expectedTotal: 0, version: await repo.listings.opsVersion(L), idempotencyKey: key() }), DAY1);
+      const want = [[films[3], "Day 4"], ["Movie Night", null]];
+
+      const view = await publicWallet(L, user.phone, { verified: true, now: DAY1 });
+      expect(view.cards[0].credits.map((c) => [c.label, c.dayLabel])).toEqual(want);
+      expect(view.recent.map((r) => r.label).sort()).toEqual(["Movie Night added", `${films[3]} · Day 4 added`]);
+
+      const [card] = await repo.festival.cards.byBookings([booking.id]);
+      expect((await cardView(desk, card, DAY1)).credits.map((c) => [c.label, c.dayLabel])).toEqual(want);
+    } finally {
+      for (const id of T.movie) await repo.listings.updateTicketType(id, { name: "Movie Night" });
     }
   });
 });
