@@ -181,7 +181,7 @@ function Sales({ s, money }: { s: Stats; money: boolean }) {
             </thead>
             <tbody>
               {s.sales.byItem.map((i) => (
-                <tr key={`${i.kind}:${i.itemKey}`} className="border-t border-line">
+                <tr key={`${i.kind}:${i.itemKey}:${i.name}`} className="border-t border-line">
                   <td className={td}>
                     <b>{i.name}</b> <span className="ml-1 rounded bg-field px-1.5 py-0.5 text-[11px] font-medium text-muted">{KIND_LABEL[i.kind]}</span>
                   </td>
@@ -274,15 +274,15 @@ function Gate({ s }: { s: Stats }) {
 
 function Addons({ s }: { s: Stats }) {
   const rows = s.addons.filter((a) => a.sold > 0);
-  const onCards = new Map(s.extras.cardCredits.map((c) => [c.itemKey, c]));
+  const onCards = new Map(s.extras.cardCredits.map((c) => [`${c.itemKey}:${c.label}`, c]));
   return (
     <Section title="Add-ons" sub={s.day ? "Bought for this day. Credits that come with a pass work on any day, so they are under All days." : "What was sold, and where each unit is now"}>
       {rows.length ? (
         <ul className="divide-y divide-line">
           {rows.map((a) => {
-            const c = onCards.get(a.itemKey);
+            const c = onCards.get(`${a.itemKey}:${a.label}`);
             return (
-              <li key={a.itemKey} className="flex flex-col gap-2 px-4 py-3.5 md:px-5">
+              <li key={`${a.itemKey}:${a.label}`} className="flex flex-col gap-2 px-4 py-3.5 md:px-5">
                 <p className="flex items-baseline justify-between gap-3 text-sm">
                   <b>{a.label}</b>
                   <span className="tabular-nums">

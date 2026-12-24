@@ -260,8 +260,14 @@ function entitlementUnits(base: Base, counted: Booking[], rows: Entitlement[]): 
   return out;
 }
 
-/** A readable name for an item key: the add-on / entry ticket's name, else a pass credit's label. */
-function itemLabels(base: Base, units?: Iterable<Unit>): (itemKey: string) => string {
+/**
+ * A readable name for an item key: the add-on / entry ticket's name, else a pass credit's label.
+ *
+ * One add-on can be something different each day ("Movie: Hera Pheri" on Day 4, another film on Day 3)
+ * under one item key. With `sessionId` it is that day's own name. Without one (a pass credit, good on
+ * any day) it is the credit's label, never one of the days' names.
+ */
+function itemLabels(base: Base, units?: Iterable<Unit>): (itemKey: string, sessionId?: string | null) => string {
   const names = new Map<string, string>();
   const offer = (key: string | null, name: string) => {
     if (key && name && (!names.has(key) || name.length < names.get(key)!.length)) names.set(key, name);
@@ -270,7 +276,20 @@ function itemLabels(base: Base, units?: Iterable<Unit>): (itemKey: string) => st
   const fallback = new Map<string, string>();
   for (const t of base.tickets) for (const c of t.includes?.credits ?? []) if (!fallback.has(c.itemKey)) fallback.set(c.itemKey, c.label);
   for (const u of units ?? []) if (!fallback.has(u.itemKey)) fallback.set(u.itemKey, u.label);
-  return (key) => names.get(key) ?? fallback.get(key) ?? key;
+  const dated = new Map<string, Map<string, string>>();
+  for (const t of base.tickets) {
+    if (t.kind !== "addon" || !t.sessionId) continue;
+    const key = t.itemKey ?? t.id;
+    if (!dated.has(key)) dated.set(key, new Map());
+    dated.get(key)!.set(t.sessionId, t.name);
+  }
+  return (key, sessionId) => {
+    const byDay = dated.get(key);
+    const own = sessionId ? byDay?.get(sessionId) : undefined;
+    if (own) return own;
+    const varies = !!byDay && new Set(byDay.values()).size > 1;
+    return (varies ? fallback.get(key) : undefined) ?? names.get(key) ?? fallback.get(key) ?? key;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -308,8 +327,10 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   let onlineP = 0;
   let importedP = 0;
   for (const l of shown) {
-    const key = `${l.kind}:${l.itemKey}`;
-    const row = byItem.get(key) ?? { itemKey: l.itemKey, name: l.itemKey === "other" ? l.name : labelOf(l.itemKey), kind: l.kind, qty: 0, revenue: 0, online: 0, counter: 0, imported: 0, p: 0, on: 0, co: 0, im: 0 };
+    const name = l.itemKey === "other" ? l.name : labelOf(l.itemKey, l.sessionId);
+    // An add-on that goes by a different name each day (a film per evening) gets a row per name.
+    const key = l.itemKey === "other" ? `${l.kind}:other` : `${l.kind}:${l.itemKey}:${name}`;
+    const row = byItem.get(key) ?? { itemKey: l.itemKey, name, kind: l.kind, qty: 0, revenue: 0, online: 0, counter: 0, imported: 0, p: 0, on: 0, co: 0, im: 0 };
     const from = sourceOf(l.booking);
     row.qty += l.qty;
     row.p += l.paise;
@@ -348,16 +369,18 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   const admittedByDay = new Map<string, number>();
   const hours = new Map<number, number>();
   const addons = new Map<string, FestivalStats["addons"][number]>();
-  for (const t of base.tickets) if (t.kind === "addon") addons.set(t.itemKey ?? t.id, { itemKey: t.itemKey ?? t.id, label: labelOf(t.itemKey ?? t.id), sold: 0, loadedToCards: 0, used: 0, unused: 0 });
-  const addonRow = (key: string) => {
-    if (!addons.has(key)) addons.set(key, { itemKey: key, label: labelOf(key), sold: 0, loadedToCards: 0, used: 0, unused: 0 });
+  const addonRow = (itemKey: string, sessionId: string | null) => {
+    const label = labelOf(itemKey, sessionId);
+    const key = `${itemKey}:${label}`;
+    if (!addons.has(key)) addons.set(key, { itemKey, label, sold: 0, loadedToCards: 0, used: 0, unused: 0 });
     return addons.get(key)!;
   };
+  for (const t of base.tickets) if (t.kind === "addon") addonRow(t.itemKey ?? t.id, t.sessionId);
   /** Under a day filter an add-on counts when it was bought for that day; undated pass credits only under "All days". */
   const addonShown = (u: Unit) => !day || unitDay(u) === day;
   for (const u of units.values()) {
     if (u.kind !== "addon" || !addonShown(u)) continue;
-    const row = addonRow(u.itemKey);
+    const row = addonRow(u.itemKey, u.sessionId);
     row.sold += u.qty;
     row.unused += Math.max(0, u.qty - u.used);
   }
@@ -383,8 +406,8 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
       continue;
     }
     if (u && u.kind === "addon" && addonShown(u)) {
-      if (r.kind === "load_card") addonRow(u.itemKey).loadedToCards += r.qty;
-      else addonRow(u.itemKey).used += r.qty;
+      if (r.kind === "load_card") addonRow(u.itemKey, u.sessionId).loadedToCards += r.qty;
+      else addonRow(u.itemKey, u.sessionId).used += r.qty;
     }
     // A credit used straight from the QR at an activity booth is that booth's "admit".
     if (r.kind === "use" && inDay(d)) boothOf(r.boothId).admits += r.qty;
@@ -412,7 +435,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   const w = { cardFeesP: 0, loadedP: 0, compP: 0, spentP: 0, refundedP: 0, unspentP: 0, adjustP: 0 };
   const loadMethods = new Map<string, { p: number; count: number }>();
   const walletDay = new Map<string, { loadedP: number; spentP: number }>();
-  const credits = new Map<string, { used: number; left: number }>();
+  const credits = new Map<string, { itemKey: string; label: string; used: number; left: number }>();
   interface Hand { operatorId: string; boothId: string | null; cashP: number; upiP: number; cardP: number; compP: number; salesP: number; foodP: number; count: number }
   const hands = new Map<string, Hand>();
   const hand = (operatorId: string, boothId: string | null) => {
@@ -466,11 +489,13 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
         continue;
       }
       if (!day || purseDay === day) {
-        const c = credits.get(pp.itemKey) ?? { used: 0, left: 0 };
+        const label = labelOf(pp.itemKey, pp.sessionId);
+        const key = `${pp.itemKey}:${label}`;
+        const c = credits.get(key) ?? { itemKey: pp.itemKey, label, used: 0, left: 0 };
         c.left += l.amount;
         if (l.type === "credit_use") c.used += -l.amount;
         else if (l.type === "refund") c.used -= l.amount;
-        credits.set(pp.itemKey, c);
+        credits.set(key, c);
       }
       if (inDay(l.day)) {
         if (l.type === "credit_use") boothOf(l.boothId).admits += -l.amount;
@@ -729,7 +754,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     operators,
     extras: {
       adjustments: R(w.adjustP),
-      cardCredits: [...credits].map(([itemKey, c]) => ({ itemKey, label: labelOf(itemKey), used: c.used, left: c.left })).sort((a, b) => a.label.localeCompare(b.label)),
+      cardCredits: [...credits.values()].sort((a, b) => a.label.localeCompare(b.label)),
     },
   };
 }
@@ -1020,10 +1045,10 @@ const codeOf = (d: AuditData, bookingId: string | null, cardId: string | null) =
   return id ? d.bookingById.get(id)?.code ?? null : null;
 };
 
-function purseText(d: AuditData, purse: string, label: (k: string) => string) {
+function purseText(d: AuditData, purse: string, label: (k: string, sessionId?: string | null) => string) {
   const p = parsePurse(purse);
   if (p.cash) return "";
-  return join(label(p.itemKey), p.sessionId ? d.base.sessionById.get(p.sessionId)?.label : "");
+  return join(label(p.itemKey, p.sessionId), p.sessionId ? d.base.sessionById.get(p.sessionId)?.label : "");
 }
 
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
@@ -1275,7 +1300,7 @@ export async function festivalExportCsv(listingId: string, what: FestivalExport,
         cardById.get(l.cardId)?.uid ?? "",
         cash ? l.amount : "",
         cash ? "" : l.amount,
-        p.cash ? "" : text(join(label(p.itemKey), p.sessionId ? base.sessionById.get(p.sessionId)?.label : "")),
+        p.cash ? "" : text(join(label(p.itemKey, p.sessionId), p.sessionId ? base.sessionById.get(p.sessionId)?.label : "")),
         l.balanceAfter,
         l.collected,
         l.method === "split" ? splitWords(l.cashPart, l.collected) : l.method ? METHOD[l.method] ?? l.method : "",

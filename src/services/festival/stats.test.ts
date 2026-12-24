@@ -686,3 +686,37 @@ describe("entry on the card", () => {
     expect(mine.every((r) => r.at(-1) === "VIP")).toBe(true);
   });
 });
+
+describe("one add-on with a different name each day (a film per evening)", () => {
+  const films = ["Movie: Kabhi Khushi Kabhi Gham", "Movie: Yeh Jawani hai Dewani", "Movie: Zindagi Na Milegi Dobara", "Movie: Hera Pheri"];
+  let before: FestivalStatsResult;
+
+  beforeAll(async () => {
+    before = await festivalStats(L, {}, NOW);
+    for (const [i, id] of T.movie.entries()) await repo.listings.updateTicketType(id, { name: films[i] });
+    await book(riya, [item(T.movie[3], D.sessionIds[3], `${films[3]} · Day 4`, 3, 250)], { paymentRef: "pay_films", createdAt: at("2026-12-03", "10:00") });
+  });
+
+  it("sales: a row per film, adding up to the same total", async () => {
+    const s = await festivalStats(L, {}, NOW);
+    reconciles(s);
+    expect(s.sales.byItem.filter((i) => i.itemKey === "movie-night").map((i) => [i.name, i.qty, i.revenue])).toEqual([[films[3], 3, 750], [films[1], 1, 214.28]]);
+    expect(s.sales.revenue).toBe(before.sales.revenue + 750);
+    // Entry goes by one name every day, so it stays one row.
+    expect(s.sales.byItem.filter((i) => i.kind === "entry")).toHaveLength(1);
+  });
+
+  it("add-ons and card credits: each film on its own, pass credits under the credit's name", async () => {
+    const s = await festivalStats(L, {}, NOW);
+    expect(s.addons.filter((a) => a.itemKey === "movie-night" && a.sold).map((a) => [a.label, a.sold, a.loadedToCards, a.used, a.unused])).toEqual([[films[1], 1, 1, 0, 0], [films[3], 3, 0, 0, 3], ["Movie Night", 1, 0, 0, 1]]);
+    expect(s.extras.cardCredits.filter((c) => c.itemKey === "movie-night")).toEqual([{ itemKey: "movie-night", label: films[1], used: 1, left: 0 }]);
+  });
+
+  it("one day shows that day's film, and the wallet ledger names it", async () => {
+    const s = await festivalStats(L, { day: D2 }, NOW);
+    expect(s.sales.byItem.filter((i) => i.itemKey === "movie-night").map((i) => i.name)).toEqual([films[1]]);
+    const csv = await festivalExportCsv(L, "ledger");
+    expect(csv).toContain(`${films[1]} · Day 2`);
+    expect(csv).not.toContain(films[3]);
+  });
+});
