@@ -169,7 +169,6 @@ export function FooterV2({ city, cityName, home, categories }: { city: string; c
           <Logo href={home} className="h-[26px]" />
           <span>
             © {new Date().getFullYear()} {SITE_NAME} · {COMPANY.legalName}
-            {COMPANY.address ? `, ${COMPANY.address}` : ""}
           </span>
           <a
             href="https://legendarygrowthsolutions.com"

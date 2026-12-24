@@ -69,7 +69,7 @@ export function ComingSoonShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="mt-10 border-t border-white/12 pt-5 text-xs text-feature-muted">
-            © {new Date().getFullYear()} {COMPANY.legalName} · {COMPANY.address ?? `${COMPANY.city}, ${COMPANY.state}, India`}
+            © {new Date().getFullYear()} {COMPANY.legalName}
           </div>
         </div>
       </footer>
