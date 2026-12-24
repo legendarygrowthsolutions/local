@@ -1,14 +1,14 @@
 import "server-only";
 import {
   CASH_PURSE, entryOnCard, parsePurse,
-  type Entitlement, type EntryMode, type LedgerEntry, type Listing, type PublicWalletInfo, type PublicWalletView, type Session, type TicketType, type User,
+  type Entitlement, type EntryMode, type LedgerEntry, type Listing, type PublicWalletInfo, type PublicWalletView, type Session, type User,
 } from "@/contracts";
 import { phoneKey, tagLabel } from "@/lib/discounts/engine";
 import { repo } from "@/repositories";
 import { forbidden, notFound, unauthorized } from "../errors";
 import { rateLimit } from "../rate-limit";
 import { isPublic } from "../visibility";
-import { entryItemKeys, festivalOf, isSharedWalkIn, todaySession } from "./config";
+import { creditLabels, entryItemKeys, festivalOf, isSharedWalkIn, todaySession } from "./config";
 import { ensureEntitlements, guestBookings } from "./entitlements";
 
 /**
@@ -87,17 +87,6 @@ export async function lookupPublicWallet(listingId: string, phone: string, opts:
   return publicWallet(listing.id, phone, { verified: false, now });
 }
 
-/** Readable names for item purses: the event's entry and add-on tickets, then pass credits. */
-function itemLabels(tickets: TicketType[]) {
-  const labels = new Map<string, string>();
-  for (const t of tickets) {
-    if (t.kind === "entry" && !labels.has(t.itemKey ?? "entry")) labels.set(t.itemKey ?? "entry", t.name);
-    if (t.kind === "addon" && t.itemKey && !labels.has(t.itemKey)) labels.set(t.itemKey, t.name);
-    for (const c of t.includes?.credits ?? []) if (!labels.has(c.itemKey)) labels.set(c.itemKey, c.label);
-  }
-  return labels;
-}
-
 /**
  * What one phone number holds at an event. Never touches the shared walk-in account. Without `verified`
  * there is no name and no transactions. Read-only, apart from creating a confirmed booking's entitlement
@@ -134,7 +123,7 @@ export async function publicWallet(listingId: string, phone: string, opts: { ver
 
   const today = todaySession(sessions, now);
   const byId = new Map<string, Session>(sessions.map((s) => [s.id, s]));
-  const labels = itemLabels(tickets);
+  const labelOf = creditLabels(tickets);
   const entryKeys = entryItemKeys(tickets);
   const start = (sessionId: string | null) => (sessionId ? byId.get(sessionId)?.startsAt ?? "" : "~");
   const dayLabel = (sessionId: string | null) => (sessionId ? byId.get(sessionId)?.label ?? null : null);
@@ -148,7 +137,7 @@ export async function publicWallet(listingId: string, phone: string, opts: { ver
       .map((b) => ({ b, p: parsePurse(b.purse) as { cash: false; itemKey: string; sessionId: string | null } }))
       .sort((x, y) => cmp(start(x.p.sessionId), start(y.p.sessionId)) || cmp(x.b.purse, y.b.purse))
       .map(({ b, p }) => ({
-        label: labels.get(p.itemKey) ?? p.itemKey,
+        label: labelOf(p.itemKey, p.sessionId),
         dayLabel: dayLabel(p.sessionId),
         balance: b.balance,
         validToday: p.sessionId ? p.sessionId === today?.id : today !== null,
@@ -182,16 +171,16 @@ export async function publicWallet(listingId: string, phone: string, opts: { ver
     .slice(0, RECENT)
     .map((r) => {
       const boothName = r.boothId ? booths.find((b) => b.id === r.boothId)?.name ?? null : null;
-      return { at: r.createdAt, type: r.type, label: rowLabel(r, boothName, labels, dayLabel), amount: r.amount, money: r.purse === CASH_PURSE, boothName };
+      return { at: r.createdAt, type: r.type, label: rowLabel(r, boothName, labelOf, dayLabel), amount: r.amount, money: r.purse === CASH_PURSE, boothName };
     });
   return view;
 }
 
 /** A ledger row in the guest's words: "Pav Bhaji, 2 × Cold Coffee", "Money added", "Movie Night · Day 1 used". */
-function rowLabel(r: LedgerEntry, boothName: string | null, labels: Map<string, string>, dayLabel: (sessionId: string | null) => string | null): string {
+function rowLabel(r: LedgerEntry, boothName: string | null, labelOf: ReturnType<typeof creditLabels>, dayLabel: (sessionId: string | null) => string | null): string {
   const items = r.items?.length ? r.items.map((l) => `${l.qty > 1 ? `${l.qty} × ` : ""}${l.name}`).join(", ") : null;
   const p = parsePurse(r.purse);
-  const credit = p.cash ? null : [labels.get(p.itemKey) ?? p.itemKey, dayLabel(p.sessionId)].filter(Boolean).join(" · ");
+  const credit = p.cash ? null : [labelOf(p.itemKey, p.sessionId), dayLabel(p.sessionId)].filter(Boolean).join(" · ");
   switch (r.type) {
     case "topup":
       return "Money added";
