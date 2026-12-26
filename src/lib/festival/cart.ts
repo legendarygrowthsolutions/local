@@ -1,5 +1,5 @@
-import type { PassIncludes, Session, TicketKind, TicketType } from "@/contracts";
-import { istParts } from "@/lib/time";
+import { DEFAULT_DAY_ENDS_MINS, type PassIncludes, type Session, type TicketKind, type TicketType } from "@/contracts";
+import { counterOpen } from "@/lib/festival/day";
 
 /**
  * Pricing and rules for a festival order: per-day entry, per-day add-ons and season passes.
@@ -65,6 +65,8 @@ export function heldSpare(held: HeldEntry, sessionId: string, addonId: string): 
 }
 
 export interface CartOptions {
+  /** When the event's day ends (its festival setup); the counter sells a day until then. Left out: 6 AM. Not used online. */
+  dayEndsMins?: number;
   channel: CartChannel;
   now: Date;
   /** The template's `rules.maxPerOrder`, applied per ticket type (rule 4). */
@@ -136,10 +138,10 @@ export const passAdmits = (t: { kind: TicketKind; includes: PassIncludes | null 
 const byStart = (sessions: CartSession[]) => [...sessions].sort((a, b) => ms(a.startsAt) - ms(b.startsAt));
 
 /** Rule 3. `end` is when the day (or, for a pass, the last day) finishes. */
-function stillBuyable(endsAt: string, channel: CartChannel, now: Date) {
+function stillBuyable(endsAt: string, channel: CartChannel, now: Date, dayEndsMins: number) {
   if (channel === "online") return ms(endsAt) > now.getTime();
-  // Counter: until the end of the IST date the session ends on, so an overrunning day can still sell.
-  return istParts(new Date(endsAt)).ymd >= istParts(now).ymd;
+  // Counter: an overrunning day can still sell, until the event's day ends.
+  return counterOpen(endsAt, now, dayEndsMins);
 }
 
 /**
@@ -173,7 +175,7 @@ export interface FestivalSaleItem {
  * in ticket order. For building pickers ("Day 1: Entry ₹100, DJ ₹150 …") and the staff sale list;
  * `standard` tickets are left out.
  */
-export function festivalSaleItems(tickets: CartTicket[], sessions: CartSession[], opts: { channel: CartChannel; now: Date }): FestivalSaleItem[] {
+export function festivalSaleItems(tickets: CartTicket[], sessions: CartSession[], opts: { channel: CartChannel; now: Date; dayEndsMins?: number }): FestivalSaleItem[] {
   const ordered = byStart(sessions);
   const last = ordered[ordered.length - 1];
   const tiers = passTierOnSale(tickets, opts.channel);
@@ -185,7 +187,7 @@ export function festivalSaleItems(tickets: CartTicket[], sessions: CartSession[]
       const end = t.kind === "pass" ? last?.endsAt : session?.endsAt;
       let reason: FestivalSaleItem["reason"] = null;
       if (!sellsOn(t, opts.channel)) reason = "wrong_channel";
-      else if (!end || !stillBuyable(end, opts.channel, opts.now)) reason = "session_unavailable";
+      else if (!end || !stillBuyable(end, opts.channel, opts.now, opts.dayEndsMins ?? DEFAULT_DAY_ENDS_MINS)) reason = "session_unavailable";
       else if (remaining <= 0) reason = "sold_out";
       else if (t.kind === "pass" && tiers.get(t.itemKey ?? t.id) !== t.id) reason = "pass_tier_unavailable";
       // Not sold here: show what it costs where it is sold (a venue-only ride shows what staff charge).
@@ -239,7 +241,7 @@ export function priceFestivalCart(tickets: CartTicket[], sessions: CartSession[]
       issue("wrong_channel", 400, t.channel === "counter" ? `${name} is only sold at the venue` : `${name} is only sold online`, t.id);
       continue;
     }
-    if (!startsAt || !endsAt || !stillBuyable(endsAt, opts.channel, opts.now)) {
+    if (!startsAt || !endsAt || !stillBuyable(endsAt, opts.channel, opts.now, opts.dayEndsMins ?? DEFAULT_DAY_ENDS_MINS)) {
       issue("session_unavailable", 409, `${name} is no longer available ${where}`, t.id);
       continue;
     }

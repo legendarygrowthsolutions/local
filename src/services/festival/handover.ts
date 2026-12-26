@@ -3,7 +3,7 @@ import { parsePurse, type FestivalAuditRow, type LedgerEntry, type OpsEvent, typ
 import { repo } from "@/repositories";
 import { moneyParts, splitWords } from "@/lib/split-payment";
 import { badRequest } from "../errors";
-import { entryItemKeys, opsDay } from "./config";
+import { entryItemKeys, eventDay } from "./config";
 import { opsBooth, type OpsContext } from "./ops-context";
 import { r2 } from "./state";
 import { opsNames } from "./wallet";
@@ -23,19 +23,20 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 
 /**
- * Money taken on one IST date, per operator and booth.
+ * Money taken on one event day, per operator and booth.
  * - `cash` / `upi` / `card`: everything collected by that method: top-ups and card fees (ledger
  *   `collected`) PLUS counter sales paid that way.
  * - `counterSales`: the counter-sale part of those three, for reference.
  * - `complimentary`: value given away (complimentary top-ups, and complimentary sales at their list price). Not money to hand over.
  * - `count`: how many of those transactions there were.
  * Money paid part cash, part UPI counts in both columns, each with its part.
- * An operator without the `stats` permission sees only their own rows. `day` defaults to today.
+ * An operator without the `stats` permission sees only their own rows. `day` defaults to today's (last night's until the event's day ends).
  */
 export async function handover(ctx: OpsContext, day: string | null | undefined, now = new Date()): Promise<OpsHandoverRow[]> {
   if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw badRequest("Use a date like 2026-12-23");
-  const date = day || opsDay(now);
   const listingId = ctx.listing.id;
+  const sessions = await repo.listings.sessions([listingId]);
+  const date = day || eventDay(sessions, now, ctx.festival.dayEndsMins);
   const own = ctx.permissions.includes("stats") ? undefined : ctx.user.id;
   const [ledger, sales, foodBills] = await Promise.all([
     repo.festival.ledger.listByListing(listingId, { day: date, operatorId: own }),
@@ -63,7 +64,7 @@ export async function handover(ctx: OpsContext, day: string | null | undefined, 
     }
   }
   for (const s of sales) {
-    if ((str(s.data?.day) ?? opsDay(new Date(s.createdAt))) !== date) continue;
+    if ((str(s.data?.day) ?? eventDay(sessions, new Date(s.createdAt), ctx.festival.dayEndsMins)) !== date) continue;
     const r = row(s.operatorId, s.boothId);
     const total = num(s.data?.total);
     if (isMoney(s.data?.method)) {

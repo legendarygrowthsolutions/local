@@ -8,7 +8,7 @@ import { festivalSaleItems } from "@/lib/festival/cart";
 import { forbidden, ServiceError } from "../errors";
 import { loadInventory } from "../inventory";
 import { canWorkBooth, type OpsContext } from "./ops-context";
-import { entryItemKeys, festivalOf, sessionDay, todaySession } from "./config";
+import { dayEndsOf, entryItemKeys, festivalOf, sessionDay, todaySession } from "./config";
 
 /**
  * What a staff device needs to draw its screens and price a cart: the operator's permissions and
@@ -112,6 +112,7 @@ export async function opsState(ctx: OpsContext, now: Date): Promise<OpsState> {
   ]);
   const { tickets, sessions } = inv.get(listingId)!;
   const ordered = [...sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const dayEndsMins = dayEndsOf(listing);
   return {
     version,
     hostId: ctx.host.id,
@@ -121,7 +122,7 @@ export async function opsState(ctx: OpsContext, now: Date): Promise<OpsState> {
     serverTime: now.toISOString(),
     listing: { id: listing.id, title: listing.title, venueName: listing.venueName ?? "" },
     sessions: ordered.map((s) => ({ id: s.id, label: s.label, startsAt: s.startsAt, endsAt: s.endsAt, day: sessionDay(s) })),
-    todaySessionId: todaySession(ordered, now)?.id ?? null,
+    todaySessionId: todaySession(ordered, now, dayEndsMins)?.id ?? null,
     wallet,
     // The tap-card switch of the event decides: off = no card screens on any device. Cards and balances stay stored, and come back with the switch.
     cardsInUse: wallet.enabled,
@@ -131,11 +132,12 @@ export async function opsState(ctx: OpsContext, now: Date): Promise<OpsState> {
       ? booths.filter((b) => b.type === "fnb").map((b) => ({ id: b.id, name: b.name, gstRate: b.gstRate, gstInclusive: b.gstInclusive, vendor: publicVendor(b.vendor), kotMode: b.kotMode, kotCopies: b.kotCopies, items: items.filter((i) => i.boothId === b.id) }))
       : [],
     entryMode: (festivalOf(listing) ?? ctx.festival).entryMode,
+    dayEndsMins,
     entryItemKeys: entryItemKeys(tickets),
     me: { userId: ctx.user.id, name: ctx.staff?.name ?? ctx.user.name ?? null, isManager: ctx.isManager, permissions: ctx.permissions, boothIds: ctx.boothIds },
     booths: booths.filter((b) => canWorkBooth(ctx, b.id))// Staff see which business runs the stall, never who to call there.
       .map((b) => ({ ...b, vendor: publicVendor(b.vendor), items: items.filter((i) => i.boothId === b.id) })),
-    saleItems: festivalSaleItems(tickets, sessions, { channel: "counter", now })
+    saleItems: festivalSaleItems(tickets, sessions, { channel: "counter", now, dayEndsMins })
       .filter((i) => i.available)
       .map((i) => ({
         ticketTypeId: i.ticket.id,

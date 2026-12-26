@@ -121,7 +121,7 @@ export async function publicWallet(listingId: string, phone: string, opts: { ver
   const shown = cards.filter((c) => c.status !== "replaced");
   const balances = await repo.festival.balances.listByCards(shown.map((c) => c.id));
 
-  const today = todaySession(sessions, now);
+  const today = todaySession(sessions, now, fest.dayEndsMins);
   const byId = new Map<string, Session>(sessions.map((s) => [s.id, s]));
   const labelOf = creditLabels(tickets);
   const entryKeys = entryItemKeys(tickets);
@@ -152,7 +152,7 @@ export async function publicWallet(listingId: string, phone: string, opts: { ver
     const left = Math.max(0, e.qty - e.used);
     if (left <= 0 || (e.kind === "entry" && !onCard)) continue;
     const s = e.sessionId ? byId.get(e.sessionId) : null;
-    if (e.sessionId && (!s || new Date(s.endsAt).getTime() <= now.getTime())) continue;
+    if (e.sessionId && (!s || (s.id !== today?.id && new Date(s.endsAt).getTime() <= now.getTime()))) continue;
     const k = `${e.kind}|${e.sessionId ?? ""}|${e.label}`;
     const row = collect.get(k);
     if (row) row.qty += left;

@@ -149,7 +149,7 @@ export function heldFromGuest(guest: Pick<OpsBookingView, "entries"> | null | un
 }
 
 /** The counter-sale total and rule messages, exactly as `priceFestivalCart` gives them for channel `counter`. */
-export function priceSale(state: Pick<OpsState, "saleItems" | "sessions" | "listing">, qty: CartQty, guest: Pick<OpsBookingView, "entries"> | null | undefined, now: Date): CartResult {
+export function priceSale(state: Pick<OpsState, "saleItems" | "sessions" | "listing" | "dayEndsMins">, qty: CartQty, guest: Pick<OpsBookingView, "entries"> | null | undefined, now: Date): CartResult {
   const selection = Object.entries(qty).filter(([, n]) => n > 0).map(([ticketTypeId, n]) => ({ ticketTypeId, qty: n }));
-  return priceFestivalCart(saleTickets(state), state.sessions, selection, { channel: "counter", now, ignoreOrderLimits: true, held: heldFromGuest(guest) });
+  return priceFestivalCart(saleTickets(state), state.sessions, selection, { channel: "counter", now, dayEndsMins: state.dayEndsMins, ignoreOrderLimits: true, held: heldFromGuest(guest) });
 }

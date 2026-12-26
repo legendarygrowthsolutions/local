@@ -480,6 +480,18 @@ describe("entry, the balance page, pass products and tap settings", () => {
   }
   const pass = (name: string, extra: Record<string, unknown> = {}) => ({ name, description: "", price: 500, counterPrice: null, qty: 9999, perOrderMax: 4, channel: "both" as const, includes: { entryAllDays: true, credits: [] }, ...extra });
 
+  it("when the day ends is saved, 6 AM until set, kept when left out, and audited", async () => {
+    const { id, base } = await freshEvent();
+    expect((await saveFestivalSetup(owner, id, base)).config.dayEndsMins).toBe(360);
+    expect((await saveFestivalSetup(owner, id, { ...base, dayEndsMins: 0 })).config.dayEndsMins).toBe(0);
+    expect((await repo.listings.byId(id))!.festival).toMatchObject({ dayEndsMins: 0 });
+    expect((await saveFestivalSetup(owner, id, base)).config.dayEndsMins).toBe(0);
+    const logged = await events("setup.day_ends", id);
+    expect(logged).toHaveLength(1);
+    expect(logged[0].data).toEqual({ before: { dayEndsMins: 360 }, after: { dayEndsMins: 0 } });
+    expect(FestivalSetupInputSchema.safeParse({ ...base, dayEndsMins: 601 }).success).toBe(false);
+  });
+
   it("how people get in and the balance page are saved, kept when left out, and audited", async () => {
     const { id, base } = await freshEvent();
     let s = await saveFestivalSetup(owner, id, base);

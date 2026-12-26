@@ -5,7 +5,7 @@ import { repo } from "@/repositories";
 import { newId } from "@/lib/crypto";
 import { ServiceError, notFound } from "../errors";
 import { searchGuests } from "./boxoffice";
-import { opsDay, todaySession } from "./config";
+import { opsDay, sessionDay, todaySession } from "./config";
 import { guestView } from "./guest";
 import { ENTITLED } from "./lines";
 import { assertOps, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
@@ -48,8 +48,8 @@ async function usable(view: OpsBookingView, itemKey: string): Promise<{ mine: Op
   return { mine, open, unpaid: owing.reduce((s, e) => s + e.remaining, 0), due: owing.length ? due.get(owing[0].bookingId) ?? 0 : 0 };
 }
 
-async function guestAt(booth: Booth & { itemKey: string }, view: OpsBookingView, now: Date): Promise<OpsAddonGuest> {
-  const eventOn = todaySession(await repo.listings.sessions([booth.listingId]), now) !== null;
+async function guestAt(ctx: OpsContext, booth: Booth & { itemKey: string }, view: OpsBookingView, now: Date): Promise<OpsAddonGuest> {
+  const eventOn = todaySession(await repo.listings.sessions([booth.listingId]), now, ctx.festival.dayEndsMins) !== null;
   const { mine, open, unpaid, due } = await usable(view, booth.itemKey);
   const available = open.reduce((s, e) => s + e.remaining, 0);
   const todays = mine.filter((e) => e.validToday);
@@ -89,7 +89,7 @@ export async function addonGuests(ctx: OpsContext, input: z.infer<typeof OpsAddo
   const found = await searchGuests(ctx, { query: input.query }, now);
   if (!found.guests.length && found.by === "code") throw notFound("No booking with that ID for this event");
   const guests: OpsAddonGuest[] = [];
-  for (const view of found.guests) guests.push(await guestAt(booth, view, now));
+  for (const view of found.guests) guests.push(await guestAt(ctx, booth, view, now));
   // Someone who can use one now comes first.
   return { item: booth.name, guests: guests.sort((a, b) => Number(b.verdict === "ok") - Number(a.verdict === "ok")), phone: found.by === "phone" && !guests.length ? found.phone : null };
 }
@@ -111,17 +111,18 @@ export async function useAddon(ctx: OpsContext, input: z.infer<typeof OpsAddonUs
       if (!available && unpaid > 0) throw opsError("payment_due", `₹${due} is still to be paid on this booking. Collect it at the box office first.`, { amountDue: due, bookingId: view.id });
       throw opsError("not_enough_left", available ? `Only ${units(available)} left for ${booth.name}: ${input.qty} asked for` : `Nothing left for ${booth.name} on this ticket`, { remaining: available });
     }
+    const day = await opsDay(ctx.listing, now);
     let left = input.qty;
     for (const e of open) {
       if (left <= 0) break;
       const n = Math.min(e.remaining, left);
       // Lost a race for the same unit (two devices, one ticket): refuse, which undoes anything taken in this request.
       if (!(await repo.festival.entitlements.consume(e.id, n))) throw new ServiceError(409, "conflict", "This ticket was used just now. Scan it again.");
-      await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "use", qty: n, boothId: booth.id, operatorId: ctx.user.id, cardId: null, day: opsDay(now), requestId: input.idempotencyKey, createdAt: now.toISOString() });
+      await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "use", qty: n, boothId: booth.id, operatorId: ctx.user.id, cardId: null, day, requestId: input.idempotencyKey, createdAt: now.toISOString() });
       left -= n;
     }
     const after = await guestView(ctx, { bookingId: input.bookingId }, now);
-    return { taken: { qty: input.qty, label: booth.name }, guest: await guestAt(booth, after ?? view, now) };
+    return { taken: { qty: input.qty, label: booth.name }, guest: await guestAt(ctx, booth, after ?? view, now) };
   });
 }
 
@@ -142,7 +143,7 @@ export async function sellAddon(ctx: OpsContext, input: z.infer<typeof OpsAddonS
   return withOpsRequest(ctx, input.idempotencyKey, "sell_addon", async () => {
     const booth = await stall(ctx, input.boothId);
     const listingId = ctx.listing.id;
-    const today = todaySession(await repo.listings.sessions([listingId]), now);
+    const today = todaySession(await repo.listings.sessions([listingId]), now, ctx.festival.dayEndsMins);
     if (!today) throw opsError("not_valid_today", "The event isn't on today, so nothing can be sold here");
     const ticket = (await repo.listings.ticketTypes([listingId])).find((t) => t.kind === "addon" && (t.itemKey ?? t.id) === booth.itemKey && t.sessionId === today.id);
     if (!ticket) throw opsError("wrong_booth", `${booth.name} has nothing on sale for ${today.label}. Send the guest to the box office.`);
@@ -153,11 +154,11 @@ export async function sellAddon(ctx: OpsContext, input: z.infer<typeof OpsAddonS
       const n = Math.min(e.qty - e.used, left);
       if (n <= 0) continue;
       if (!(await repo.festival.entitlements.consume(e.id, n))) throw new ServiceError(409, "conflict", "That sale couldn't be used. Try again.");
-      await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "use", qty: n, boothId: booth.id, operatorId: ctx.user.id, cardId: null, day: opsDay(now), requestId: input.idempotencyKey, createdAt: now.toISOString() });
+      await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "use", qty: n, boothId: booth.id, operatorId: ctx.user.id, cardId: null, day: sessionDay(today), requestId: input.idempotencyKey, createdAt: now.toISOString() });
       left -= n;
     }
     if (left > 0) throw new ServiceError(409, "conflict", "That sale couldn't be used. Try again.");
     const view = await guestView(ctx, { bookingId: sale.bookingId }, now);
-    return { sale: { code: sale.code, total: sale.total, method: input.method, ...(input.method === "split" ? { cashPart: input.cashPart } : {}) }, taken: { qty: input.qty, label: booth.name }, guest: await guestAt(booth, view ?? sale.booking, now) };
+    return { sale: { code: sale.code, total: sale.total, method: input.method, ...(input.method === "split" ? { cashPart: input.cashPart } : {}) }, taken: { qty: input.qty, label: booth.name }, guest: await guestAt(ctx, booth, view ?? sale.booking, now) };
   });
 }

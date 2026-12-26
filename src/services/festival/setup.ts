@@ -240,7 +240,7 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
     if (w.maxTopup > w.maxBalance) throw badRequest("The largest top-up can't be more than the most a card can hold");
     const before = listing.festival ? fillFestival(listing.festival) : DEFAULT_FESTIVAL;
     // Settings the form didn't send (an older screen) keep what is stored.
-    const after = { enabled: input.enabled, wallet: input.wallet, entryMode: input.entryMode ?? before.entryMode, walletPage: input.walletPage ?? before.walletPage };
+    const after = { enabled: input.enabled, wallet: input.wallet, entryMode: input.entryMode ?? before.entryMode, walletPage: input.walletPage ?? before.walletPage, dayEndsMins: input.dayEndsMins ?? before.dayEndsMins };
     if (entryOnCard(after.entryMode) && !after.wallet.enabled)
       throw badRequest("Entry on the tap card needs tap cards. Switch tap cards on, or let people in by scanning the ticket QR.", "wallet_off");
     const paid = [...input.items.flatMap((i) => i.days), ...passes].some((x) => x.price > 0 || (x.counterPrice ?? 0) > 0);
@@ -324,6 +324,7 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
     if (!same(before.wallet, after.wallet)) await audit(ctx, listingId, "setup.wallet", { before: before.wallet, after: after.wallet });
     if (before.entryMode !== after.entryMode) await audit(ctx, listingId, "setup.entry", { before: { entryMode: before.entryMode }, after: { entryMode: after.entryMode } });
     if (!same(before.walletPage, after.walletPage)) await audit(ctx, listingId, "setup.wallet_page", { before: before.walletPage, after: after.walletPage });
+    if (before.dayEndsMins !== after.dayEndsMins) await audit(ctx, listingId, "setup.day_ends", { before: { dayEndsMins: before.dayEndsMins }, after: { dayEndsMins: after.dayEndsMins } });
     if (priceLog.changed.length || priceLog.added.length || priceLog.removed.length) await audit(ctx, listingId, "setup.prices", priceLog);
     const reordered = !same(oldPassOrder.filter((id) => passLog.order.includes(id)), passLog.order.filter((id) => oldPassOrder.includes(id)));
     if (passLog.changed.length || passLog.added.length || passLog.removed.length || reordered) await audit(ctx, listingId, "setup.passes", { ...passLog, ...(reordered ? { orderBefore: oldPassOrder } : {}) });

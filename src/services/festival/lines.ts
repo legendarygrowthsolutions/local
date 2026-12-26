@@ -5,7 +5,7 @@ import { NO_HELD_ENTRY, passAdmits, priceFestivalCart, type CartChannel, type He
 import type { TicketLines } from "../booking-items";
 import { badRequest, ServiceError } from "../errors";
 import { loadInventory } from "../inventory";
-import { isFestival, isSharedWalkIn } from "./config";
+import { dayEndsOf, isFestival, isSharedWalkIn } from "./config";
 
 /** Bookings that count as "the guest has this": paid / free-confirmed, including already admitted. */
 export const ENTITLED: Booking["status"][] = ["confirmed", "checked_in"];
@@ -77,6 +77,7 @@ export async function buildFestivalLines(
   const cart = priceFestivalCart(inv.tickets, inv.sessions, req.tickets, {
     channel: opts.channel,
     now,
+    dayEndsMins: dayEndsOf(listing),
     maxPerType: tpl.rules.maxPerOrder,
     ignoreOrderLimits: opts.ignoreOrderLimits,
     held,

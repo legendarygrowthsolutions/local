@@ -88,12 +88,13 @@ describe("config helpers", () => {
   it("sessionDay / todaySession follow IST and the running session", async () => {
     const sessions = await repo.listings.sessions([L]);
     expect(sessions.map(sessionDay)).toEqual(["2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"]);
-    expect(todaySession(sessions, NOW)).toBeNull();
-    expect(todaySession(sessions, new Date("2026-12-23T09:00:00+05:30"))!.id).toBe(S1); // before gates open, same IST date
-    expect(todaySession(sessions, new Date("2026-12-24T22:59:00+05:30"))!.id).toBe(S2);
-    expect(todaySession(sessions, new Date("2026-12-27T00:30:00+05:30"))).toBeNull();
+    expect(todaySession(sessions, NOW, 360)).toBeNull();
+    expect(todaySession(sessions, new Date("2026-12-23T09:00:00+05:30"), 360)!.id).toBe(S1); // before gates open, same IST date
+    expect(todaySession(sessions, new Date("2026-12-24T22:59:00+05:30"), 360)!.id).toBe(S2);
+    expect(todaySession(sessions, new Date("2026-12-27T00:30:00+05:30"), 360)!.id).toBe(S4); // the last night, until 6 AM
+    expect(todaySession(sessions, new Date("2026-12-27T06:00:00+05:30"), 360)).toBeNull();
     const late = [{ startsAt: "2026-12-23T16:00:00+05:30", endsAt: "2026-12-24T02:00:00+05:30" }, { startsAt: "2026-12-24T16:00:00+05:30", endsAt: "2026-12-25T02:00:00+05:30" }];
-    expect(todaySession(late, new Date("2026-12-24T01:00:00+05:30"))).toBe(late[0]); // still last night's session
+    expect(todaySession(late, new Date("2026-12-24T01:00:00+05:30"), 360)).toBe(late[0]); // still last night's session
   });
 
   it("bumpOpsVersion returns the next version", async () => {

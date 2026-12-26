@@ -5,7 +5,7 @@ import { moneyParts } from "@/lib/split-payment";
 import { formatDate, fromISO } from "@/lib/time";
 import { repo } from "@/repositories";
 import { badRequest, forbidden } from "../errors";
-import { sessionDay } from "./config";
+import { eventDay, sessionDay } from "./config";
 import { managerSeesMoney, opsBooth, type OpsContext } from "./ops-context";
 
 /**
@@ -32,7 +32,7 @@ interface Row {
   paid?: { method: string | null; cashPart?: number | null; amount: number };
 }
 
-async function boothRows(listingId: string, booth: Booth): Promise<Row[]> {
+async function boothRows(listingId: string, booth: Booth, dayAt: (at: Date) => string): Promise<Row[]> {
   const stall = booth.type === "fnb";
   const [ledger, refunds, redemptions, saleEvents, food] = await Promise.all([
     repo.festival.ledger.listByListing(listingId, { boothId: booth.id }),
@@ -63,7 +63,7 @@ async function boothRows(listingId: string, booth: Booth): Promise<Row[]> {
     const d = (e.data ?? {}) as Record<string, unknown>;
     const total = P(num(d.total));
     rows.push({
-      day: typeof d.day === "string" && d.day ? d.day : fromISO(e.createdAt).ymd,
+      day: typeof d.day === "string" && d.day ? d.day : dayAt(new Date(e.createdAt)),
       at: e.createdAt,
       order: { total, gst: 0, discount: P(num((d.discount as { amount?: unknown } | null)?.amount)), items: Array.isArray(d.items) ? (d.items as Pick<LedgerLine, "name" | "qty" | "unitPrice">[]) : [], cancelled: false },
       paid: { method: typeof d.method === "string" ? d.method : null, cashPart: num(d.cashPart), amount: total },
@@ -91,7 +91,9 @@ export async function boothStats(ctx: OpsContext, opts: { boothId?: string | nul
   if (!seesBoothStats(booth.type, ctx.permissions)) throw forbidden("You don't have permission to do that at this event");
   const money = !ctx.isManager || (await managerSeesMoney(ctx.user, ctx.listing));
   const day = opts.day || null;
-  const [sessions, all] = await Promise.all([repo.listings.sessions([ctx.listing.id]), boothRows(ctx.listing.id, booth)]);
+  const sessions = await repo.listings.sessions([ctx.listing.id]);
+  const dayAt = (at: Date) => eventDay(sessions, at, ctx.festival.dayEndsMins);
+  const all = await boothRows(ctx.listing.id, booth, dayAt);
 
   const days = new Map<string, string>();
   for (const s of sessions) if (!days.has(sessionDay(s))) days.set(sessionDay(s), s.label || formatDate(sessionDay(s)));
@@ -151,6 +153,7 @@ export async function boothStats(ctx: OpsContext, opts: { boothId?: string | nul
       generatedAt: now.toISOString(),
       day,
       days: dayRows,
+      today: dayAt(now),
       booth: { id: booth.id, name: booth.name, type: booth.type },
       orders: t.orders,
       sales: rupees(t.sales),

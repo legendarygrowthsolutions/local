@@ -160,7 +160,7 @@ export async function createFoodBill(ctx: OpsContext, input: z.infer<typeof OpsF
     const stored = await repo.festival.foodBills.insert({
       id, listingId, billNo: await repo.festival.booths.nextOrderNo(counter.id), boothId: counter.id, operatorId: ctx.user.id, phone, guestName: input.guestName || fromBooking?.name || null,
       bookingId: fromBooking?.booking.id ?? null, method: input.method, ...(cashPart === null ? {} : { cashPart }), listed: priced.listed, discount: priced.discount, manual: input.manual ?? null, total: priced.total,
-      note: input.note || null, day: opsDay(now), requestId: input.idempotencyKey, createdAt: now.toISOString(), refund: null, parts,
+      note: input.note || null, day: await opsDay(ctx.listing, now), requestId: input.idempotencyKey, createdAt: now.toISOString(), refund: null, parts,
     });
     // A discount given by hand is a decision someone made: it goes in the activity log under their name.
     if (input.manual) await writeOpsEvent({ ctx, now, boothId: counter.id }, "food_discount", { bookingId: stored.bookingId }, { billId: id, billNo: stored.billNo, note: input.manual.note, summary: `Discount by hand on bill #${stored.billNo}: ${input.manual.kind === "pct" ? `${input.manual.value}%` : `₹${input.manual.value}`} (₹${priced.discount} off) · ${input.manual.note}` });
@@ -222,7 +222,7 @@ export async function refundFoodBill(ctx: OpsContext, billId: string, input: z.i
     const found = await repo.festival.foodBills.byId(billId);
     if (!found || found.listingId !== ctx.listing.id) throw notFound("That bill wasn't found for this event");
     if (!ctx.permissions.includes("refund") && !(ctx.permissions.includes("bill") && canWorkBooth(ctx, found.boothId))) throw forbidden("You can only cancel bills made at your own counter");
-    const refund = { at: now.toISOString(), note: input.note, operatorId: ctx.user.id, day: opsDay(now) };
+    const refund = { at: now.toISOString(), note: input.note, operatorId: ctx.user.id, day: await opsDay(ctx.listing, now) };
     if (!(await repo.festival.foodBills.refund(found.id, refund))) throw opsError("already_refunded", "That bill was already cancelled");
     await writeOpsEvent({ ctx, now, boothId: found.boothId }, "food_refund", { bookingId: found.bookingId }, { billId: found.id, billNo: found.billNo, total: found.total, method: found.method, ...(found.cashPart == null ? {} : { cashPart: found.cashPart }), note: input.note, summary: `Food bill #${found.billNo} cancelled · ${found.method === "split" ? `${splitWords(found.cashPart, found.total)} back` : `₹${found.total} back by ${found.method}`} · ${input.note}` });
     return { ...found, refund };

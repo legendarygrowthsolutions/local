@@ -80,7 +80,7 @@ async function runBooth(ctx: OpsContext, boothId: string | null | undefined) {
   return boothId ? opsBooth(ctx, boothId) : null;
 }
 
-export function writeLedger(
+export async function writeLedger(
   run: OpsRun,
   card: Pick<WalletCard, "id">,
   row: { purse: string; type: LedgerType; amount: number; balanceAfter: number; collected?: number; method?: WalletMethod | null; /** Method `split`: the rupees of `collected` that were cash. */ cashPart?: number | null; note?: string | null; items?: LedgerLine[] | null; refId?: string | null; bookingId?: string | null; boothId?: string | null; tax?: LedgerTax | null; discount?: LedgerEntry["discount"]; orderNo?: number | null },
@@ -102,7 +102,7 @@ export function writeLedger(
     items: row.items ?? null,
     refId: row.refId ?? null,
     bookingId: row.bookingId ?? null,
-    day: opsDay(run.now),
+    day: await opsDay(run.ctx.listing, run.now),
     requestId: run.requestId,
     createdAt: run.now.toISOString(),
     tax: row.tax ?? null,
@@ -162,7 +162,7 @@ export async function cardView(ctx: OpsContext, card: WalletCard, now: Date): Pr
   ]);
   // A stall only sees the card's history at its own booths: what the guest spent elsewhere isn't its business.
   const recent = history.filter((r) => seesCardRow(ctx, r.boothId));
-  const today = todaySession(sessions, now);
+  const today = todaySession(sessions, now, ctx.festival.dayEndsMins);
   const labelOf = creditLabels(tickets);
   const entryKeys = entryItemKeys(tickets);
   const start = (sessionId: string | null) => (sessionId ? sessions.find((s) => s.id === sessionId)?.startsAt ?? "" : "~");
@@ -248,7 +248,7 @@ export async function applyCreditLoad(run: OpsRun, card: WalletCard, picks: { en
       const remaining = Math.max(0, e.qty - e.used);
       throw opsError("not_enough_left", remaining ? `Only ${remaining} × ${e.label} left to load` : `${e.label} has already been used or loaded`, { remaining, entitlementId: e.id });
     }
-    await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "load_card", qty, boothId: run.boothId, operatorId: run.ctx.user.id, cardId: card.id, day: opsDay(run.now), requestId: run.requestId, createdAt: run.now.toISOString() });
+    await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "load_card", qty, boothId: run.boothId, operatorId: run.ctx.user.id, cardId: card.id, day: await opsDay(run.ctx.listing, run.now), requestId: run.requestId, createdAt: run.now.toISOString() });
     const purse = itemPurse(e.itemKey, e.sessionId);
     const balance = await repo.festival.balances.credit(card.id, purse, qty);
     await writeLedger(run, card, { purse, type: "credit_load", amount: qty, balanceAfter: balance, items: [{ itemId: null, name: e.label, qty, unitPrice: entitlementUnitPrice(booking, e) }], note: e.source === "pass" ? "Included in pass" : null, bookingId: e.bookingId });
@@ -558,7 +558,7 @@ export async function useCredit(ctx: OpsContext, uid: string, input: z.infer<typ
     const run: OpsRun = { ctx, now, requestId: input.idempotencyKey, boothId: booth.id };
     const card = await loadCard(ctx, uid);
     await assertCardUsable(card);
-    const today = todaySession(await repo.listings.sessions([ctx.listing.id]), now);
+    const today = todaySession(await repo.listings.sessions([ctx.listing.id]), now, ctx.festival.dayEndsMins);
     const what = gate ? "entry" : booth.name;
     if (gate && !today) throw opsError("no_credit", "The event isn't on today, so nobody can be let in", { available: 0, gate: true, asked: input.qty ?? booth.creditsPerTap ?? 1 });
     const keys = gate ? entryItemKeys(await repo.listings.ticketTypes([ctx.listing.id])) : [booth.itemKey!];

@@ -8,11 +8,11 @@ import { repo } from "@/repositories";
 import { SPLIT_LABEL, splitWords } from "@/lib/split-payment";
 import { passAdmits } from "@/lib/festival/cart";
 import { formatINR } from "@/lib/pricing";
-import { formatDate, fromISO } from "@/lib/time";
+import { formatDate, formatMins, fromISO } from "@/lib/time";
 import { forbidden, notFound } from "../errors";
 import { assertOperate, inScope, type HostContext } from "../host";
 import { accountPhones, accountsToLook, bookingPhone, cardPhone, tagsByPhone, tagsOf, tagsText } from "../member-tags";
-import { entryItemKeys, festivalOf, sessionDay } from "./config";
+import { dayEndsOf, entryItemKeys, eventDay, festivalOf, sessionDay } from "./config";
 import { ENTITLED } from "./lines";
 import { assertOps, managerSeesMoney, resolveOpsContext } from "./ops-context";
 import { assertCanAny, can } from "../host-permissions";
@@ -22,7 +22,8 @@ import { assertCanAny, can } from "../host-permissions";
  * is worked out from bookings, entitlements, redemptions and the wallet ledger each time, so the
  * screens always reconcile with each other and with the card balances.
  *
- * What "day" means, section by section (a `day` filter is one IST date):
+ * What "day" means, section by section (a `day` filter is one IST date;
+ * things done after midnight belong to the event day that just ended until the hour the event sets, see lib/festival/day):
  * - Sales: the day the line is FOR (its session), not when it was bought. Pass lines have no day,
  *   so they only show under "All days" (Σ byDay.revenue + pass revenue = revenue).
  * - Gate and add-ons: the day of the entitlement (a Day 1 guest admitted at 00:15 still counts for
@@ -30,7 +31,7 @@ import { assertCanAny, can } from "../host-permissions";
  *   only show under "All days".
  * - Wallet, booths: the ledger row's `day`. `unspent` under a day filter is the money left on cards
  *   at the END of that day (everything up to and including it).
- * - Staff handover: the ledger row's `day`; counter sales by the IST date the booking was made
+ * - Staff handover: the ledger row's `day`; counter sales by the event day the booking was made on
  *   (that is when the operator took the money). Same rules as the staff portal's own
  *   `handover()` (services/festival/handover), which needs an operator and one day; this one works
  *   for the whole event too and reads the sale from the booking (its booth from the `sale` ops event).
@@ -81,6 +82,8 @@ interface Base {
   sessionById: Map<string, Session>;
   /** sessionId → IST date. */
   dayOf: Map<string, string>;
+  /** The event day an instant belongs to (see `eventDay`). */
+  dayAt: (at: Date) => string;
   ticketById: Map<string, TicketType>;
   /**
    * The entry purse a ledger row is on, or null. Entry on the card is a dated credit of an admission
@@ -113,6 +116,7 @@ async function loadBase(listingId: string): Promise<Base> {
     booths,
     staff,
     sessionById: new Map(sessions.map((s) => [s.id, s])),
+    dayAt: (at) => eventDay(sessions, at, dayEndsOf(listing)),
     dayOf: new Map(sessions.map((s) => [s.id, sessionDay(s)])),
     ticketById: new Map(tickets.map((t) => [t.id, t])),
   };
@@ -134,7 +138,7 @@ async function operatorNames(base: Base, ids: Iterable<string>): Promise<Map<str
   return names;
 }
 
-/** Every day the screens can show: the event's days, plus any other date that has ledger or redemption rows. */
+/** Every day the screens can show: the event's days, plus any other date that has ledger, redemption or food bill rows. */
 function dayList(base: Base, extra: Iterable<string>): FestivalStats["days"] {
   const days: FestivalStats["days"] = [];
   for (const s of base.sessions) {
@@ -313,7 +317,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   const counted = allBookings.filter((b) => ENTITLED.includes(b.status));
   const units = entitlementUnits(base, counted, entRows);
   const labelOf = itemLabels(base, units.values());
-  const days = dayList(base, [...ledger.map((l) => l.day), ...redemptions.map((r) => r.day)]);
+  const days = dayList(base, [...ledger.map((l) => l.day), ...redemptions.map((r) => r.day), ...foodBills.flatMap((b) => (b.refund ? [b.day, b.refund.day] : [b.day]))]);
   const dayLabel = (d: string) => days.find((x) => x.day === d)?.label ?? formatDate(d);
   const inDay = (d: string | null) => !day || d === day;
 
@@ -573,7 +577,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   for (const e of saleEvents) {
     if (e.bookingId) withEvent.add(e.bookingId);
     const d = rec(e.data);
-    if (!inDay(str(d.day) || fromISO(e.createdAt).ymd)) continue;
+    if (!inDay(str(d.day) || base.dayAt(new Date(e.createdAt)))) continue;
     const h = hand(e.operatorId, e.boothId);
     h.count++;
     const method = str(d.method);
@@ -586,7 +590,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
   // Sales recorded in the host console (no staff-portal event): read from the booking itself.
   for (const b of counted) {
     if (sourceOf(b) !== "counter" || !b.createdBy || withEvent.has(b.id)) continue;
-    if (!inDay(fromISO(b.createdAt).ymd)) continue;
+    if (!inDay(base.dayAt(new Date(b.createdAt)))) continue;
     const method = methodOf(b);
     if (method === "complimentary") {
       const h = hand(b.createdBy, null);
@@ -703,6 +707,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     generatedAt: now.toISOString(),
     day,
     days,
+    today: base.dayAt(now),
     sales: {
       revenue: R(revenueP),
       orders: orders.size,
@@ -726,7 +731,7 @@ export async function festivalStats(listingId: string, opts: { day?: string | nu
     },
     addons: [...addons.values()],
     wallet: {
-      cardsIssued: cards.filter((c) => inDay(fromISO(c.issuedAt).ymd)).length,
+      cardsIssued: cards.filter((c) => inDay(base.dayAt(new Date(c.issuedAt)))).length,
       cardFees: R(w.cardFeesP),
       loaded: R(w.loadedP),
       complimentary: R(w.compP),
@@ -899,6 +904,10 @@ function eventSummary(e: OpsEvent, money: boolean): string {
       ].filter(Boolean);
       return `Wallet settings changed${parts.length ? `: ${parts.join(", ")}` : ""}`;
     }
+    case "setup.day_ends": {
+      const at = (v: unknown) => (Number(rec(v).dayEndsMins) ? formatMins(Number(rec(v).dayEndsMins), { compact: true }) : "midnight");
+      return `Day ends at ${at(d.after)} (was ${at(d.before)})`;
+    }
     case "setup.prices":
       return priceLists() || "Tickets and add-ons changed";
     case "setup.passes":
@@ -992,7 +1001,7 @@ export async function festivalAudit(listingId: string, filter: FestivalAuditFilt
       : [],
     nothing ? [] : repo.festival.opsEvents.listByListing(listingId, { operatorId }),
   ]);
-  const shownEvents = events.filter((e) => wants(e.kind) && e.kind !== "sale" && (!boothId || e.boothId === boothId) && (!day || fromISO(e.createdAt).ymd === day) && inScopeRow(e));
+  const shownEvents = events.filter((e) => wants(e.kind) && e.kind !== "sale" && (!boothId || e.boothId === boothId) && (!day || base.dayAt(new Date(e.createdAt)) === day) && inScopeRow(e));
   // A counter sale is listed once: from its booking, with the booth its `sale` event recorded. One
   // that was cancelled afterwards stays in the log (the event is permanent) and says so.
   const saleBooth = new Map<string, string | null>();
@@ -1000,7 +1009,7 @@ export async function festivalAudit(listingId: string, filter: FestivalAuditFilt
   const sales = wants("sale") && !nothing
     ? bookings.filter(
         (b) =>
-          sourceOf(b) === "counter" && (ENTITLED.includes(b.status) || saleBooth.has(b.id)) && (!operatorId || b.createdBy === operatorId) && (!boothId || saleBooth.get(b.id) === boothId) && (!day || fromISO(b.createdAt).ymd === day) && (!scope || scope.bookings.has(b.id)),
+          sourceOf(b) === "counter" && (ENTITLED.includes(b.status) || saleBooth.has(b.id)) && (!operatorId || b.createdBy === operatorId) && (!boothId || saleBooth.get(b.id) === boothId) && (!day || base.dayAt(new Date(b.createdAt)) === day) && (!scope || scope.bookings.has(b.id)),
       )
     : [];
 

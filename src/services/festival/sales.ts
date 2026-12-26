@@ -10,7 +10,7 @@ import { passAdmits, priceFestivalCart, type HeldEntry } from "@/lib/festival/ca
 import type { TicketLines } from "../booking-items";
 import { notFound, ServiceError } from "../errors";
 import { loadInventory } from "../inventory";
-import { isSharedWalkIn, opsDay } from "./config";
+import { dayEndsOf, isSharedWalkIn, opsDay } from "./config";
 import { ensureEntitlements } from "./entitlements";
 import { guestView } from "./guest";
 import { buildFestivalLines, ENTITLED } from "./lines";
@@ -74,7 +74,7 @@ async function walkInLines(listing: Listing, tpl: JourneyTemplate, booking: Book
     const day = it.sessionId ?? t.sessionId;
     if (t.kind === "entry" && day && !held.entryDays.includes(day)) held.entryDays.push(day);
   }
-  const cart = priceFestivalCart(inv.tickets, inv.sessions, tickets, { channel: "counter", now, maxPerType: tpl.rules.maxPerOrder, ignoreOrderLimits: true, held });
+  const cart = priceFestivalCart(inv.tickets, inv.sessions, tickets, { channel: "counter", now, dayEndsMins: dayEndsOf(listing), maxPerType: tpl.rules.maxPerOrder, ignoreOrderLimits: true, held });
   const problem = cart.issues[0];
   if (problem) throw new ServiceError(problem.status, problem.status === 409 ? problem.code : "bad_request", problem.message, { ticketTypeId: problem.ticketTypeId, issues: cart.issues });
   const items: BookingItem[] = cart.lines.map((l) => ({ ticketTypeId: l.ticketTypeId, sessionId: l.sessionId, resourceId: null, startsAt: l.startsAt, endsAt: l.endsAt, label: l.label, qty: l.qty, unitPrice: l.unitPrice }));
@@ -210,7 +210,7 @@ export async function counterSale(ctx: OpsContext, input: z.infer<typeof OpsSell
       discount: !comp && discount ? { name: discount.name, amount: discount.amount } : null,
       method: input.method,
       ...(cashPart === null ? {} : { cashPart }),
-      day: opsDay(now),
+      day: await opsDay(ctx.listing, now),
       items: lines.items.map((i) => ({ name: i.label, qty: i.qty, unitPrice: i.unitPrice })),
       note: input.note || null,
       requestId: run.requestId,

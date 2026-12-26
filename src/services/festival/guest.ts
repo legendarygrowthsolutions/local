@@ -68,7 +68,7 @@ export async function guestView(ctx: OpsContext, ref: { bookingId: string } | { 
   if (!primary) return null;
 
   const [sessions, ticketTypes] = await Promise.all([repo.listings.sessions([listingId]), repo.listings.ticketTypes([listingId])]);
-  const today = todaySession(sessions, now);
+  const today = todaySession(sessions, now, ctx.festival.dayEndsMins);
   const byId = new Map<string, Session>(sessions.map((s) => [s.id, s]));
   // Dated first, by day; undated (pass credits) last. Plain code-unit comparison: localeCompare would put "~" first.
   const order = (sessionId: string | null) => (sessionId ? byId.get(sessionId)?.startsAt ?? "" : "~");

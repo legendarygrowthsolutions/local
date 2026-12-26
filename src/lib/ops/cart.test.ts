@@ -80,7 +80,8 @@ describe("cart re-pricing", () => {
 });
 
 const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}`;
-const state: Pick<OpsState, "saleItems" | "sessions" | "listing"> = {
+const state: Pick<OpsState, "saleItems" | "sessions" | "listing" | "dayEndsMins"> = {
+  dayEndsMins: 360,
   listing: { id: "l1", title: "Winter Fest", venueName: "Ground" },
   sessions: [
     { id: "s1", label: "Day 1", startsAt: `${day(10)}T10:30:00.000Z`, endsAt: `${day(10)}T17:30:00.000Z`, day: day(10) },

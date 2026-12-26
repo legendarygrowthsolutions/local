@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import type { FestivalSetup, SalesChannel } from "@/contracts";
-import { formatDate } from "@/lib/time";
+import { DEFAULT_DAY_ENDS_MINS, type FestivalSetup, type SalesChannel } from "@/contracts";
+import { formatDate, formatMins } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
@@ -179,6 +179,31 @@ export function DaysPrices({ setup, draft, setDraft }: Props) {
           <Plus className="size-4" /> Add add-on
         </Button>
       </form>
+
+      <DayEnds value={draft.dayEndsMins} set={(dayEndsMins) => setDraft((d) => ({ ...d, dayEndsMins }))} />
+    </div>
+  );
+}
+
+/** When a day ends for staff and stats: what happens after midnight, until then, is still the night before. */
+function DayEnds({ value, set }: { value: number; set: (mins: number) => void }) {
+  const choices = [...new Set([...Array.from({ length: 11 }, (_, h) => h * 60), value])].sort((a, b) => a - b);
+  const at = formatMins(value, { compact: true });
+  return (
+    <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">Day ends at</p>
+        <p className="text-xs text-muted">
+          {value > 0
+            ? `Until ${at}, bills, counter sales and entry after midnight count as the night before, and tickets for the new day don't scan yet. Online sales still close at the day's listed end time.`
+            : "Each day ends at midnight: a bill at 12:15 AM counts on the new date, and staff can't let people in or sell for the night before."}
+        </p>
+      </div>
+      <Select value={value} onChange={(v) => set(Number(v))} className={cn(selectCls, "h-11 w-full shrink-0 sm:w-48")} aria-label="Day ends at">
+        {choices.map((m) => (
+          <option key={m} value={m}>{`${m === 0 ? "Midnight" : formatMins(m, { compact: true })}${m === DEFAULT_DAY_ENDS_MINS ? " (default)" : ""}`}</option>
+        ))}
+      </Select>
     </div>
   );
 }

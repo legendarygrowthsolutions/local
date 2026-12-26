@@ -1,7 +1,7 @@
 "use client";
 
 import type { BoothType, EntryMode, FestivalSetup, FestivalSetupInput, GuestListAddResult, GuestListInput, GuestListsSetup, OpsPermission, SalesChannel, WalletConfig, WalletPageConfig } from "@/contracts";
-import { DEFAULT_WALLET_PAGE, ItemKeySchema, OPS_PERMISSIONS, TICKET_PRICE_MAX } from "@/contracts";
+import { DEFAULT_DAY_ENDS_MINS, DEFAULT_WALLET_PAGE, ItemKeySchema, OPS_PERMISSIONS, TICKET_PRICE_MAX } from "@/contracts";
 import { api } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +65,7 @@ export interface Draft {
   wallet: WalletConfig;
   entryMode: EntryMode;
   walletPage: WalletPageConfig;
+  dayEndsMins: number;
   items: DraftItem[];
   passes: DraftPass[];
 }
@@ -77,6 +78,7 @@ export function draftFrom(s: FestivalSetup): Draft {
     wallet: { ...s.config.wallet },
     entryMode: s.config.entryMode ?? "qr",
     walletPage: { ...(s.config.walletPage ?? DEFAULT_WALLET_PAGE) },
+    dayEndsMins: s.config.dayEndsMins ?? DEFAULT_DAY_ENDS_MINS,
     items: s.items.map((i) => ({
       itemKey: i.itemKey,
       name: i.name,
@@ -120,6 +122,7 @@ export function inputFrom(d: Draft, s: FestivalSetup): FestivalSetupInput {
     wallet: d.wallet,
     entryMode: d.entryMode,
     walletPage: d.walletPage,
+    dayEndsMins: d.dayEndsMins,
     items: d.items.map((i) => ({
       itemKey: i.itemKey,
       name: i.name.trim(),

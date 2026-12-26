@@ -6,7 +6,7 @@ import { newId } from "@/lib/crypto";
 import { LOOKUP_HINT } from "@/lib/ops/lookup";
 import { badRequest, notFound } from "../errors";
 import { readLookup } from "../lookup";
-import { opsDay, todaySession } from "./config";
+import { sessionDay, todaySession } from "./config";
 import { guestsByPhone, guestView } from "./guest";
 import { ENTITLED } from "./lines";
 import { assertOps, opsBooth, withOpsRequest, type OpsContext } from "./ops-context";
@@ -34,7 +34,7 @@ async function verdictFor(ctx: OpsContext, scanned: Booking, view: OpsBookingVie
   if (scanned.status === "no_show") return invalid("This booking was marked as a no-show");
   if (!ENTITLED.includes(scanned.status)) return invalid("This booking isn't paid for yet");
 
-  const today = todaySession(await repo.listings.sessions([ctx.listing.id]), now);
+  const today = todaySession(await repo.listings.sessions([ctx.listing.id]), now, ctx.festival.dayEndsMins);
   const todays = today ? view.entries.filter((e) => e.sessionId === today.id) : [];
   if (!today || !todays.length) {
     const days = [...new Set(view.entries.map((e) => e.dayLabel).filter(Boolean))];
@@ -111,7 +111,7 @@ export async function admit(ctx: OpsContext, input: z.infer<typeof OpsAdmitSchem
     if (!entryByQr(await freshEntryMode(ctx))) throw opsError("wrong_booth", ON_CARD);
     const e = await repo.festival.entitlements.byId(input.entitlementId);
     if (!e || e.listingId !== listingId) throw notFound("That ticket wasn't found for this event");
-    const today = todaySession(await repo.listings.sessions([listingId]), now);
+    const today = todaySession(await repo.listings.sessions([listingId]), now, ctx.festival.dayEndsMins);
     if (e.kind !== "entry" || !today || e.sessionId !== today.id) throw opsError("not_valid_today", e.kind !== "entry" ? "That isn't an entry ticket" : today ? `That entry isn't for today (${today.label})` : "The event isn't on today");
     const booking = await repo.bookings.byId(e.bookingId);
     if (!booking || booking.listingId !== listingId || !ENTITLED.includes(booking.status)) throw opsError("booking_invalid", "That booking isn't confirmed");
@@ -121,7 +121,7 @@ export async function admit(ctx: OpsContext, input: z.infer<typeof OpsAdmitSchem
       const remaining = Math.max(0, e.qty - e.used);
       throw opsError("not_enough_left", remaining ? `Only ${people(remaining)} left to admit on this ticket` : "Everyone on this ticket is already in", { remaining, entitlementId: e.id });
     }
-    await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "admit", qty: input.qty, boothId: booth?.id ?? null, operatorId: ctx.user.id, cardId: null, day: opsDay(now), requestId: input.idempotencyKey, createdAt: now.toISOString() });
+    await repo.festival.redemptions.insert({ id: newId("rd"), entitlementId: e.id, bookingId: e.bookingId, listingId, kind: "admit", qty: input.qty, boothId: booth?.id ?? null, operatorId: ctx.user.id, cardId: null, day: sessionDay(today), requestId: input.idempotencyKey, createdAt: now.toISOString() });
     return scanBooking(ctx, booking, now);
   });
 }

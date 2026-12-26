@@ -98,18 +98,26 @@ export const WalletPageConfigSchema = z.object({
 export type WalletPageConfig = z.infer<typeof WalletPageConfigSchema>;
 export const DEFAULT_WALLET_PAGE: WalletPageConfig = { enabled: false, otp: true };
 
+/**
+ * When an event day ends for the people working it (IST, minutes from midnight). Until then, what is billed, sold
+ * or let in after midnight belongs to the night before (see lib/festival/day). 0 = midnight: every date is its own.
+ */
+export const DEFAULT_DAY_ENDS_MINS = 6 * 60;
+export const DayEndsSchema = z.number().int().min(0).max(10 * 60);
+
 /** Stored on the listing (`listings.festival`, JSON). null / `enabled: false` = an ordinary listing. */
 export const FestivalConfigSchema = z.object({
   enabled: z.boolean(),
   wallet: WalletConfigSchema,
-  /** Left out on rows saved before these existed: `qr`, and no wallet page. Read through `festivalOf()`, which fills them in. */
+  /** Left out on rows saved before these existed: `qr`, no wallet page, and days that end at 6 AM. Read through `festivalOf()`, which fills them in. */
   entryMode: EntryModeSchema.optional(),
   walletPage: WalletPageConfigSchema.optional(),
+  dayEndsMins: DayEndsSchema.optional(),
 });
 export type FestivalConfig = z.infer<typeof FestivalConfigSchema>;
 /** A festival setup with every setting present: what `festivalOf()` and `fillFestival()` return. */
 export type FestivalSettings = Required<FestivalConfig>;
-export const DEFAULT_FESTIVAL: FestivalSettings = { enabled: false, wallet: DEFAULT_WALLET, entryMode: "qr", walletPage: DEFAULT_WALLET_PAGE };
+export const DEFAULT_FESTIVAL: FestivalSettings = { enabled: false, wallet: DEFAULT_WALLET, entryMode: "qr", walletPage: DEFAULT_WALLET_PAGE, dayEndsMins: DEFAULT_DAY_ENDS_MINS };
 
 // ---------------------------------------------------------------------------
 // Entitlements: what a confirmed booking lets its holder do, and each use of it
@@ -464,6 +472,8 @@ export interface OpsState {
   memberTags: string[];
   /** How people get in (see `EntryModeSchema`): decides whether gates tap cards and whether entry can go onto a card. */
   entryMode: EntryMode;
+  /** When a day ends here (see `DEFAULT_DAY_ENDS_MINS`): the counter sells a day's tickets until then. */
+  dayEndsMins: number;
   /** Item keys that are admission (the event's entry tickets): their dated purses are what a gate takes. */
   entryItemKeys: string[];
   /**
@@ -869,6 +879,7 @@ export const FestivalSetupInputSchema = z.object({
   /** Left out = keep what is stored. */
   entryMode: EntryModeSchema.optional(),
   walletPage: WalletPageConfigSchema.optional(),
+  dayEndsMins: DayEndsSchema.optional(),
   items: z.array(FestivalItemInputSchema).max(30),
   /** In sale order: tier 1 first. */
   passes: z.array(FestivalPassInputSchema).max(6),
@@ -918,6 +929,8 @@ export interface FestivalStats {
   /** null = whole event; else one IST date. */
   day: string | null;
   days: { day: string; sessionId: string | null; label: string }[];
+  /** The day it is at the event now: last night's until 6 AM. */
+  today: string;
   sales: {
     /** online = on the site; counter = by the organiser's team at the event; imported = sold elsewhere, imported from a sheet. */
     revenue: number; orders: number; online: number; counter: number; imported: number;
@@ -958,6 +971,8 @@ export interface OpsBoothStats {
   /** null = whole event; else one IST date. */
   day: string | null;
   days: { day: string; label: string }[];
+  /** The day it is at the event now: last night's until 6 AM. */
+  today: string;
   booth: { id: string; name: string; type: BoothType };
   /** Orders that stand (bills, card charges, counter sales), and what they came to after discounts. */
   orders: number;

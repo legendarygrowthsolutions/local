@@ -5,7 +5,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, Download, RefreshCw } from "lucide-react";
 import type { FestivalStatsResult } from "@/services/festival/stats";
 import { api, qs } from "@/lib/api/client";
-import { todayIST } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Chip } from "@/components/ui/chip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,7 +51,7 @@ export function FestivalStatsDashboard({ endpoint, exportBase, auditEndpoint }: 
           {s.days.map((d) => (
             <Chip key={d.day} active={day === d.day} onClick={() => setDay(d.day)}>
               {d.label}
-              {d.day === todayIST() && <span className={cn("rounded px-1 text-[11px] font-semibold", day === d.day ? "bg-on-brand/20" : "bg-tint text-brand-ink")}>Today</span>}
+              {d.day === s.today && <span className={cn("rounded px-1 text-[11px] font-semibold", day === d.day ? "bg-on-brand/20" : "bg-tint text-brand-ink")}>Today</span>}
             </Chip>
           ))}
         </div>
@@ -142,9 +141,9 @@ function FoodCounter({ s }: { s: Stats }) {
 function Tiles({ s, money }: { s: Stats; money: boolean }) {
   const wallet = walletUsed(s) || !s.foodCounter;
   // With "All days" picked during the event, the gate tile still answers "how many are in today".
-  const today = s.day === null ? s.gate.byDay.find((d) => d.day === todayIST()) : undefined;
+  const today = s.day === null ? s.gate.byDay.find((d) => d.day === s.today) : undefined;
   const gate = today ?? s.gate;
-  const gateLabel = today || s.day === todayIST() ? "People in today" : s.day ? "People in" : "People in, all days";
+  const gateLabel = today || s.day === s.today ? "People in today" : s.day ? "People in" : "People in, all days";
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       {money && <Tile dark label="Ticket revenue" value={inr(s.sales.revenue)} sub={`${inr(s.sales.online)} online · ${inr(s.sales.counter)} counter${s.sales.imported ? ` · ${inr(s.sales.imported)} imported` : ""}`} />}

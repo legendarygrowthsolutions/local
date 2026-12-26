@@ -1,7 +1,8 @@
 import "server-only";
-import { DEFAULT_WALLET, DEFAULT_WALLET_PAGE, ENTRY_ITEM_KEY, ENTRY_MODES, type EntryMode, type FestivalConfig, type FestivalSettings, type Listing, type Session, type TicketType, type User } from "@/contracts";
+import { DEFAULT_DAY_ENDS_MINS, DEFAULT_WALLET, DEFAULT_WALLET_PAGE, ENTRY_ITEM_KEY, ENTRY_MODES, type EntryMode, type FestivalConfig, type FestivalSettings, type Listing, type Session, type TicketType, type User } from "@/contracts";
 import { repo } from "@/repositories";
-import { fromISO, istParts } from "@/lib/time";
+import { eventDay } from "@/lib/festival/day";
+import { fromISO } from "@/lib/time";
 
 /**
  * The switch every festival code path starts from. A listing is a festival only when
@@ -18,7 +19,7 @@ export function festivalOf(listing: Pick<Listing, "festival">): FestivalSettings
 /** A stored festival setup with every setting present (rows saved before a setting existed lack it). */
 export function fillFestival(f: Partial<FestivalConfig> | null | undefined): FestivalSettings {
   const entryMode: EntryMode = (ENTRY_MODES as readonly string[]).includes(f?.entryMode ?? "") ? (f!.entryMode as EntryMode) : "qr";
-  return { enabled: !!f?.enabled, wallet: { ...DEFAULT_WALLET, ...(f?.wallet ?? {}) }, entryMode, walletPage: { ...DEFAULT_WALLET_PAGE, ...(f?.walletPage ?? {}) } };
+  return { enabled: !!f?.enabled, wallet: { ...DEFAULT_WALLET, ...(f?.wallet ?? {}) }, entryMode, walletPage: { ...DEFAULT_WALLET_PAGE, ...(f?.walletPage ?? {}) }, dayEndsMins: f?.dayEndsMins ?? DEFAULT_DAY_ENDS_MINS };
 }
 
 /**
@@ -51,23 +52,14 @@ export function eventToolsApply(listing: Pick<Listing, "festival">, bookingMode:
  */
 export const bumpOpsVersion = (listingId: string): Promise<number> => repo.listings.bumpOpsVersion(listingId);
 
-/** The IST date (YYYY-MM-DD) a session is on: the date it starts. This is the `day` on ledger and redemption rows. */
-export const sessionDay = (session: Pick<Session, "startsAt">): string => fromISO(session.startsAt).ymd;
+// Which event day it is, shared with the staff device: the small hours belong to the night before.
+export { eventDay, sessionDay, todaySession } from "@/lib/festival/day";
 
-/** The IST date an instant falls on. */
-export const opsDay = (now: Date): string => istParts(now).ymd;
+/** When this event's days end (minutes from midnight), for `todaySession` and `eventDay`. */
+export const dayEndsOf = (listing: Pick<Listing, "festival">): number => festivalOf(listing)?.dayEndsMins ?? DEFAULT_DAY_ENDS_MINS;
 
-/**
- * The session "today" means at the venue: the one running right now if any (so a day that runs past
- * midnight stays that day until it ends), else the one whose IST date is today, else null (outside the event days).
- */
-export function todaySession<S extends Pick<Session, "startsAt" | "endsAt">>(sessions: S[], now: Date): S | null {
-  const t = now.getTime();
-  const running = sessions.find((s) => new Date(s.startsAt).getTime() <= t && t < new Date(s.endsAt).getTime());
-  if (running) return running;
-  const today = istParts(now).ymd;
-  return sessions.find((s) => sessionDay(s) === today) ?? null;
-}
+/** The `day` to write on a row for something done at this event now (see `eventDay`). */
+export const opsDay = async (listing: Pick<Listing, "id" | "festival">, now: Date): Promise<string> => eventDay(await repo.listings.sessions([listing.id]), now, dayEndsOf(listing));
 
 /**
  * Host bookings made without a phone number all belong to ONE shared account per host

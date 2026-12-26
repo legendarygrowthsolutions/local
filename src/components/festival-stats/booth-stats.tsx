@@ -5,7 +5,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import type { OpsBoothStats } from "@/contracts/festival";
 import { api, qs } from "@/lib/api/client";
-import { todayIST } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Chip } from "@/components/ui/chip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,7 +46,7 @@ export function BoothStatsDashboard({ listingId, boothId }: { listingId: string;
           {s.days.map((d) => (
             <Chip key={d.day} active={day === d.day} onClick={() => setDay(d.day)}>
               {d.label}
-              {d.day === todayIST() && <span className={cn("rounded px-1 text-[11px] font-semibold", day === d.day ? "bg-on-brand/20" : "bg-tint text-brand-ink")}>Today</span>}
+              {d.day === s.today && <span className={cn("rounded px-1 text-[11px] font-semibold", day === d.day ? "bg-on-brand/20" : "bg-tint text-brand-ink")}>Today</span>}
             </Chip>
           ))}
         </div>
