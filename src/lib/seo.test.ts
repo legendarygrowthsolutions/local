@@ -32,7 +32,7 @@ describe("eventJsonLd", () => {
       endDate: at(3, 22 * 60),
       eventStatus: `${S}EventScheduled`,
       eventAttendanceMode: `${S}OfflineEventAttendanceMode`,
-      image: d.listing.media.map(abs),
+      image: [...d.listing.media.map(abs), `${url}/opengraph-image`],
       organizer: { "@type": "Organization", name: d.host.brandName, "@id": `${abs(`/b/${d.host.slug}`)}#org`, url: abs(`/b/${d.host.slug}`) },
       isAccessibleForFree: false,
       url,
@@ -109,6 +109,15 @@ describe("eventJsonLd", () => {
     const { events } = await eventsFor({ listing: { templateId: "tpl_info" }, sessionCapacity: 0, tickets: [] });
     expect(events[0].isAccessibleForFree).toBe(true);
     expect(events[0].offers).toMatchObject([{ price: 0, priceCurrency: "INR", availability: `${S}InStock` }]);
+  });
+
+  it("venue not announced: the city only, with no placeholder name or map point", async () => {
+    const { d, events } = await eventsFor({ listing: { venueName: "Venue to be announced" } });
+    expect(events[0].location).toEqual({
+      "@type": "Place",
+      name: d.city.name,
+      address: { "@type": "PostalAddress", addressLocality: d.city.name, addressRegion: d.city.state, addressCountry: "IN" },
+    });
   });
 
   it("omits image when the listing has no media", async () => {

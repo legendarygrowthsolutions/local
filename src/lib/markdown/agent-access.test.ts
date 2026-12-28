@@ -77,6 +77,7 @@ describe("content negotiation (pure)", () => {
     ["/nagpur/places", "places"],
     ["/nagpur/places/cafes", "place-type"],
     ["/nagpur", "city"],
+    ["/nagpur/new-year", "new-year"],
     ["/nagpur/events", "category"],
     ["/nagpur/events/comedy", "subcategory"],
     ["/nagpur/e/some-event", "event"],

@@ -22,6 +22,7 @@ export const MARKDOWN_ROUTES = [
   { id: "place", pattern: "/:city/p/:slug" },
   { id: "places", pattern: "/:city/places" },
   { id: "place-type", pattern: "/:city/places/:type" },
+  { id: "new-year", pattern: "/:city/new-year" },
   { id: "city", pattern: "/:city" },
   { id: "category", pattern: "/:city/:category" },
   { id: "subcategory", pattern: "/:city/:category/:sub" },

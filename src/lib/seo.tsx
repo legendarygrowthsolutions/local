@@ -1,4 +1,5 @@
 import type { HostProfile, ListingDetail, VenueDetail } from "@/contracts";
+import { venueTba } from "@/lib/source-terms";
 import { fromISO, toISO } from "@/lib/time";
 import { SITE_NAME, SITE_URL } from "@/lib/utils";
 
@@ -66,12 +67,15 @@ export function eventJsonLd(d: ListingDetail, opts: { placeId?: string | null } 
   const free = d.card.priceFrom === null;
   const noBooking = template.bookingMode === "none";
   const validFrom = istISO(listing.createdAt);
-  const location = {
+  // Venue not announced yet: only the city is known, so no placeholder name, address or map point is published.
+  const tba = venueTba(listing.venueName);
+  const area = { addressLocality: city.name, addressRegion: city.state, addressCountry: "IN" };
+  const location = tba ? { "@type": "Place", name: city.name, address: { "@type": "PostalAddress", ...area } } : {
     "@type": "Place",
     // The place page's node, when the listing's venue is one of our places (see `placeForListing`).
     ...(opts.placeId ? { "@id": opts.placeId } : {}),
     name: listing.venueName,
-    address: { "@type": "PostalAddress", streetAddress: listing.address, addressLocality: city.name, addressRegion: city.state, addressCountry: "IN" },
+    address: { "@type": "PostalAddress", streetAddress: listing.address, ...area },
     geo: { "@type": "GeoCoordinates", latitude: listing.lat, longitude: listing.lng },
   };
   const organizer = { "@type": "Organization", "@id": brandOrgId(host.slug), name: host.brandName, url: abs(brandPath(host.slug)), ...hostSameAs(host) };
@@ -113,7 +117,8 @@ export function eventJsonLd(d: ListingDetail, opts: { placeId?: string | null } 
       eventStatus: `${SCHEMA}EventScheduled`,
       eventAttendanceMode: `${SCHEMA}OfflineEventAttendanceMode`,
       location,
-      ...images(listing.media),
+      // Google asks for several shapes: the poster is usually tall, the page's share image is wide (1200×630).
+      ...(listing.media.length ? { image: [...listing.media.map(abs), `${url}/opengraph-image`] } : {}),
       organizer,
       isAccessibleForFree: free,
       ...(offers.length ? { offers } : {}),

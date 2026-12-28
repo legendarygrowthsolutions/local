@@ -6,6 +6,7 @@ import { getCategories, getCities, getCity, resolveCategory } from "@/services/c
 import { getHome, getListingDetail, getVenueDetail, searchListings } from "@/services/discover";
 import { brandInCity, brandWithLocations, placeBySlug, placesByCity, placeTypeCounts, type PlaceView } from "@/services/places";
 import { areaFacets, BRAND_CITY_MIN_PLACES, placeActivity, placeNeighbours, type NeighbourPlace } from "@/services/places-seo";
+import { loadNewYearPage } from "@/services/time-pages";
 import { formatKm } from "@/lib/places-nearby";
 import { PLACE_TYPES, placeTypeBySlug, placeTypePath, type PlaceType } from "@/lib/places";
 import { brandCityPath, brandPath, hoursRows, instagramUrl, placeMapUrl, placePath, placesIndexPath, priceRangeLabel, websiteUrl } from "@/lib/seo-places";
@@ -111,6 +112,18 @@ const city: MarkdownRenderer = async ({ city: slug }, { now }) => {
     home.featured.length ? section("Featured", cards(home.featured)) : "",
     ...rails,
     footer(`/${c.slug}`, [`- Events feed for ${esc(c.name)}: ${absUrl(`/api/public/events?city=${c.slug}`)}`, `- Calendar (iCal): ${absUrl(`/api/public/events.ics?city=${c.slug}`)}`]),
+  );
+};
+
+const newYear: MarkdownRenderer = async ({ city }, { now }) => {
+  const p = await loadNewYearPage(city, now);
+  if (!p) return null;
+  return doc(
+    `# ${esc(p.title)}`,
+    esc(p.intro),
+    section("Listings", p.items.length ? cards(p.items) : "Nothing listed yet."),
+    p.faq.length ? section("Questions people ask", p.faq.map((f) => `**${esc(f.q)}**\n\n${esc(f.a)}`).join("\n\n")) : "",
+    footer(p.path, [`- Events feed: ${absUrl(`/api/public/events?city=${p.city.slug}&from=${p.eve}&to=${p.eve}`)}`]),
   );
 };
 
@@ -386,6 +399,7 @@ export const MARKDOWN_RENDERERS: Record<MarkdownRouteId, MarkdownRenderer> = {
   place,
   places: placesIndex,
   "place-type": placeType,
+  "new-year": newYear,
   city,
   category: categoryPage,
   subcategory: categoryPage,

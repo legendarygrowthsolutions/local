@@ -36,7 +36,7 @@ export async function WindowView({ citySlug, w }: { citySlug: string; w: TimeWin
       ]}
       path={page.path}
       items={page.items}
-      dateNav={<BrowseByDate city={city.slug} active={w} windows={["today", "tomorrow", "this-weekend", "this-week"]} />}
+      dateNav={<BrowseByDate city={city.slug} active={w} windows={["today", "tomorrow", "this-weekend", "this-week"]} extra={page.newYear} />}
       empty={{
         title: `No events ${EMPTY_WHEN[w]}. Maybe it's time to go out and play.`,
         body: `Courts and turfs in ${city.name} are open every day, and you can book one by the hour.`,

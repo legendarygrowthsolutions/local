@@ -15,6 +15,8 @@ import { Street, TagCloud, type Tag } from "./sections";
 const MAX_RAILS = 4;
 import s from "./v2.module.css";
 import type { SpotlightProps } from "./home-data";
+import type { NewYearHome } from "@/services/time-pages";
+import { Fireworks, YearClock } from "@/components/new-year/new-year-art";
 import { formatINR } from "@/lib/pricing";
 
 type Cat = { id: string; slug: string; name: string; icon: string; count?: number };
@@ -39,12 +41,15 @@ export function HomeV2(props: {
   tags: Tag[];
   /** One event given a big section under the hero (lib/spotlight.ts); null for none. */
   spotlight?: SpotlightProps | null;
+  /** New Year's Eve in this city, while there's enough on; null for most of the year. */
+  newYear?: NewYearHome | null;
 }) {
   const { city, categories } = props;
   return (
     <div className={cn(s.root, PAGE, "font-sans")}>
       <main className="flex flex-col gap-6 pb-10">
         <Hero city={city} categories={categories} carousel={props.carousel} />
+        {props.newYear && <NewYear city={city} n={props.newYear} />}
         {props.spotlight && <Spotlight s={props.spotlight} />}
         <Ticker city={city} categories={categories} />
         <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 md:px-8">
@@ -188,6 +193,46 @@ function Hero({ city, categories, carousel }: { city: { slug: string; name: stri
           </m.div>
         )}
       </div>
+    </section>
+  );
+}
+
+/* ───────────── New Year ───────────── */
+
+/** New Year's Eve: the year over fireworks, then the night's events in a row that scrolls. */
+function NewYear({ city, n }: { city: { name: string }; n: NewYearHome }) {
+  return (
+    <section aria-labelledby="new-year-title" className="mx-auto w-full max-w-[1280px] px-4 md:px-8">
+      <Reveal>
+        <div className="relative overflow-hidden rounded-[32px] border-2 border-(--v2-edge) bg-plum text-cream shadow-[8px_8px_0_var(--v2-btn-shadow)] md:rounded-[40px]">
+          <Fireworks className="md:max-w-[520px]" />
+          <div className="relative flex flex-col gap-7 py-7 md:gap-9 md:py-11">
+            <div className="flex flex-col items-start gap-5 px-6 md:px-12">
+              <YearClock year={n.year} className="text-[88px] md:text-[132px]" />
+              <div className="flex w-full flex-wrap items-end justify-between gap-5">
+                <div className="flex flex-col gap-2">
+                  <h2 id="new-year-title" className="text-[30px] font-medium leading-tight tracking-tight md:text-[44px]">
+                    New Year parties in {city.name}
+                  </h2>
+                  <p className="text-[15px] text-cream/85 md:text-lg">
+                    {[n.countdown, `${n.count} events on 31 December`, n.priceFrom && `from ${formatINR(n.priceFrom)}`].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <Link href={n.href} className={cn(BTN, "border-cream bg-tangerine text-plum shadow-[4px_4px_0_var(--color-cream)] hover:shadow-[6px_6px_0_var(--color-cream)]")}>
+                  See all {n.count} <ArrowRight className="size-5" aria-hidden />
+                </Link>
+              </div>
+            </div>
+            <div className="no-scrollbar flex snap-x scroll-px-6 gap-4 overflow-x-auto px-6 pb-2 md:scroll-px-12 md:gap-6 md:px-12">
+              {n.items.map((c) => (
+                <div key={c.id} className="w-[220px] flex-none snap-start text-(--v2-ink) md:w-[260px]">
+                  <ProductCard card={c} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Reveal>
     </section>
   );
 }

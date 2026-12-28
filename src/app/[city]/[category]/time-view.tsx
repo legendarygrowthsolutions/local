@@ -19,6 +19,7 @@ export function BrowseByDate({
   active,
   monthHref,
   windows = ["today", "this-weekend"],
+  extra,
   className,
 }: {
   city: string;
@@ -27,10 +28,13 @@ export function BrowseByDate({
   /** Defaults to the city-wide current month; null hides the month link. */
   monthHref?: string | null;
   windows?: TimeWindow[];
+  /** A seasonal page (New Year), shown first. */
+  extra?: { href: string; label: string } | null;
   className?: string;
 }) {
   const month = currentMonthSlug();
   const links = [
+    ...(extra ? [{ id: extra.href, href: extra.href, label: extra.label }] : []),
     ...windows.map((w) => ({ id: w, href: `/${city}/${w}`, label: WINDOW_LABEL[w] })),
     ...(monthHref === null ? [] : [{ id: month, href: monthHref ?? `/${city}/${MONTH_PREFIX}/${month}`, label: "This month" }]),
   ];
@@ -59,22 +63,28 @@ export function TimeView({
   city,
   title,
   blurb,
+  hero,
   crumbs,
   path,
   items,
   dateNav,
   monthNav,
   empty,
+  children,
 }: {
   city: string;
   title: string;
   blurb?: string;
+  /** Replaces the plain header (breadcrumb, title, blurb). It must hold the page's h1. */
+  hero?: React.ReactNode;
   crumbs: Crumb[];
   path: string;
   items: Card[];
-  dateNav: React.ReactNode;
+  dateNav?: React.ReactNode;
   monthNav?: { prev: { href: string; label: string } | null; next: { href: string; label: string } | null };
   empty: { title: string; body: string; action?: { href: string; label: string } };
+  /** Shown under the results. */
+  children?: React.ReactNode;
 }) {
   const events = items.filter((c) => c.kind === "event").length;
   const venues = items.length - events;
@@ -85,31 +95,33 @@ export function TimeView({
       <JsonLd data={breadcrumbs(crumbs)} />
       {items.length > 0 && <JsonLd data={itemList(items, { name: title, path })} />}
 
-      <div className="flex flex-col gap-1 px-5 md:px-0">
-        <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-1 text-sm text-muted max-md:hidden">
-          {crumbs.map((c, i) => (
-            <span key={c.path} className="inline-flex items-center gap-1">
-              {i > 0 && <ChevronRight className="size-3.5" />}
-              {i < crumbs.length - 1 ? (
-                <Link href={c.path} className="hover:text-ink">
-                  {c.name}
-                </Link>
-              ) : (
-                <span className="text-ink">{c.name}</span>
-              )}
-            </span>
-          ))}
-        </nav>
-        <div className="flex min-h-11 items-center gap-1.5 md:items-end md:gap-4">
-          <Link href={crumbs.length > 1 ? crumbs[crumbs.length - 2].path : `/${city}`} aria-label="Back" className="-ml-2.5 grid size-11 flex-none place-items-center text-ink md:hidden">
-            <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
-          </Link>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-medium md:text-4xl">{title}</h1>
-            {blurb && <p className="mt-1 text-muted max-md:hidden">{blurb}</p>}
+      {hero ?? (
+        <div className="flex flex-col gap-1 px-5 md:px-0">
+          <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-1 text-sm text-muted max-md:hidden">
+            {crumbs.map((c, i) => (
+              <span key={c.path} className="inline-flex items-center gap-1">
+                {i > 0 && <ChevronRight className="size-3.5" />}
+                {i < crumbs.length - 1 ? (
+                  <Link href={c.path} className="hover:text-ink">
+                    {c.name}
+                  </Link>
+                ) : (
+                  <span className="text-ink">{c.name}</span>
+                )}
+              </span>
+            ))}
+          </nav>
+          <div className="flex min-h-11 items-center gap-1.5 md:items-end md:gap-4">
+            <Link href={crumbs.length > 1 ? crumbs[crumbs.length - 2].path : `/${city}`} aria-label="Back" className="-ml-2.5 grid size-11 flex-none place-items-center text-ink md:hidden">
+              <ChevronLeft className="size-[24px]" strokeWidth={1.8} />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-2xl font-medium md:text-4xl">{title}</h1>
+              {blurb && <p className="mt-1 text-muted max-md:hidden">{blurb}</p>}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {dateNav}
 
@@ -156,6 +168,8 @@ export function TimeView({
           )}
         </nav>
       )}
+
+      {children}
     </main>
   );
 }

@@ -30,6 +30,7 @@ import { permanentRedirect } from "next/navigation";
 import { ServiceError } from "@/services/errors";
 import { soldHereRedirectFor } from "@/services/sold-here";
 import { directSeller } from "@/services/seller";
+import { newYearEdition, newYearPath } from "@/services/time-pages";
 
 type Params = Promise<{ city: string; slug: string }>;
 
@@ -86,6 +87,9 @@ export default async function EventPage({ params }: { params: Params }) {
   // The ticket list below is the one the listing was imported from, which may not be the cheapest platform.
   const primaryPlatform = externalBooking(listing.externalUrl, false)?.platform ?? null;
   const multi = sessions.length > 1;
+  // On New Year's Eve: a way to the rest of the night's parties (the New Year page leaves sports out).
+  const eve = newYearEdition();
+  const onNewYearsEve = d.category.slug !== "sports" && sessions.some((s) => fromISO(s.startsAt).ymd === eve.eve);
   const tba = venueTba(listing.venueName);
   // Workshops run in batches; shows, garba nights and day passes just have dates.
   const batches = d.category.slug === "workshops";
@@ -242,6 +246,14 @@ export default async function EventPage({ params }: { params: Params }) {
           </div>
         </aside>
       </div>
+
+      {onNewYearsEve && (
+        <div className="mx-auto mt-10 max-w-[1280px] px-5 md:px-8">
+          <Link href={newYearPath(d.city.slug)} className="inline-flex min-h-11 items-center text-[15px] font-semibold text-brand hover:underline">
+            All New Year {eve.year} parties in {d.city.name} →
+          </Link>
+        </div>
+      )}
 
       {d.similar.length > 1 && (
         <div className="mx-auto mt-12 max-w-[1280px] md:px-8">

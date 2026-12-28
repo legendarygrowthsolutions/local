@@ -75,6 +75,15 @@ export function formatDate(ymd: string, withYear = false) {
   return `${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${withYear ? " " + d.getUTCFullYear() : ""}`;
 }
 
+const WEEKDAYS_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "Thursday, 31 December 2026" */
+export function formatDateLong(ymd: string) {
+  const d = new Date(ymd + "T00:00:00Z");
+  return `${WEEKDAYS_FULL[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS_FULL[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 export function dateStripParts(ymd: string) {
   const d = new Date(ymd + "T00:00:00Z");
   return { weekday: WEEKDAYS[d.getUTCDay()], day: String(d.getUTCDate()), month: MONTHS[d.getUTCMonth()] };

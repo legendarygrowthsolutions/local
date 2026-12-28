@@ -9,11 +9,16 @@ import {
   formatDateRun,
   indexableTimePaths,
   loadMonthPage,
+  loadNewYearPage,
   loadWindowPage,
   monthEntries,
   monthInfo,
   monthSlug,
   monthTitle,
+  newYearEdition,
+  newYearEntries,
+  newYearHome,
+  newYearLink,
   parseMonthSlug,
   timePageIndexablePaths,
   windowDates,
@@ -139,13 +144,59 @@ describe("filtering and gating", () => {
   });
 });
 
+describe("New Year", () => {
+  const ist = (s: string) => new Date(`${s}:00+05:30`);
+
+  it("is about the coming 31 December, and rolls over at 6 AM on 1 January", () => {
+    expect(newYearEdition(ist("2026-12-28T12:00"))).toEqual({ eve: "2026-12-31", year: 2027 });
+    expect(newYearEdition(ist("2027-01-01T02:00"))).toEqual({ eve: "2026-12-31", year: 2027 });
+    expect(newYearEdition(ist("2027-01-01T06:00"))).toEqual({ eve: "2027-12-31", year: 2028 });
+    expect(newYearEdition(ist("2027-01-02T12:00"))).toEqual({ eve: "2027-12-31", year: 2028 });
+    expect(newYearEdition(ist("2027-07-01T12:00"))).toEqual({ eve: "2027-12-31", year: 2028 });
+  });
+
+  it("lists 31 December events only, and is linked and in the sitemap only with enough on", () => {
+    const now = ist("2026-12-28T12:00");
+    const parties = Array.from({ length: MIN_INDEXABLE }, () => entry(["2026-12-31"]));
+    const others = [entry(["2026-12-30"]), entry(["2027-01-01"]), entry("always"), entry(["2026-12-31"], { categorySlug: "sports" })];
+    expect(newYearEntries([...others, ...parties], now).map((e) => e.card.id)).toEqual(parties.map((p) => p.card.id));
+    const has = (es: Entry[], at: Date) => indexableTimePaths({ slug: "nagpur" }, es, ["events"], at).some((p) => p.path === "/nagpur/new-year");
+    expect(newYearLink("nagpur", parties, now)).toEqual({ href: "/nagpur/new-year", label: "New Year 2027", count: MIN_INDEXABLE });
+    expect(has(parties, now)).toBe(true);
+    expect(newYearLink("nagpur", [...others, ...parties.slice(1)], now)).toBeNull();
+    expect(has([...others, ...parties.slice(1)], now)).toBe(false);
+    expect(has(parties, ist("2027-01-01T07:00"))).toBe(false);
+  });
+
+  it("home section: from two events, posters first, gone after the night", () => {
+    const now = ist("2026-12-28T12:00");
+    const plain = entry(["2026-12-31"], { priceFrom: 900 });
+    const poster = entry(["2026-12-31"], { priceFrom: 499, media: ["/media/a"] });
+    expect(newYearHome("nagpur", [plain], now)).toBeNull();
+    const h = newYearHome("nagpur", [plain, poster], now)!;
+    expect(h).toMatchObject({ href: "/nagpur/new-year", year: 2027, count: 2, priceFrom: 499, countdown: "3 days to go" });
+    expect(h.items.map((c) => c.id)).toEqual([poster.card.id, plain.card.id]);
+    expect(newYearHome("nagpur", [plain, poster], ist("2027-01-01T07:00"))).toBeNull();
+  });
+});
+
 describe("loaders (seeded db)", () => {
   const now = setupTestDb();
+
+  it("New Year page: agrees with the sitemap, and 404s for an unknown city", async () => {
+    const city = (await repo.cities.list()).find((c) => c.active)!;
+    const page = (await loadNewYearPage(city.slug, now))!;
+    expect(page.path).toBe(`/${city.slug}/new-year`);
+    expect(page.title).toBe(`New Year Parties in ${city.name} ${page.year}: 31 December Events`);
+    expect(page.indexable).toBe((await timePageIndexablePaths(now)).some((p) => p.path === page.path));
+    if (!page.items.length) expect(page.faq).toEqual([]);
+    expect(await loadNewYearPage("atlantis", now)).toBeNull();
+  });
 
   it("window and month pages agree with the sitemap list", async () => {
     const paths = await timePageIndexablePaths(now);
     expect(paths.length).toBeGreaterThan(0);
-    for (const p of paths) expect(p.path).toMatch(/^\/[a-z-]+\/(today|tomorrow|this-weekend|this-week|[a-z-]+\/[a-z]+-\d{4})$/);
+    for (const p of paths) expect(p.path).toMatch(/^\/[a-z-]+\/(today|tomorrow|this-weekend|this-week|new-year|[a-z-]+\/[a-z]+-\d{4})$/);
     expect(paths.some((p) => p.path.includes("/sports/"))).toBe(false);
 
     const city = (await repo.cities.list()).find((c) => c.active)!;

@@ -2,13 +2,15 @@ import "server-only";
 import { onCategoryPage } from "@/lib/event-groups";
 import type { City, ListingCard } from "@/contracts";
 import { repo } from "@/repositories";
-import { addDays, fromISO, todayIST, weekdayOf } from "@/lib/time";
+import { newYearCountdown, newYearFaq, type Faq } from "@/lib/new-year";
+import { formatINR } from "@/lib/pricing";
+import { addDays, formatDateLong, fromISO, istParts, todayIST, weekdayOf } from "@/lib/time";
 import { SITE_NAME } from "@/lib/utils";
 import { allCards, MIN_INDEXABLE } from "./discover";
 
 /**
  * Time-based landing pages: "/{city}/today", "/{city}/this-weekend", "/{city}/whats-on/december-2026",
- * "/{city}/{category}/december-2026". Pure helpers (windows, month slugs, filtering, titles) are
+ * "/{city}/{category}/december-2026", "/{city}/new-year". Pure helpers (windows, month slugs, filtering, titles) are
  * exported for tests; loaders return null when the page shouldn't exist (the route then 404s).
  */
 
@@ -190,6 +192,63 @@ export function monthTitle(cityName: string, info: MonthInfo, base?: string) {
 export const clearsBar = (n: number) => n >= MIN_INDEXABLE;
 
 // ---------------------------------------------------------------------------------------------
+// New Year's Eve
+
+/** "/{city}/new-year": one address kept for good, always about the coming 31 December. */
+export const NEW_YEAR_SLUG = "new-year";
+/** The page stays on the night's parties until this hour (IST) on 1 January, then turns to next year's. */
+const NEW_YEAR_ROLLOVER_MINS = 6 * 60;
+
+/** The New Year's Eve the page is about, and the year it brings in: { eve: "2026-12-31", year: 2027 }. */
+export function newYearEdition(now = new Date()) {
+  const { ymd, mins } = istParts(now);
+  const y = Number(ymd.slice(0, 4));
+  const stillLastNight = ymd.endsWith("-01-01") && mins < NEW_YEAR_ROLLOVER_MINS;
+  const eveYear = stillLastNight ? y - 1 : y;
+  return { eve: `${eveYear}-12-31`, year: eveYear + 1 };
+}
+
+/** Events with a session on New Year's Eve that hasn't ended, by start time. */
+export const newYearEntries = (entries: Entry[], now = new Date()) => windowEntries(entries, [newYearEdition(now).eve]);
+
+export const newYearPath = (citySlug: string) => `/${citySlug}/${NEW_YEAR_SLUG}`;
+
+/** Where other pages link to for New Year, or null while the page is too thin to send anyone to (most of the year). */
+export function newYearLink(citySlug: string, entries: Entry[], now = new Date()): { href: string; label: string; count: number } | null {
+  const count = newYearEntries(entries, now).length;
+  return clearsBar(count) ? { href: newYearPath(citySlug), label: `New Year ${newYearEdition(now).year}`, count } : null;
+}
+
+/** The home page's New Year section shows from this many events; the page itself is indexed from MIN_INDEXABLE. */
+const NEW_YEAR_HOME_MIN = 2;
+const NEW_YEAR_HOME_CARDS = 8;
+
+export interface NewYearHome {
+  href: string;
+  year: number;
+  count: number;
+  countdown: string | null;
+  priceFrom: number | null;
+  items: ListingCard[];
+}
+
+/** The home page's New Year section: the night's first events, those with a poster ahead of those without. */
+export function newYearHome(citySlug: string, entries: Entry[], now = new Date()): NewYearHome | null {
+  const all = newYearEntries(entries, now).map((e) => e.card);
+  if (all.length < NEW_YEAR_HOME_MIN) return null;
+  const { eve, year } = newYearEdition(now);
+  const prices = all.map((c) => c.priceFrom).filter((p): p is number => p !== null && p > 0);
+  return {
+    href: newYearPath(citySlug),
+    year,
+    count: all.length,
+    countdown: newYearCountdown(eve, now),
+    priceFrom: prices.length ? Math.min(...prices) : null,
+    items: [...all.filter((c) => c.media?.[0]), ...all.filter((c) => !c.media?.[0])].slice(0, NEW_YEAR_HOME_CARDS),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Loaders
 
 async function activeCity(slug: string) {
@@ -216,6 +275,8 @@ export interface TimePage {
   description: string;
   items: ListingCard[];
   indexable: boolean;
+  /** Link to the city's New Year page while it has enough on. */
+  newYear?: { href: string; label: string } | null;
 }
 
 export async function loadWindowPage(citySlug: string, w: TimeWindow, now = new Date()): Promise<(TimePage & { window: TimeWindow; dates: string[] }) | null> {
@@ -235,6 +296,38 @@ export async function loadWindowPage(citySlug: string, w: TimeWindow, now = new 
     description: `${what || "What's on"} in ${city.name} ${WINDOW_PHRASE[w]} (${formatDateRun(dates)}): shows, workshops, meetups and more, with dates, prices and booking on ${SITE_NAME}.`,
     items,
     indexable: clearsBar(items.length),
+    newYear: newYearLink(city.slug, entries, now),
+  };
+}
+
+/** "/{city}/new-year": everything on in the city on the coming New Year's Eve. Null for an unknown city. */
+export async function loadNewYearPage(citySlug: string, now = new Date()): Promise<(TimePage & { eve: string; year: number; countdown: string | null; intro: string; faq: Faq[] }) | null> {
+  const city = await activeCity(citySlug);
+  if (!city) return null;
+  const { entries } = await allCards(city, now);
+  const { eve, year } = newYearEdition(now);
+  const items = newYearEntries(entries, now).map((e) => e.card);
+  const n = items.length;
+  const things = `${n} ${n === 1 ? "event" : "parties and events"}`;
+  const prices = items.map((c) => c.priceFrom).filter((p): p is number => p !== null && p > 0);
+  const from = prices.length ? ` Tickets from ${formatINR(Math.min(...prices))}.` : "";
+  const day = formatDateLong(eve);
+  return {
+    city,
+    eve,
+    year,
+    countdown: newYearCountdown(eve, now),
+    path: newYearPath(city.slug),
+    title: `New Year Parties in ${city.name} ${year}: 31 December Events`,
+    description: n
+      ? `${things} in ${city.name} on New Year's Eve, 31 December ${year - 1}.${from} Compare venues, timings and prices, and book on ${SITE_NAME}.`
+      : `New Year's Eve parties and events in ${city.name} on 31 December ${year - 1}, with venues, timings and prices on ${SITE_NAME}.`,
+    intro: n
+      ? `Where to spend New Year's Eve in ${city.name}: ${things} on ${day}.${from} Open any one for the venue, timings and tickets.`
+      : `New Year's Eve in ${city.name} is on ${day}. Parties show up here as soon as organisers list them.`,
+    items,
+    faq: newYearFaq(city.name, eve, items),
+    indexable: clearsBar(n),
   };
 }
 
@@ -277,6 +370,7 @@ export async function loadMonthPage(
     description,
     items,
     indexable: clearsBar(n),
+    newYear: info.month === 12 && info.status !== "past" ? newYearLink(city.slug, entries, now) : null,
   };
 }
 
@@ -286,6 +380,7 @@ export function indexableTimePaths(city: Pick<City, "slug">, entries: Entry[], t
   for (const w of TIME_WINDOWS) {
     if (clearsBar(windowEntries(entries, windowDates(w, now)).length)) out.push({ path: `/${city.slug}/${w}`, priority: w === "this-weekend" ? 0.7 : 0.6 });
   }
+  if (newYearLink(city.slug, entries, now)) out.push({ path: newYearPath(city.slug), priority: 0.8 });
   const current = monthInfo(currentMonthSlug(now), now)!;
   for (let i = 0; i <= SITEMAP_MONTHS_AHEAD; i++) {
     const info = monthInfo(monthSlug(current.year, current.month + i), now)!;

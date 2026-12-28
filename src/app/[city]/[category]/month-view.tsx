@@ -74,6 +74,7 @@ export function MonthView({ page }: { page: MonthPage }) {
           active={info.slug === current ? current : undefined}
           windows={["today", "tomorrow", "this-weekend", "this-week"]}
           monthHref={`${base}/${current}`}
+          extra={page.newYear}
         />
       }
       monthNav={{

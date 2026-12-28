@@ -3,6 +3,7 @@ import type { City, User } from "@/contracts";
 import { getCategories } from "@/services/catalog";
 import { cityPageCounts, getHome, getListingDetail } from "@/services/discover";
 import { HOME_SPOTLIGHT } from "@/lib/spotlight";
+import { newYearHome } from "@/services/time-pages";
 import { fromISO } from "@/lib/time";
 import { urlId } from "@/lib/url-id";
 import { daysLabel } from "@/features/booking/festival-format";
@@ -98,6 +99,7 @@ export async function getHomeV2Props(city: City, user: User | null) {
     rails: home.rails,
     carousel: { slides, featured: home.featured.length > 0 },
     spotlight,
+    newYear: newYearHome(city.slug, entries),
     // The fan is "Tonight's lineup" only when enough of today's events have posters; otherwise it says "Coming up".
     lineup: tonight.length >= 3 ? { tonight: true, posters: tonight } : { tonight: false, posters: fresh.length >= 3 ? fresh : events.slice(0, 5) },
     sports,
