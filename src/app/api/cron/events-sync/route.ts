@@ -7,10 +7,11 @@ import { ServiceError } from "@/services/errors";
 import { syncEvents } from "@/services/events-sync";
 
 /**
- * `POST /api/cron/events-sync`: the nightly event sync (District, TicketWings, and BookMyShow / SortMyScene when their
+ * `POST /api/cron/events-sync`: the nightly event sync (District, TicketWings, NagpurEvents, and BookMyShow / SortMyScene when their
  * exports are on disk) for today through 60 days ahead, IST. Called by deploy/events-sync-cron.sh (staging) and
  * deploy/prod/events-sync-cron.sh (tonite.in) from cron on the server, with `Authorization: Bearer <CRON_SECRET>`.
- * Never removes events (no prune); removing stays a choice on Superadmin → Event sync.
+ * Merges duplicates, and removes events whose own page says they are gone or cancelled (`prune: "confirmed"`). Every
+ * removal is in the response, which the cron script logs.
  */
 export const maxDuration = 600;
 
@@ -21,12 +22,14 @@ export const POST = route(async (req: NextRequest) => {
   if (!safeEqual(given, secret)) throw new ServiceError(401, "unauthorized", "Wrong or missing cron secret");
   const from = todayIST();
   const to = addDays(from, 60);
-  const r = await syncEvents(rootDb(), { from, to, dry: false, prune: false });
+  const r = await syncEvents(rootDb(), { from, to, dry: false, prune: "confirmed" });
   const bySource = r.sources.map((s) => (s.status === "ok" ? `${s.source} ${s.events}` : `${s.source} ${s.status}`)).join(", ");
   return {
     summary: `${from}..${to}: ${r.added.length} new, ${r.updated.length} updated, ${r.removed.length} removed (${bySource}) in ${r.ms} ms`,
     sources: r.sources,
     added: r.added.map((a) => a.title),
+    removed: r.removed,
+    merged: r.duplicates.map((d) => `"${d.dropped.title}" into "${d.kept.title}": ${d.reason}`),
     notes: r.notes,
   };
 });

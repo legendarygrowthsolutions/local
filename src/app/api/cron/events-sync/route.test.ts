@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@/services/events-sync", () => ({
-  syncEvents: vi.fn(async (_db: unknown, opts: { from: string; to: string; prune: boolean }) => ({
+  syncEvents: vi.fn(async (_db: unknown, opts: { from: string; to: string; prune: boolean | "confirmed" }) => ({
     dry: false, from: opts.from, to: opts.to, inRange: 2, duplicates: [], added: [{ title: "New gig" }], updated: [], removed: [], notes: ["a note"], multi: [], ms: 12,
     sources: [{ source: "district", status: "ok", events: 2, note: "" }, { source: "bookmyshow", status: "skipped", events: 0, note: "" }],
   })),
@@ -28,13 +28,13 @@ describe("nightly event sync endpoint", () => {
     expect(syncEvents).not.toHaveBeenCalled();
   });
 
-  it("syncs the next 60 days without removing anything and reports a summary", async () => {
+  it("syncs the next 60 days, removes only confirmed cancellations, and reports a summary", async () => {
     process.env.CRON_SECRET = "s3cret-for-the-nightly-sync";
     const res = await call("Bearer s3cret-for-the-nightly-sync");
     expect(res.status).toBe(200);
     const body = await res.json();
     const opts = vi.mocked(syncEvents).mock.calls[0][1];
-    expect(opts.prune).toBe(false);
+    expect(opts.prune).toBe("confirmed");
     expect((new Date(opts.to).getTime() - new Date(opts.from).getTime()) / 86_400_000).toBe(60);
     expect(body.summary).toMatch(/1 new, 0 updated, 0 removed \(district 2, bookmyshow skipped\)/);
     expect(body.added).toEqual(["New gig"]);

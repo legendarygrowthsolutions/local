@@ -14,4 +14,4 @@ SUPERADMIN_PHONES=${SUPERADMIN_PHONES:?set SUPERADMIN_PHONES}
 APP_HOST=${APP_HOST:-staging.tonite.in}
 TRUSTED_IP_HEADER=cf-connecting-ip
 CONF
-} | ssh $HOST "umask 077; cat > ~/$DIR/.env; echo AUTH_SECRET=\$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=') >> ~/$DIR/.env; sed 's/=.*/=…/' ~/$DIR/.env"
+} | ssh $HOST "umask 077; cat > ~/$DIR/.env; echo AUTH_SECRET=\$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=') >> ~/$DIR/.env; echo CRON_SECRET=\$(openssl rand -hex 32) >> ~/$DIR/.env; sed 's/=.*/=…/' ~/$DIR/.env"

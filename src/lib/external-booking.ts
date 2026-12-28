@@ -11,6 +11,7 @@ const PLATFORMS: Record<string, string> = {
   "ticketwings.in": "TicketWings",
   "sortmyscene.com": "SortMyScene",
   "www.sortmyscene.com": "SortMyScene",
+  "www.nagpurevents.in": "NagpurEvents",
 };
 
 export interface ExternalBooking {
@@ -33,6 +34,9 @@ export function externalBooking(url: string | null | undefined, free: boolean): 
     return null;
   }
   const platform = PLATFORMS[host] ?? null;
+  // An organiser's post: they take bookings by message, a form in their bio or at the door.
+  if (host === "www.instagram.com" || host === "instagram.com") return { href: url, label: "See details on Instagram", note: `${free ? "Free entry · details" : "Booking details"} on the organiser's Instagram`, platform };
+  if (platform === "NagpurEvents") return { href: url, label: "See event details", note: "Details on NagpurEvents", platform };
   if (platform)
     return free
       ? { href: url, label: `Reserve on ${platform}`, note: `Free entry · get your pass on ${platform}`, platform }

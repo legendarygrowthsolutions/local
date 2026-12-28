@@ -15,6 +15,7 @@ const SOURCES: { id: EventSource; name: string; how: string }[] = [
   { id: "district", name: "District", how: "Fetched live" },
   { id: "ticketwings", name: "TicketWings", how: "Fetched live" },
   { id: "sortmyscene", name: "SortMyScene", how: "Browser export" },
+  { id: "nagpurevents", name: "NagpurEvents", how: "Fetched live, fills gaps only" },
 ];
 const EXPORT_SITES: Record<ExportSource, { name: string; url: string }> = {
   bookmyshow: { name: "BookMyShow", url: "https://in.bookmyshow.com/explore/events-nagpur" },
@@ -46,7 +47,7 @@ export function EventSync({
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
   const [only, setOnly] = useState<EventSource[]>(SOURCES.map((s) => s.id));
-  const [prune, setPrune] = useState(false);
+  const [prune, setPrune] = useState(true);
   const [exports, setExports] = useState(initialExports);
   const [report, setReport] = useState<SyncReport | null>(null);
   // A real sync is offered once a preview with the same settings has run.
@@ -106,7 +107,7 @@ export function EventSync({
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-semibold">Sources</legend>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {SOURCES.map((s) => {
               const on = only.includes(s.id);
               const exp = s.id === "bookmyshow" || s.id === "sortmyscene" ? exports[s.id] : undefined;
@@ -134,7 +135,7 @@ export function EventSync({
           <span>
             <b>Remove events a site no longer lists</b>
             <span className="block text-xs text-muted">
-              Only within the dates above, and only for a site that returned events in this sync, so a site being down never deletes anything.
+              Upcoming events within the dates above. District and TicketWings events go only when their own page says they are gone or cancelled. For BookMyShow and SortMyScene, anything missing from the last upload goes, so check the preview.
             </span>
           </span>
         </label>
@@ -147,7 +148,7 @@ export function EventSync({
             Sync now
           </Button>
           <span className="text-xs text-muted">
-            {busy ? "Fetching from the sites. This takes about 30 seconds…" : previewed ? "Preview is up to date. Sync now applies exactly this." : "Preview first: nothing is written until you sync."}
+            {busy ? "Fetching from the sites. This takes about 40 seconds…" : previewed ? "Preview is up to date. Sync now applies exactly this." : "Preview first: nothing is written until you sync."}
           </span>
         </div>
       </section>
@@ -286,7 +287,7 @@ function Report({ report: r }: { report: SyncReport }) {
       {r.removed.length > 0 && (
         <Group title="Removed">
           {r.removed.map((x) => (
-            <Row key={x.url + x.title} title={x.title} url={x.url} meta={x.why === "duplicate" ? "Duplicate of another listing" : "No longer listed by the site"} />
+            <Row key={x.url + x.title} title={x.title} url={x.url} meta={x.why === "duplicate" ? "Duplicate of another listing" : x.why === "cancelled" ? "Cancelled by the organiser" : "No longer listed by the site"} />
           ))}
         </Group>
       )}

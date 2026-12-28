@@ -4,7 +4,7 @@ import { externalBooking } from "@/lib/external-booking";
  * An imported event can be on sale on several ticketing platforms at once. Each copy the sync finds
  * becomes an "offer": where to book and the lowest price still on sale there.
  */
-export const PLATFORM_NAMES = { bookmyshow: "BookMyShow", district: "District", ticketwings: "TicketWings", sortmyscene: "SortMyScene" } as const;
+export const PLATFORM_NAMES = { bookmyshow: "BookMyShow", district: "District", ticketwings: "TicketWings", sortmyscene: "SortMyScene", nagpurevents: "NagpurEvents" } as const;
 export type OfferSource = keyof typeof PLATFORM_NAMES;
 const ORDER = Object.keys(PLATFORM_NAMES);
 

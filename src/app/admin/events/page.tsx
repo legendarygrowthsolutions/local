@@ -24,7 +24,7 @@ export default async function EventSyncPage() {
   return (
     <AdminPage
       title="Event sync"
-      sub="Pull Nagpur events from BookMyShow, District, TicketWings and SortMyScene into listings. They're listing-only: the button on each event opens its booking page on that site."
+      sub="Pull Nagpur events from BookMyShow, District, TicketWings and SortMyScene into listings. They're listing-only: the button on each event opens its booking page on that site. NagpurEvents fills in events the others don't have, linked to the organiser."
     >
       <EventSync
         defaultFrom={today}
