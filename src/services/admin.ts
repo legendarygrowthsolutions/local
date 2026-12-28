@@ -15,7 +15,7 @@ import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { queueNotification } from "./notifications";
 import { queueHostDecision, queueListingDecision } from "./review-emails";
 import { newId } from "@/lib/crypto";
-import { ticketsPaid } from "@/lib/pricing";
+import { ticketPriceLabel, ticketsPaid } from "@/lib/pricing";
 import type { ListingInput } from "@/contracts";
 
 export const forbidden = () => new ServiceError(403, "forbidden", "Superadmins only");
@@ -542,7 +542,8 @@ function revisionChanges(cur: ListingInput, next: ListingInput, areas: { id: str
     add("Area", cur.areaId, next.areaId, area);
     add("Address", cur.address, next.address);
     add("Photos", cur.media, next.media, (v: string[]) => `${v.length} photo${v.length === 1 ? "" : "s"}`);
-    add("Tickets", cur.tickets.map((t) => [t.name, t.price, t.isPass, t.description]), next.tickets.map((t) => [t.name, t.price, t.isPass, t.description]), (v: [string, number][]) => v.map(([n, p]) => `${n} ₹${p}`).join(", ") || "-");
+    const ticket = (t: (typeof cur.tickets)[number]) => [t.name, ticketPriceLabel(t), t.isPass, t.description];
+    add("Tickets", cur.tickets.map(ticket), next.tickets.map(ticket), (v: [string, string][]) => v.map(([n, p]) => `${n} ${p}`).join(", ") || "-");
     add("Age · languages", [cur.ageLimit, cur.languages], [next.ageLimit, next.languages], (v: [string, string[]]) => `${v[0]} · ${v[1].join(", ")}`);
     add("Questions", cur.formFields.map((f) => f.label), next.formFields.map((f) => f.label), (v: string[]) => v.join(", ") || "-");
     add("External link", cur.externalUrl, next.externalUrl);
@@ -627,7 +628,7 @@ export async function saveCategory(input: CategoryInput, id?: string) {
   if (clash) throw conflict("That slug is already used at this level");
   // Top-level category slugs share /<city>/<slug> with fixed pages; subcategory slugs share
   // /<city>/<category>/<slug> with month pages (e.g. december-2026).
-  const reservedTop = ["e", "v", "search", "today", "tomorrow", "this-weekend", "this-week", "whats-on", "guide", "guides", "p", "places"];
+  const reservedTop = ["e", "v", "search", "today", "tomorrow", "this-weekend", "this-week", "new-year", "whats-on", "guide", "guides", "p", "places"];
   if (!input.parentId && reservedTop.includes(input.slug)) throw badRequest("That slug is reserved for a site page");
   if (input.parentId && /^[a-z]+-\d{4}$/.test(input.slug)) throw badRequest("Subcategory slugs can't look like a month (e.g. december-2026)");
   if (input.parentId && !cats.some((c) => c.id === input.parentId && c.parentId === null)) throw badRequest("Parent must be a top-level category");

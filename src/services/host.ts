@@ -485,6 +485,7 @@ function buildSessionsAndTickets(input: EventListingInput, tpl: JourneyTemplate,
         isPass: t.isPass,
         // GST only applies to a paid ticket.
         gstPct: t.price > 0 ? (t.gstPct ?? 0) : 0,
+        gstInclusive: t.price > 0 && (t.gstPct ?? 0) > 0 && !!t.gstInclusive,
         // The wizard doesn't know the festival fields (kind, item, counter price, channel, pass contents):
         // an edit there must not reset what the festival setup stored on the same ticket.
         ...(prev ? { kind: prev.kind, itemKey: prev.itemKey, counterPrice: prev.counterPrice, channel: prev.channel, includes: prev.includes } : STANDARD_TICKET),
@@ -619,7 +620,7 @@ function materialFingerprint(i: ListingInput) {
     void _s;
     void _t;
     // `terms` may be missing on older drafts; treat that the same as none.
-    return JSON.stringify({ ...rest, terms: rest.terms ?? null, tickets: tickets.map((t) => ({ id: t.id ?? null, name: t.name, description: t.description, price: t.price, isPass: t.isPass })) });
+    return JSON.stringify({ ...rest, terms: rest.terms ?? null, tickets: tickets.map((t) => ({ id: t.id ?? null, name: t.name, description: t.description, price: t.price, isPass: t.isPass, gstPct: t.gstPct ?? 0, gstInclusive: !!t.gstPct && !!t.gstInclusive })) });
   }
   const { openMins: _o, closeMins: _c, advanceDays: _a, maxMins: _m, bufferMins: _b, thingsToKnow: _t, ...rest } = i;
   void [_o, _c, _a, _m, _b, _t];
@@ -813,6 +814,7 @@ export async function listingInputFor(id: string, hostId: string): Promise<{ inp
                 perOrderMax: t.perOrderMax,
                 isPass: t.isPass,
                 gstPct: t.gstPct ?? 0,
+                gstInclusive: !!t.gstInclusive,
                 sessionIndex: t.sessionId ? ss.findIndex((s) => s.id === t.sessionId) : null,
               })),
         thingsToKnow: l.thingsToKnow,

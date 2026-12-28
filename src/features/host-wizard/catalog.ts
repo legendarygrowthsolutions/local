@@ -15,7 +15,7 @@ export async function wizardProps(ctx: HostContext): Promise<{ catalog: WizardCa
       areas,
       templates: templates
         .filter((t) => t.active)
-        .map(({ id, name, description, bookingMode, schedule, pricing, allowedCategories, ticketScope, cancellation, ctaLabel, rules }) => ({ id, name, description, bookingMode, schedule, pricing, allowedCategories, ticketScope, cancellation, ctaLabel, rules })),
+        .map(({ id, name, description, bookingMode, schedule, pricing, allowedCategories, ticketScope, cancellation, ctaLabel, rules, fees }) => ({ id, name, description, bookingMode, schedule, pricing, allowedCategories, ticketScope, cancellation, ctaLabel, rules, fees })),
     },
     host: { type: ctx.host.type, kycStatus: ctx.host.kycStatus, mode: ctx.host.mode, cityName: city?.name ?? "" },
   };

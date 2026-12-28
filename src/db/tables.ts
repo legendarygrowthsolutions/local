@@ -66,6 +66,8 @@ export interface TicketTypesTable {
   perOrderMax: number; isPass: Bool; sort: number;
   /** See 0027_ticket_gst: hundredths of a percent (1800 = 18%); 0 = no GST. */
   gstRate?: number;
+  /** See 0044_gst_included. */
+  gstInclusive?: Bool;
   /** See 0017_festival. `counterPrice` is paise; `includes` is JSON PassIncludes. */
   kind: string; itemKey: string | null; counterPrice: number | null; channel: string; includes: Json | null;
   /** See 0038_ticket_featured. */
@@ -120,6 +122,8 @@ export interface BookingsTable {
   createdBy: string | null; groupId: string | null;
   /** See 0028_booking_gst: paise; 0 = none. */
   gstOnTickets?: number;
+  /** See 0044_gst_included: paise; 0 = none. */
+  gstInTickets?: number;
   /** JSON of the discount rule applied automatically (see TicketDiscount); null = none, or a coupon. */
   discountRule: Json | null;
   /** See 0043_split_payments: paise. */
@@ -163,6 +167,8 @@ export interface BookingItemsTable {
   startsAt: string | null; endsAt: string | null; label: string; qty: number; unitPrice: number;
   /** See 0028_booking_gst: hundredths of a percent; 0 = none. */
   gstRate?: number;
+  /** See 0044_gst_included. */
+  gstInclusive?: Bool;
 }
 export interface PaymentsTable { id: string; bookingId: string; provider: string; method: string; status: string; amount: number; ref: string; orderId: string | null; gatewayHostId: string | null; createdAt: string }
 /** See 0025_otp_delivery for `channel` and `deliveryRef`. */

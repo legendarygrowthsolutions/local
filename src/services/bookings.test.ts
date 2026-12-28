@@ -7,6 +7,7 @@ import { attendee, bookingRow, makeListing, makeVenue } from "@/test/fixtures";
 import { applyCoupon, cancelBooking, cancelQuote, holdBooking, listMyBookings, payBooking } from "./bookings";
 import { getAvailability } from "./availability";
 import { loadInventory } from "./inventory";
+import { ticketValue } from "./booking-items";
 import { ServiceError } from "./errors";
 
 setupTestDb();
@@ -350,5 +351,20 @@ describe("GST on tickets", () => {
     // Re-pricing (coupon removed) still knows each line's GST.
     const again = await applyCoupon(u.id, b.id, null);
     expect(again?.price.gstOnTickets).toBe(180);
+  });
+
+  it("keeps GST that is inside the price out of the total, and records it", async () => {
+    const u = await makeUser();
+    const { listing, tickets } = await makeListing({ tickets: [{ price: 118, gstPct: 18, gstInclusive: true }, { price: 299 }] });
+    const b = await holdBooking(u.id, ticketed(listing.id, [{ ticketTypeId: tickets[0].id, qty: 2 }, { ticketTypeId: tickets[1].id, qty: 1 }]));
+    expect(b.price.subtotal).toBe(535);
+    expect(b.price.gstOnTickets).toBeUndefined();
+    expect(b.price.total).toBe(Math.round((535 + b.price.convenienceFee + b.price.gstOnFee) * 100) / 100);
+    // Read back from the database, and re-priced from the stored lines.
+    const saved = (await repo.bookings.byId(b.id))!;
+    expect(saved.price.gstInTickets).toBe(36);
+    expect(saved.items.find((i) => i.ticketTypeId === tickets[0].id)).toMatchObject({ gstPct: 18, gstInclusive: true });
+    expect((await applyCoupon(u.id, b.id, null))?.price.gstInTickets).toBe(36);
+    expect(ticketValue(saved)).toBe(535);
   });
 });

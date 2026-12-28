@@ -209,8 +209,10 @@ export const TicketInputSchema = z.object({
   qty: z.number().int().min(1).max(99999),
   perOrderMax: z.number().int().min(1).max(20),
   isPass: z.boolean(),
-  /** GST added on top of `price` at checkout, in percent (0 = no GST). The listing shows `price` without it. */
+  /** GST on the ticket, in percent (0 = no GST). */
   gstPct: z.number().min(0).max(28).optional(),
+  /** true = `price` includes the GST; otherwise it is added at checkout and the listing shows `price` without it. */
+  gstInclusive: z.boolean().optional(),
   /** Index into sessions for day-specific tickets; null = valid for any session */
   sessionIndex: z.number().int().nullable(),
 });

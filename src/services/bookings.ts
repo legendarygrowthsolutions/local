@@ -4,7 +4,7 @@ import { comingSoon, eventOnSale } from "@/lib/site-mode";
 import { isFromElsewhere, sourcePolicy } from "@/lib/source-terms";
 import { isPayAtVenue, NO_SHOW_LIMIT, termsToAccept, type Booking, type Entitlement, type HoldRequest, type Listing, type PayRequest, type RescheduleRequest, type Session, type TicketType } from "@/contracts";
 import { repo } from "@/repositories";
-import { computePrice, couponAmount, formatINR } from "@/lib/pricing";
+import { computePrice, couponAmount, formatINR, gstInside } from "@/lib/pricing";
 import { bookableDates } from "@/lib/slots/engine";
 import { dateStripParts, formatDay, fromISO } from "@/lib/time";
 import { buildCourtLine, buildTicketLines, courtItem, courtSlots } from "./booking-items";
@@ -280,7 +280,7 @@ export async function payAtVenue(userId: string, id: string, now = new Date()) {
       paymentRef: null,
       paymentMethod: "cash",
       couponCode: null,
-      price: { subtotal: b.price.subtotal, discount: 0, convenienceFee: 0, gstOnFee: 0, total: q.amount },
+      price: { subtotal: b.price.subtotal, discount: 0, convenienceFee: 0, gstOnFee: 0, total: q.amount, ...gstInside(b.items, q.amount) },
       amountDue: q.amount,
     }))!;
     await repo.bookingEvents.insert({ id: newId("be"), bookingId: id, kind: "pay_at_venue", actorUserId: userId, actorRole: "guest", data: { amount: q.amount, couponDropped: q.couponDropped }, createdAt: now.toISOString() });

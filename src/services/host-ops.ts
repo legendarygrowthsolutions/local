@@ -3,6 +3,7 @@ import { isPayAtVenue, NO_SHOW_LIMIT, type AddChargeInput, type Booking, type Bo
 import type { z } from "zod";
 import { moneyParts, SPLIT, splitWords, withSplit } from "@/lib/split-payment";
 import { checkedCash } from "./split";
+import { gstInside } from "@/lib/pricing";
 import { repo } from "@/repositories";
 import type { BookingEvent, NotificationRecord } from "@/repositories/types";
 import { newId, randomCode } from "@/lib/crypto";
@@ -168,7 +169,7 @@ export async function createHostBooking(ctx: HostContext, input: HostBookingInpu
       // A price override spreads across the lines so per-line totals still add up.
       const factor = lines.subtotal > 0 ? subtotal / lines.subtotal : 0;
       const items = lines.items.map((i) => ({ ...i, unitPrice: r2(i.unitPrice * factor) }));
-      b = await repo.bookings.insert({ ...base, kind: "listing", listingId: listing.id, venueId: null, cityId: listing.cityId, title: listing.title, venueName: listing.venueName ?? "Venue to be shared", status: "confirmed", items, price: hostPrice(subtotal), startsAt: lines.startsAt, endsAt: lines.endsAt, amountDue: input.paymentMethod === "pay_later" ? subtotal : 0 });
+      b = await repo.bookings.insert({ ...base, kind: "listing", listingId: listing.id, venueId: null, cityId: listing.cityId, title: listing.title, venueName: listing.venueName ?? "Venue to be shared", status: "confirmed", items, price: { ...hostPrice(subtotal), ...gstInside(items, subtotal) }, startsAt: lines.startsAt, endsAt: lines.endsAt, amountDue: input.paymentMethod === "pay_later" ? subtotal : 0 });
     }
     if (input.paymentMethod !== "pay_later" && input.paymentMethod !== "complimentary") {
       const cashPart = await recordOfflinePayment(b.id, input.paymentMethod, input.cashPart, b.price.total, now);

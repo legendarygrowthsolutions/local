@@ -136,7 +136,7 @@ export async function buildTicketLines(
       label: t.name,
       qty: line.qty,
       unitPrice: t.price,
-      ...(t.gstPct ? { gstPct: t.gstPct } : {}),
+      ...(t.gstPct ? { gstPct: t.gstPct, ...(t.gstInclusive ? { gstInclusive: true } : {}) } : {}),
     });
   }
   if (session && nonPass > session.remaining) throw conflict(`Only ${session.remaining} spots left for that date`, "sold_out");

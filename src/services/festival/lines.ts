@@ -86,10 +86,11 @@ export async function buildFestivalLines(
   const problem = cart.issues[0];
   if (problem) throw new ServiceError(problem.status, problem.status === 409 ? problem.code : "bad_request", problem.message, { ticketTypeId: problem.ticketTypeId, issues: cart.issues });
 
-  // GST set on the ticket in the listing editor, charged on top at checkout.
+  // GST set on the ticket in the listing editor: inside the price, or charged on top at checkout.
   const gst = (id: string) => {
-    const pct = inv.tickets.find((t) => t.id === id)?.gstPct ?? 0;
-    return pct > 0 ? { gstPct: pct } : {};
+    const t = inv.tickets.find((x) => x.id === id);
+    const pct = t?.gstPct ?? 0;
+    return pct > 0 ? { gstPct: pct, ...(t?.gstInclusive ? { gstInclusive: true } : {}) } : {};
   };
   const items: BookingItem[] = cart.lines.map((l) => ({
     ticketTypeId: l.ticketTypeId,

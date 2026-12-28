@@ -25,8 +25,10 @@ export const BookingItemSchema = z.object({
   label: z.string(),
   qty: z.number(),
   unitPrice: z.number(),
-  /** GST percent charged on top of this line (copied from the ticket when booked); missing = none. */
+  /** GST percent on this line (copied from the ticket when booked); missing = none. */
   gstPct: z.number().optional(),
+  /** true = `unitPrice` already includes that GST; missing = it is added on top. */
+  gstInclusive: z.boolean().optional(),
 });
 export type BookingItem = z.infer<typeof BookingItemSchema>;
 
@@ -44,8 +46,10 @@ export const PriceBreakdownSchema = z.object({
   discountRule: TicketDiscountSchema.optional(),
   convenienceFee: z.number(),
   gstOnFee: z.number(),
-  /** GST the organiser charges on the tickets, after the discount; collected for and paid out to them. Missing = none. */
+  /** GST the organiser adds on top of the tickets, after the discount; collected for and paid out to them. Missing = none. */
   gstOnTickets: z.number().optional(),
+  /** GST already inside the ticket prices, after the discount. For the record only: never added to `total`. Missing = none. */
+  gstInTickets: z.number().optional(),
   total: z.number(),
 });
 export type PriceBreakdown = z.infer<typeof PriceBreakdownSchema>;

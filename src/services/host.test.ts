@@ -481,6 +481,22 @@ describe("edits to live listings", () => {
     expect((await repo.listings.byId(LIVE))!.thingsToKnow).toContain("Doors open 30 minutes early");
   });
 
+  it("a GST change waits for review, is shown to the reviewer, and is applied on approval", async () => {
+    const ctx = await ctxFor("u_host");
+    const cur = (await load()).input as EventListingInput;
+    const [first, ...rest] = cur.tickets;
+    const r = await saveListing(ctx, { ...cur, tickets: [{ ...first, gstPct: 18, gstInclusive: true }, ...rest] }, false, LIVE);
+    expect(r.pendingReview).toBe(true);
+    const row = (await moderation("review")).items.find((x) => x.id === LIVE)!;
+    expect(row.revision!.changes.map(([field]) => field)).toEqual(["Tickets"]);
+    expect(row.revision!.changes[0][2]).toContain(`${first.name} ₹${first.price} incl. 18% GST`);
+    await decide(LIVE, "approve", undefined, { revision: true });
+    const saved = await repo.listings.ticketTypes([LIVE]);
+    expect(saved.find((t) => t.id === first.id)).toMatchObject({ gstPct: 18, gstInclusive: true });
+    expect(saved.filter((t) => t.id !== first.id).every((t) => !t.gstInclusive)).toBe(true);
+    expect(((await load()).input as EventListingInput).tickets[0]).toMatchObject({ gstPct: 18, gstInclusive: true });
+  });
+
   it("a declined edit leaves the listing unchanged and tells the host why", async () => {
     const ctx = await ctxFor("u_host");
     const cur = (await load()).input as EventListingInput;

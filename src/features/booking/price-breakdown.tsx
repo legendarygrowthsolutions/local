@@ -15,6 +15,7 @@ export function PriceBreakdown({ price, coupon, itemsLabel = "Subtotal" }: { pri
         <dt>Total</dt>
         <dd className="tabular-nums">{formatINR(price.total, { free: "Free" })}</dd>
       </div>
+      {(price.gstInTickets ?? 0) > 0 && <Row label="GST included in ticket price" value={formatINR(price.gstInTickets!)} className="text-xs text-muted" />}
     </dl>
   );
 }

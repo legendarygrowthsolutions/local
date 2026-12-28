@@ -4,7 +4,7 @@ export interface WizardCatalog {
   categories: (Category & { children: Category[] })[];
   sports: Category[];
   areas: Area[];
-  templates: Pick<JourneyTemplate, "id" | "name" | "description" | "bookingMode" | "schedule" | "pricing" | "allowedCategories" | "ticketScope" | "cancellation" | "ctaLabel" | "rules">[];
+  templates: Pick<JourneyTemplate, "id" | "name" | "description" | "bookingMode" | "schedule" | "pricing" | "allowedCategories" | "ticketScope" | "cancellation" | "ctaLabel" | "rules" | "fees">[];
 }
 
 export interface WizardHost {

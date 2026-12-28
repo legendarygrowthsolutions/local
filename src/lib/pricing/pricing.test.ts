@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { computePrice, formatINR } from "./index";
+import { computePrice, feeLabel, formatINR, gstInside } from "./index";
 
 const fees = { convenienceFeePct: 3.75, convenienceFeeFlat: 0, gstOnFeePct: 18, absorbFeeAllowed: true };
 
@@ -32,6 +32,22 @@ describe("pricing", () => {
     const off = computePrice(1200, fees, { code: "X", type: "flat", value: 600, maxDiscount: 600, description: "" }, null, items);
     expect(off.gstOnTickets).toBe(90);
     expect(computePrice(1200, fees, null, null, [{ qty: 1, unitPrice: 1200 }]).gstOnTickets).toBeUndefined();
+  });
+  it("records GST already inside the price without charging it", () => {
+    const p = computePrice(100, fees, null, null, [{ qty: 1, unitPrice: 100, gstPct: 18, gstInclusive: true }]);
+    expect(p).toEqual({ subtotal: 100, discount: 0, convenienceFee: 3.75, gstOnFee: 0.68, gstInTickets: 15.25, total: 104.43 });
+    // Included, added and GST-free tickets in one order, with half of it discounted.
+    const mixed = [{ qty: 1, unitPrice: 118, gstPct: 18, gstInclusive: true }, { qty: 1, unitPrice: 100, gstPct: 18 }, { qty: 1, unitPrice: 299 }];
+    const off = computePrice(517, fees, { code: "X", type: "pct", value: 50, maxDiscount: 1000, description: "" }, null, mixed);
+    expect(off).toMatchObject({ discount: 258.5, gstInTickets: 9, gstOnTickets: 9 });
+    expect(off.total).toBe(r(258.5 + 9 + off.convenienceFee + off.gstOnFee));
+    expect(gstInside(mixed, 517)).toEqual({ gstInTickets: 18 });
+    expect(gstInside([{ qty: 1, unitPrice: 299 }], 299)).toEqual({});
+  });
+  it("labels the fee a template charges", () => {
+    expect(feeLabel(fees)).toBe("3.75%");
+    expect(feeLabel({ convenienceFeePct: 5, convenienceFeeFlat: 10 })).toBe("5% + ₹10");
+    expect(feeLabel({ convenienceFeePct: 0, convenienceFeeFlat: 0 })).toBeNull();
   });
   it("formats rupees in the Indian system", () => {
     expect(formatINR(125000)).toBe("₹1,25,000");

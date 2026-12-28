@@ -1,6 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import type { Booking, BookingItem, Booth, JourneyTemplate, Listing, OpsSellResult, OpsSellSchema, PriceBreakdown, User } from "@/contracts";
+import { gstInside } from "@/lib/pricing";
 import { repo } from "@/repositories";
 import { moneyParts } from "@/lib/split-payment";
 import { checkedCash } from "../split";
@@ -173,7 +174,7 @@ export async function counterSale(ctx: OpsContext, input: z.infer<typeof OpsSell
       venueName: listing.venueName ?? "Venue to be shared",
       status: "confirmed",
       items: comp ? lines.items.map((i) => ({ ...i, unitPrice: 0 })) : lines.items,
-      price: comp || !discount ? counterPrice(total) : { subtotal: r2(lines.subtotal), discount: discount.amount, discountRule: { ...discount, fundedBy: "host" }, convenienceFee: 0, gstOnFee: 0, total },
+      price: comp ? counterPrice(total) : !discount ? { ...counterPrice(total), ...gstInside(lines.items, total) } : { subtotal: r2(lines.subtotal), discount: discount.amount, discountRule: { ...discount, fundedBy: "host" }, convenienceFee: 0, gstOnFee: 0, total, ...gstInside(lines.items, total) },
       couponCode: null,
       attendee: { name, phone, answers: {} },
       startsAt: lines.startsAt,

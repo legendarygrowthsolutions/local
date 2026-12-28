@@ -321,6 +321,7 @@ export const ticketToRow = (t: Omit<TicketType, "kind" | "itemKey" | "counterPri
   perOrderMax: t.perOrderMax,
   isPass: b(t.isPass || t.kind === "pass"),
   gstRate: Math.round((t.gstPct ?? 0) * 100),
+  gstInclusive: b(!!t.gstInclusive),
   sort,
   kind: t.kind ?? "standard",
   itemKey: t.itemKey ?? null,
@@ -357,6 +358,7 @@ export const ticketFromRow = (r: T.TicketTypesTable): TicketType => ({
   perOrderMax: num(r.perOrderMax),
   isPass: isTrue(r.isPass) || r.kind === "pass",
   gstPct: num(r.gstRate ?? 0) / 100,
+  ...(isTrue(r.gstInclusive ?? 0) ? { gstInclusive: true } : {}),
   kind: (r.kind ?? "standard") as TicketType["kind"],
   itemKey: r.itemKey ?? null,
   counterPrice: r.counterPrice == null ? null : fromPaise(r.counterPrice),
@@ -496,6 +498,7 @@ export const bookingToRow = (x: Booking): T.BookingsTable => ({
   convenienceFee: toPaise(x.price.convenienceFee),
   gstOnFee: toPaise(x.price.gstOnFee),
   gstOnTickets: toPaise(x.price.gstOnTickets ?? 0),
+  gstInTickets: toPaise(x.price.gstInTickets ?? 0),
   total: toPaise(x.price.total),
   discountRule: x.price.discountRule ? j(x.price.discountRule) : null,
   couponCode: x.couponCode,
@@ -536,6 +539,7 @@ export const itemToRow = (bookingId: string, it: BookingItem, line: number): T.B
   qty: it.qty,
   unitPrice: toPaise(it.unitPrice),
   gstRate: Math.round((it.gstPct ?? 0) * 100),
+  gstInclusive: b(!!it.gstInclusive),
 });
 export const itemFromRow = (r: T.BookingItemsTable): BookingItem => ({
   ticketTypeId: r.ticketTypeId,
@@ -546,7 +550,7 @@ export const itemFromRow = (r: T.BookingItemsTable): BookingItem => ({
   label: r.label,
   qty: num(r.qty),
   unitPrice: fromPaise(r.unitPrice),
-  ...(num(r.gstRate ?? 0) > 0 ? { gstPct: num(r.gstRate) / 100 } : {}),
+  ...(num(r.gstRate ?? 0) > 0 ? { gstPct: num(r.gstRate) / 100, ...(isTrue(r.gstInclusive ?? 0) ? { gstInclusive: true } : {}) } : {}),
 });
 export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[]): Booking => ({
   id: r.id,
@@ -566,6 +570,7 @@ export const bookingFromRow = (r: T.BookingsTable, items: T.BookingItemsTable[])
     convenienceFee: fromPaise(r.convenienceFee),
     gstOnFee: fromPaise(r.gstOnFee),
     ...(num(r.gstOnTickets ?? 0) > 0 ? { gstOnTickets: fromPaise(r.gstOnTickets!) } : {}),
+    ...(num(r.gstInTickets ?? 0) > 0 ? { gstInTickets: fromPaise(r.gstInTickets!) } : {}),
     total: fromPaise(r.total),
     ...(r.discountRule ? { discountRule: pj<NonNullable<Booking["price"]["discountRule"]>>(r.discountRule, undefined as never) } : {}),
   },
@@ -596,7 +601,7 @@ export const bookingPatch = (p: Partial<Booking>) => {
   void _i;
   const full = bookingToRow({ ...EMPTY_BOOKING, ...rest, price: price ?? EMPTY_BOOKING.price });
   const out = pick(full, rest);
-  if (price) Object.assign(out, { subtotal: full.subtotal, discount: full.discount, convenienceFee: full.convenienceFee, gstOnFee: full.gstOnFee, gstOnTickets: full.gstOnTickets, total: full.total, discountRule: full.discountRule });
+  if (price) Object.assign(out, { subtotal: full.subtotal, discount: full.discount, convenienceFee: full.convenienceFee, gstOnFee: full.gstOnFee, gstOnTickets: full.gstOnTickets, gstInTickets: full.gstInTickets, total: full.total, discountRule: full.discountRule });
   return out;
 };
 const EMPTY_BOOKING = {

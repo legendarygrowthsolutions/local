@@ -11,7 +11,7 @@ import { useSaveListing } from "@/lib/api/host-hooks";
 import { ApiError } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Cover } from "@/components/ui/cover";
-import { formatINR } from "@/lib/pricing";
+import { formatINR, ticketPriceLabel } from "@/lib/pricing";
 import { formatDate, formatMins } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { isEvent, newEvent, newVenue } from "./defaults";
@@ -433,7 +433,7 @@ function Review({ input, catalog, errors, onJump, isLive }: { input: ListingInpu
       ["Photos", input.media.length ? `${input.media.length} added` : "None, we'll add artwork for you", "location"],
       ["Booking type", tpl?.name ?? "-", "setup"],
       ["Dates", `${input.sessions.length} ${input.sessions.length === 1 ? "date" : "dates"}`, "setup"],
-      ...(tpl && (tpl.bookingMode === "ticketed" || tpl.bookingMode === "registration") ? ([["Tickets", input.tickets.map((t) => `${t.name} ${formatINR(t.price, { free: "Free" })}`).join(", ") || "-", "tickets"]] as [string, string, StepId][]) : []),
+      ...(tpl && (tpl.bookingMode === "ticketed" || tpl.bookingMode === "registration") ? ([["Tickets", input.tickets.map((t) => `${t.name} ${ticketPriceLabel(t)}`).join(", ") || "-", "tickets"]] as [string, string, StepId][]) : []),
       ["Things to know", `${input.thingsToKnow.length} points`, "policies"],
       ["Questions", `${input.formFields.length}`, "policies"],
       ["Terms & conditions", input.terms ? (input.terms.requireAccept ? "Added · guests must agree" : "Added") : "None", "policies"],

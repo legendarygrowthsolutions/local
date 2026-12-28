@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { TICKET_PRICE_MAX, type EventListingInput, type SessionInput, type TicketInput } from "@/contracts";
 import { CategoryIcon } from "@/components/ui/icon";
 import { addDays, formatDate } from "@/lib/time";
-import { formatINR } from "@/lib/pricing";
+import { feeLabel, formatINR, ticketGst } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 import { dateRangeSessions, sessionsForSchedule, weekly } from "./defaults";
 import { Card, Counter, Field, inputCls, NumberInput, TimeInput } from "./fields";
@@ -305,6 +305,7 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
   const tpl = catalog.templates.find((t) => t.id === v.templateId);
   const locked = host.kycStatus !== "verified";
   if (!tpl) return <Card><p className="text-sm text-danger">Pick a booking type first.</p></Card>;
+  const fee = feeLabel(tpl.fees);
   const reg = tpl.bookingMode === "registration";
   const unlimited = tpl.schedule === "recurring" || tpl.schedule === "date_range";
   const multi = tpl.schedule === "multi_day";
@@ -358,28 +359,26 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
             )}
           </div>
           {t.price > 0 && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <label className="flex h-11 items-center gap-2 text-[15px]">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--color-brand)]"
-                  checked={(t.gstPct ?? 0) > 0}
-                  disabled={locked}
-                  onChange={(e) => update(i, { gstPct: e.target.checked ? 18 : 0 })}
-                />
-                Add GST
-              </label>
-              {(t.gstPct ?? 0) > 0 && (
-                <>
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <label className="flex h-11 items-center gap-2 text-[15px]">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-[var(--color-brand)]"
+                    checked={(t.gstPct ?? 0) > 0}
+                    disabled={locked}
+                    onChange={(e) => update(i, { gstPct: e.target.checked ? 18 : 0 })}
+                  />
+                  Charge GST
+                </label>
+                {(t.gstPct ?? 0) > 0 && (
                   <div className="relative w-28">
                     <NumberInput value={t.gstPct ?? 0} min={0.1} max={28} disabled={locked} onChange={(n) => update(i, { gstPct: n })} className="[&_input]:pr-8" />
                     <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[15px] text-muted">%</span>
                   </div>
-                  <span className="text-sm text-muted">
-                    Guests see {formatINR(t.price)} on the listing and pay {formatINR(Math.round(t.price * (100 + (t.gstPct ?? 0))) / 100)} with GST at checkout.
-                  </span>
-                </>
-              )}
+                )}
+              </div>
+              {(t.gstPct ?? 0) > 0 && <GstMode ticket={t} disabled={locked} onChange={(gstInclusive) => update(i, { gstInclusive })} />}
             </div>
           )}
           <Field label="Description (optional)">
@@ -398,10 +397,31 @@ export function EventTickets({ v, set, errors, catalog, host }: P) {
       {errors.tickets && <p className="text-sm text-danger">{errors.tickets}</p>}
       {v.tickets.some((t) => t.price > 0) && (
         <p className="text-xs text-muted">
-          Attendees pay a {tpl.id === "tpl_ticket_single" || tpl.id === "tpl_ticket_multi" ? "3.75%" : "2.5%"} convenience fee + GST on top. You receive the full ticket price, e.g. {formatINR(v.tickets.find((t) => t.price > 0)!.price)} per ticket.
+          {fee ? `Attendees pay a ${fee} convenience fee + GST on top.` : "No convenience fee on this booking type."} You receive the full ticket price, e.g. {formatINR(v.tickets.find((t) => t.price > 0)!.price)} per ticket.
         </p>
       )}
     </Card>
+  );
+}
+
+/** Whether a ticket's price already includes its GST, or it is added at checkout. */
+function GstMode({ ticket: t, disabled, onChange }: { ticket: TicketInput; disabled: boolean; onChange: (inclusive: boolean) => void }) {
+  const gst = (gstInclusive: boolean) => ticketGst([{ qty: 1, unitPrice: t.price, gstPct: t.gstPct, gstInclusive }], t.price, 0);
+  return (
+    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How GST is charged">
+      {[
+        { inclusive: true, label: "Price includes GST", sub: `Guests pay ${formatINR(t.price)}. ${formatINR(gst(true).included)} of it is GST.` },
+        { inclusive: false, label: "Add GST on top", sub: `Listed at ${formatINR(t.price)}. Guests pay ${formatINR(t.price + gst(false).added)} at checkout.` },
+      ].map((o) => {
+        const on = !!t.gstInclusive === o.inclusive;
+        return (
+          <button key={o.label} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onChange(o.inclusive)} className={cn("flex flex-col items-start rounded-xl border px-3 py-2.5 text-left disabled:opacity-50", on ? "border-brand bg-tint" : "border-line-strong bg-surface")}>
+            <span className="text-sm font-semibold">{o.label}</span>
+            <span className="text-xs text-muted">{o.sub}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

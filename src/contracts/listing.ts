@@ -26,8 +26,10 @@ export const TicketTypeSchema = z.object({
   perOrderMax: z.number(),
   /** Valid on every session. Always true when `kind` is `pass` (the mappers keep the two in step). */
   isPass: z.boolean(),
-  /** GST added on top of `price` at checkout, in percent; missing or 0 = no GST. Listing pages show `price` without it. */
+  /** GST on the ticket, in percent; missing or 0 = no GST. */
   gstPct: z.number().optional(),
+  /** true = `price` already includes the GST; otherwise it is added at checkout and listing pages show `price` without it. */
+  gstInclusive: z.boolean().optional(),
   /** Marked by the organiser: shown first and highlighted in the event's ticket list. */
   featured: z.boolean().optional(),
   /** The heading this ticket is filed under in the event's ticket list; left out = not in a section. */
