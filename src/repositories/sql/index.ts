@@ -659,6 +659,10 @@ export const sqlRepository: Repository = {
     update: async (id, patch) => {
       await db().updateTable("notifications").set(patch).where("id", "=", id).execute();
     },
+    failByRef: async (provider, ref, error) => {
+      const r = await db().updateTable("notifications").set({ status: "failed", error }).where("provider", "=", provider).where("providerRef", "=", ref).where("status", "=", "sent").executeTakeFirst();
+      return Number(r.numUpdatedRows) > 0;
+    },
     listByBooking: async (bookingId) =>
       (await db().selectFrom("notifications").selectAll().where("bookingId", "=", bookingId).orderBy("createdAt").orderBy("id").execute()).map(notificationFromRow),
     listForBookings: async (bookingIds, limit = 50) =>

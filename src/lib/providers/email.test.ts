@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { deliverEmail, emailFrom, emailProvider, renderBookingEmail, ticketQrValue } from "./email";
+import { deliverEmail, emailFrom, emailProvider, renderBookingEmail } from "./email";
+import { ticketQrValue } from "@/lib/ticket-qr";
 
 const vars = { title: "Jazz <Night> & friends", when: "Sat, 12 Dec · 8 PM", venue: "The Loft", code: "TN123", customer: "Asha <b>" };
 

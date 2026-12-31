@@ -1,11 +1,13 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { repo } from "@/repositories";
 import { ServiceError } from "./errors";
 import { whatsappOtpFailed } from "./auth";
 
 /**
  * Meta → us: WhatsApp Cloud API webhooks for our number. We only act on message statuses: a
- * `failed` status for a login code falls back to SMS (see whatsappOtpFailed). Everything else
+ * `failed` status for a login code falls back to SMS (see whatsappOtpFailed), and one for a booking confirmation is
+ * recorded on its row in `notifications`. Everything else
  * (sent / delivered / read, incoming messages) is acknowledged and ignored.
  *
  * Env: META_WA_APP_SECRET (signs every POST, X-Hub-Signature-256) and META_WA_VERIFY_TOKEN (a value
@@ -57,7 +59,7 @@ export async function handleWhatsAppWebhook(raw: string, signature: string | nul
         if (st.status !== "failed" || !st.id) continue;
         const err = st.errors?.[0];
         const reason = `${err?.code ?? "?"} ${err?.title ?? err?.message ?? "failed"}`;
-        results[st.id] = await whatsappOtpFailed(st.id, reason, now);
+        results[st.id] = (await repo.notifications.failByRef("meta", st.id, reason.slice(0, 300))) ? "booking_failed" : await whatsappOtpFailed(st.id, reason, now);
       }
     }
   }
