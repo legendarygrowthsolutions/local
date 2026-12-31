@@ -147,7 +147,7 @@ describe("nagpurevents.in fills gaps", () => {
   const n = (slug: string, name: string): N => ({ slug, name, venue: `${name} Place`, price: 200, link: `https://www.instagram.com/p/${slug}/` });
   const row = (title: string) => rootDb().selectFrom("listings").select(["id", "externalUrl", "tags", "media"]).where("title", "=", title).executeTakeFirst();
 
-  it("adds only what is missing, without its poster, and hands over when the ticket site has the event", async () => {
+  it("adds only what is missing, with its poster, and hands over when the ticket site has the event", async () => {
     site.tw = [{ id: 5, name: "Alpha Night", price: "200", venue: "Beta Club", lat: 21.15, lng: 79.1 }];
     site.ne = [kite, { slug: "papon", name: "Papon Concert", venue: "Some Hall", price: 1, link: "https://www.instagram.com/p/z/" }, { ...n("free", "Dance Class"), price: null }];
     const r = await run2();
@@ -155,7 +155,7 @@ describe("nagpurevents.in fills gaps", () => {
     expect(r.notes.join(" ")).toMatch(/no price: Dance Class/);
     const first = (await row(kite.name))!;
     expect(first.externalUrl).toBe("https://ticketwings.in/event/1900/x");
-    expect(first.media).not.toContain("nagpurevents");
+    expect(String(first.media)).toContain("https://assets.nagpurevents.in/p.webp");
     const papon = (await row("Papon Concert"))!;
     expect((await rootDb().selectFrom("listingOffers").select("source").where("listingId", "=", papon.id).execute()).map((o) => o.source)).toEqual(["district"]);
 
@@ -170,6 +170,15 @@ describe("nagpurevents.in fills gaps", () => {
     site.twPages = { 1900: "Kite Carnival 2.0" };
     const again = await run2();
     expect([again.added.length, again.updated.length, again.removed.length]).toEqual([0, 0, 0]);
+  });
+
+  it("fills in the poster of an event added before posters were taken", async () => {
+    site.ne = [n("yarn", "Yarn Circle")];
+    await run2();
+    await rootDb().updateTable("listings").set({ media: "[]" }).where("title", "=", "Yarn Circle").execute();
+    expect((await run2()).updated.map((u) => u.changes)).toEqual([["poster"]]);
+    expect(String((await row("Yarn Circle"))!.media)).toContain("https://assets.nagpurevents.in/p.webp");
+    expect((await run2()).updated).toEqual([]);
   });
 
   it("removes an event the site took down, but not when a page couldn't be read", async () => {

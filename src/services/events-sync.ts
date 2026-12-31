@@ -21,7 +21,7 @@ import { badRequest, conflict } from "./errors";
  * exports made by pasting scripts/events/browser-export.js into a browser tab on each site, saved as
  * data/events/bookmyshow.json and data/events/sortmyscene.json (uploading them on the admin page saves them there).
  *
- * nagpurevents.in lists events rather than selling them, so it only fills gaps: facts only (no poster or write-up), linked to
+ * nagpurevents.in lists events rather than selling them, so it only fills gaps: facts and the poster (no write-up), linked to
  * the organiser's booking page or Instagram, and folded away as soon as any other source has the event (`alreadyListed`).
  *
  * Rules:
@@ -93,7 +93,7 @@ const PRIORITY: Record<Src, number> = { bookmyshow: 0, district: 1, ticketwings:
 const FILLER: Src = "nagpurevents";
 const PLATFORM: Record<Src, string> = PLATFORM_NAMES;
 // next.config.ts images.remotePatterns: other hosts would break next/image.
-const IMG_HOSTS = ["cdn.district.in", "assets-in.bmscdn.com", "app.ticketwings.in", "cdn.sortmyscene.com"];
+const IMG_HOSTS = ["cdn.district.in", "assets-in.bmscdn.com", "app.ticketwings.in", "cdn.sortmyscene.com", "assets.nagpurevents.in"];
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
 const SUB: Record<string, [string, string | null]> = {
@@ -349,7 +349,7 @@ async function nagpurevents(known: Map<string, { lat: number; lng: number }>): P
     const venue = clean(p.venue) || "Venue to be announced";
     events.push({
       src: "nagpurevents", url, title: tidyTitle(p.title), hint: p.hint, sessions: [{ start, end: p.end ? ist(p.end) : addMins(start, 240) }], guessedEnd: !p.end,
-      venue, address: `${venue}, Nagpur`, lat: pin?.lat ?? CENTER.lat, lng: pin?.lng ?? CENTER.lng, img: null, age: "All ages", langs: [],
+      venue, address: `${venue}, Nagpur`, lat: pin?.lat ?? CENTER.lat, lng: pin?.lng ?? CENTER.lng, img: p.poster, age: "All ages", langs: [],
       tiers: [{ name: p.price === 0 ? "Free entry" : "Entry", price: p.price, soldOut: p.soldOut }], org: clean(p.org) || venue,
     });
   }

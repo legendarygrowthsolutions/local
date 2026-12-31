@@ -20,10 +20,11 @@ describe("reading nagpurevents.in", () => {
   });
 
   it("reads the facts of an event, and no price as unknown rather than free", () => {
-    const ev = { "@type": "Event", name: "Heritage Run", description: "their words", startDate: "2027-01-02T13:30:00+00:00", eventStatus: "https://schema.org/EventScheduled", location: { name: "Mahdibagh Colony" }, offers: { price: 199, availability: "https://schema.org/InStock" }, organizer: { name: "Daud Le Run Club" } };
+    const ev = { "@type": "Event", name: "Heritage Run", image: ["https://assets.nagpurevents.in/events/run/poster.webp"], description: "their words", startDate: "2027-01-02T13:30:00+00:00", eventStatus: "https://schema.org/EventScheduled", location: { name: "Mahdibagh Colony" }, offers: { price: 199, availability: "https://schema.org/InStock" }, organizer: { name: "Daud Le Run Club" } };
     const html = (e: object) => `<script type="application/ld+json">${JSON.stringify(e)}</script><p>Events / <b>Art &amp; Craft</b></p><a class="x" href="https://maps.app.goo.gl/Mks">Map</a>`;
     const p = nePage("heritage-run", html(ev))!;
-    expect(p).toMatchObject({ title: "Heritage Run", price: 199, soldOut: false, cancelled: false, venue: "Mahdibagh Colony", org: "Daud Le Run Club", mapLink: "https://maps.app.goo.gl/Mks", link: "https://www.nagpurevents.in/events/heritage-run" });
+    expect(p).toMatchObject({ title: "Heritage Run", price: 199, soldOut: false, cancelled: false, venue: "Mahdibagh Colony", org: "Daud Le Run Club", mapLink: "https://maps.app.goo.gl/Mks", link: "https://www.nagpurevents.in/events/heritage-run", poster: "https://assets.nagpurevents.in/events/run/poster.webp" });
+    expect(nePage("x", html({ ...ev, image: undefined }))!.poster).toBeNull();
     expect(p.hint).toContain("Art & Craft");
     expect(JSON.stringify(p)).not.toContain("their words");
     expect(nePage("x", html({ ...ev, offers: undefined }))!.price).toBeNull();
