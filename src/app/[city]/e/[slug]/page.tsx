@@ -12,8 +12,7 @@ import { venueTba } from "@/lib/source-terms";
 import { About, directionsUrl, Fact, HostCard, MapCard, Pills, Section, ThingsToKnow } from "@/components/listing/detail-parts";
 import { DetailHero } from "@/components/listing/detail-hero";
 import { StickyCta } from "@/components/listing/sticky-cta";
-import { ButtonKite, HeroKites, kiteSheet, KiteSky } from "@/components/kite/kite-art";
-import { KiteFight } from "@/components/kite/kite-fight";
+import { EventArt } from "@/components/event-themes/art";
 import { eventTheme } from "@/lib/event-theme";
 import { Rail } from "@/components/listing/rail";
 import { UrgencyTag } from "@/components/listing/listing-card";
@@ -123,22 +122,23 @@ export default async function EventPage({ params }: { params: Params }) {
     ].join("\n"),
   };
 
-  const kite = eventTheme(d.city.slug, listing.slug) === "kite";
+  const theme = eventTheme(d.city.slug, listing.slug);
 
   return (
-    <main className={cn("pb-28 md:pb-10", kite && "relative isolate")}>
-      {kite && <KiteSky />}
+    <main className={cn("pb-28 md:pb-10", theme && "relative isolate")}>
+      <EventArt theme={theme} slot="backdrop" />
       <JsonLd data={[...eventJsonLd(d, { placeId: await placeForListing(listing, d.city) }), breadcrumbs([{ name: d.city.name, path: `/${d.city.slug}` }, ...(shownUnderEvents(d.category.slug) ? [{ name: "Events", path: `/${d.city.slug}/${EVENTS_SLUG}` }] : []), { name: d.category.name, path: `/${d.city.slug}/${d.category.slug}` }, { name: listing.title, path: card.href }])]} />
 
       <div className="mx-auto grid max-w-[1280px] md:grid-cols-[minmax(0,1fr)_380px] md:gap-10 md:px-8 md:pt-8">
         <div className="flex min-w-0 flex-col">
           <div className="relative">
             <DetailHero id={listing.id} title={listing.title} media={listing.media} tone={card.tone} icon={card.icon} fallback={`/${d.city.slug}`} share={share} />
-            {kite && <HeroKites />}
+            <EventArt theme={theme} slot="hero" />
           </div>
 
           {/* Content sheet: overlaps the hero on phones */}
-          <div className={cn("relative -mt-7 flex flex-col gap-[20px] rounded-t-[28px] bg-ground px-5 md:bg-transparent pt-[24px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0", kite && kiteSheet)}>
+          <div className="relative -mt-7 flex flex-col gap-[20px] rounded-t-[28px] bg-ground px-5 md:bg-transparent pt-[24px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
+            <EventArt theme={theme} slot="content">
             <header className="flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Pills items={pills} />
@@ -225,7 +225,8 @@ export default async function EventPage({ params }: { params: Params }) {
                 <p className="text-sm text-muted">{listing.address ?? "Location shared on booking"}</p>
               )}
             </Section>
-            {kite && <KiteFight className="h-[300px] md:hidden" />}
+            <EventArt theme={theme} slot="phoneEnd" />
+            </EventArt>
           </div>
         </div>
 
@@ -250,14 +251,13 @@ export default async function EventPage({ params }: { params: Params }) {
                 className={cn("relative inline-flex h-[56px] items-center justify-center rounded-2xl bg-action text-base font-semibold text-on-action hover:bg-action-hover", soldOut && "pointer-events-none bg-line-strong text-muted")}
               >
                 {soldOut ? "Sold out" : ctaLabel}
-                {kite && !soldOut && <ButtonKite />}
+                {!soldOut && <EventArt theme={theme} slot="button" />}
               </Link>
               <p className="text-center text-xs text-muted">{priceSub}</p>
               {soldByLine && <p className="text-center text-xs text-muted">{soldByLine}</p>}
               {multiPlatform && <OtherPlatforms offers={d.offers.slice(1)} />}
             </div>
-            {/* Only where the window is tall enough to show it under the booking card. */}
-            {kite && <KiteFight className="mt-4 h-[min(380px,calc(100dvh-26rem))] [@media(max-height:660px)]:hidden" />}
+            <EventArt theme={theme} slot="aside" />
           </div>
         </aside>
       </div>

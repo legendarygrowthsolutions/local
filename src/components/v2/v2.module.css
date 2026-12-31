@@ -244,6 +244,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
+  view-transition-name: preloader; /* above the poster morph when a page opens under it */
   display: grid;
   place-items: center;
   background: #f4d06f;

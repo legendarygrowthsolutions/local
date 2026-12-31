@@ -9,6 +9,7 @@ import { getSessionUser } from "@/lib/session";
 import { toPublicUser } from "@/services/users";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/utils";
 import { FOLLOW_DEVICE_SCRIPT, V2_INTRO_COOKIE, THEME_COLOR, THEME_COOKIE, savedTheme } from "@/lib/theme";
+import { EVENT_THEME_IDS, eventIntroCookie } from "@/lib/event-theme";
 import "./globals.css";
 
 // Variable fonts: one preloaded file per family instead of one per weight (faster LCP).
@@ -57,7 +58,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       )}
       <body className="min-h-full">
         <Suspense>
-          <V2Preloader firstVisit={!jar.has(V2_INTRO_COOKIE)} />
+          <V2Preloader firstVisit={!jar.has(V2_INTRO_COOKIE)} playedThemes={EVENT_THEME_IDS.filter((id) => jar.has(eventIntroCookie(id)))} />
         </Suspense>
         <Providers initialUser={user ? toPublicUser(user) : null}>{children}</Providers>
         <Clarity projectId={process.env.CLARITY_PROJECT_ID || null} />
