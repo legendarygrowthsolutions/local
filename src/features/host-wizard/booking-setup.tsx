@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import type { EventListingInput, ListingInput } from "@/contracts";
+import { needsKycToSell } from "@/lib/kyc";
 import { cn } from "@/lib/utils";
 import { eventToVenue, isEvent, venueToEvent } from "./defaults";
 import { applyTemplate } from "./steps-event";
@@ -34,7 +35,7 @@ export function BookingModes({
   host: WizardHost;
   onNeedCategory: () => void;
 }) {
-  const locked = host.kycStatus !== "verified";
+  const locked = needsKycToSell(host);
   const event = isEvent(input) ? input : null;
   const cat = event ? catalog.categories.find((c) => c.id === event.categoryId) : null;
   const current = event ? catalog.templates.find((t) => t.id === event.templateId)?.bookingMode : "slot";

@@ -16,7 +16,7 @@ export default async function AdminOverviewPage() {
   const o = await adminOverview();
   const queues = [
     { href: "/admin/hosts?tab=pending", label: "Host applications", value: o.queues.applications, sub: `${o.queues.changes} waiting on the applicant` },
-    { href: "/admin/hosts?tab=kyc", label: "KYC to verify", value: o.queues.kyc, sub: "Approved hosts who want paid ticketing" },
+    { href: "/admin/hosts?tab=kyc", label: "KYC to verify", value: o.queues.kyc, sub: "Approved hosts to verify before payouts" },
     { href: "/admin/listings?tab=review", label: "Listings to review", value: o.queues.listings, sub: "New and resubmitted" },
   ];
   const maxGmv = Math.max(1, ...o.byCity.map((c) => c.gmv));

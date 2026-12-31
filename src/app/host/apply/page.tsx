@@ -15,7 +15,7 @@ import { requestUpgradeAction } from "./upgrade-actions";
 
 export const metadata: Metadata = {
   title: "Host on tonite",
-  description: "List events, workshops and sports courts on tonite. Free listings, paid ticketing after verification.",
+  description: "List events, workshops and sports courts on tonite. Free listings, paid ticketing once you're approved.",
 };
 
 export default async function HostApply({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {

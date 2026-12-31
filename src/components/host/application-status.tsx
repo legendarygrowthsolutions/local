@@ -52,7 +52,7 @@ export function ApplicationStatus({ host }: { host: { brandName: string; status:
           <Link href="/host/apply?edit=1">Update application</Link>
         </Button>
       )}
-      {host.wantsPaid && <p className="text-sm text-muted">You can sell paid tickets once your PAN and bank details are verified. Free listings can go live as soon as you&apos;re approved.</p>}
+      {host.wantsPaid && <p className="text-sm text-muted">You can sell tickets as soon as you&apos;re approved. We need your PAN and bank details before we can pay you out.</p>}
 
       {host.status === "pending" && (
         <p className="flex items-start gap-2 rounded-2xl border border-dashed border-line-strong p-4 text-sm text-muted">

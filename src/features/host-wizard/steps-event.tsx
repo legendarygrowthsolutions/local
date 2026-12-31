@@ -8,6 +8,7 @@ import { TICKET_PRICE_MAX, type EventListingInput, type SessionInput, type Ticke
 import { CategoryIcon } from "@/components/ui/icon";
 import { addDays, formatDate } from "@/lib/time";
 import { feeLabel, formatINR, ticketGst } from "@/lib/pricing";
+import { needsKycToSell } from "@/lib/kyc";
 import { cn } from "@/lib/utils";
 import { dateRangeSessions, sessionsForSchedule, weekly } from "./defaults";
 import { Card, Counter, Field, inputCls, NumberInput, TimeInput } from "./fields";
@@ -108,7 +109,7 @@ export function EventLocation({ v, set, errors, catalog, host }: P) {
 export function EventSetup({ v, set, errors, catalog, host }: P) {
   const cat = catalog.categories.find((c) => c.id === v.categoryId);
   const tpl = catalog.templates.find((t) => t.id === v.templateId);
-  const locked = host.kycStatus !== "verified";
+  const locked = needsKycToSell(host);
   const variants = tpl ? catalog.templates.filter((t) => t.bookingMode === tpl.bookingMode && cat && t.allowedCategories.includes(cat.slug)) : [];
   return (
     <>
@@ -303,7 +304,7 @@ function DateRangeEditor({ v, set, error }: { v: EventListingInput; set: P["set"
 
 export function EventTickets({ v, set, errors, catalog, host }: P) {
   const tpl = catalog.templates.find((t) => t.id === v.templateId);
-  const locked = host.kycStatus !== "verified";
+  const locked = needsKycToSell(host);
   if (!tpl) return <Card><p className="text-sm text-danger">Pick a booking type first.</p></Card>;
   const fee = feeLabel(tpl.fees);
   const reg = tpl.bookingMode === "registration";

@@ -15,6 +15,7 @@ import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { queueNotification } from "./notifications";
 import { queueHostDecision, queueListingDecision } from "./review-emails";
 import { newId } from "@/lib/crypto";
+import { needsKycToSell } from "@/lib/kyc";
 import { ticketPriceLabel, ticketsPaid } from "@/lib/pricing";
 import type { ListingInput } from "@/contracts";
 
@@ -313,7 +314,7 @@ export async function listModeration(tab: ModerationTab, opts: ModerationOpts = 
       publicHref: l.status === "live" ? (l.visibility === "private" ? (l.shareToken ? `/x/${l.shareToken}` : null) : city(l.cityId)?.active ? `/${city(l.cityId)!.slug}/e/${l.slug}` : null) : null,
       checks: [
         { label: "Host approved", ok: host?.status === "approved" },
-        { label: paid ? "Paid tickets: host KYC verified" : "Free listing (no KYC needed)", ok: !paid || host?.kycStatus === "verified" },
+        { label: paid ? "Paid tickets: host can sell" : "Free listing", ok: !paid || (!!host && !needsKycToSell(host)) },
         { label: "Has upcoming dates", ok: upcoming.length > 0 },
         { label: "Booking type allowed for category", ok: !!cat && !!tpl && tpl.allowedCategories.includes(cat.slug) },
         { label: "Description is detailed (100+ characters)", ok: l.description.length >= 100 },
@@ -360,7 +361,7 @@ export async function listModeration(tab: ModerationTab, opts: ModerationOpts = 
       publicHref: v.status === "live" && city(v.cityId)?.active ? `/${city(v.cityId)!.slug}/v/${v.slug}` : null,
       checks: [
         { label: "Host approved", ok: host?.status === "approved" },
-        { label: paid ? "Paid slots: host KYC verified" : "Free courts", ok: !paid || host?.kycStatus === "verified" },
+        { label: paid ? "Paid slots: host can sell" : "Free courts", ok: !paid || (!!host && !needsKycToSell(host)) },
         { label: "At least one court", ok: vr.length > 0 },
         { label: "Description is detailed (100+ characters)", ok: v.description.length >= 100 },
         { label: "Has photos", ok: v.media.length > 0 },
@@ -436,7 +437,7 @@ export async function decideListing(id: string, decision: "approve" | "reject", 
       t.kind === "event"
         ? (await repo.listings.ticketTypes([id])).some((x) => x.price > 0)
         : (await repo.venues.slotRules((await repo.venues.resources([id])).map((r) => r.id))).some((r) => r.priceBase > 0);
-    if (paid && host.kycStatus !== "verified") throw conflict("This listing sells tickets but the host's KYC isn't verified");
+    if (paid && needsKycToSell(host)) throw conflict("This listing sells tickets but the host's KYC isn't verified");
   }
   const patch = { status: decision === "approve" ? ("live" as const) : ("rejected" as const), reviewNote: decision === "reject" ? note! : null };
   const updated = t.kind === "event" ? await repo.listings.update(id, patch) : await repo.venues.update(id, patch);

@@ -7,6 +7,7 @@ import {
 } from "@/contracts";
 import { newId } from "@/lib/crypto";
 import { tagKey } from "@/lib/discounts/engine";
+import { needsKycToSell } from "@/lib/kyc";
 import { tidyVendor } from "@/lib/festival/vendor";
 import { repo } from "@/repositories";
 import { ServiceError, badRequest, conflict, forbidden, notFound } from "../errors";
@@ -244,7 +245,7 @@ export async function saveFestivalSetup(ctx: HostContext, listingId: string, inp
     if (entryOnCard(after.entryMode) && !after.wallet.enabled)
       throw badRequest("Entry on the tap card needs tap cards. Switch tap cards on, or let people in by scanning the ticket QR.", "wallet_off");
     const paid = [...input.items.flatMap((i) => i.days), ...passes].some((x) => x.price > 0 || (x.counterPrice ?? 0) > 0);
-    if (paid && ctx.host.kycStatus !== "verified") throw new ServiceError(403, "kyc_required", "You can sell paid tickets once your PAN and bank details are verified.");
+    if (paid && needsKycToSell(ctx.host)) throw new ServiceError(403, "kyc_required", "You can sell paid tickets once your PAN and bank details are verified.");
     if (input.enabled) {
       const entryDays = new Set(input.items.filter((i) => i.kind === "entry").flatMap((i) => i.days.map((d) => d.sessionId)));
       if (entryDays.size === 0 && passes.length === 0) throw badRequest("Add an entry price for at least one day (or a season pass) before switching Event tools on");

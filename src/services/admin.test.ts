@@ -44,12 +44,12 @@ describe("host applications", () => {
     expect(await err(decideHost("h_nope", "approved"))).toMatchObject({ status: 404 });
   });
 
-  it("listings from unapproved hosts can't go live; paid listings need verified KYC", async () => {
+  it("listings from unapproved hosts can't go live; paid ones don't need verified KYC", async () => {
     const pending = await makeListing({ listing: { hostId: "h_app_2", cityId: "c_pune", status: "review" } });
     expect(await err(decideListing(pending.listing.id, "approve"))).toMatchObject({ status: 409 });
     // Bandra Bookworms is approved but has no KYC.
     const paid = await makeListing({ listing: { hostId: "h_mumbai_4", status: "review" }, tickets: [{ price: 200 }] });
-    expect(await err(decideListing(paid.listing.id, "approve"))).toMatchObject({ status: 409 });
+    expect(await decideListing(paid.listing.id, "approve")).toMatchObject({ status: "live" });
     const free = await makeListing({ listing: { hostId: "h_mumbai_4", status: "review", templateId: "tpl_rsvp", categoryId: "cat_meetups" }, tickets: [{ price: 0 }] });
     expect(await decideListing(free.listing.id, "approve")).toMatchObject({ status: "live", reviewNote: null });
     expect(await decideListing(free.listing.id, "reject", "Wrong area")).toMatchObject({ status: "rejected", reviewNote: "Wrong area" });

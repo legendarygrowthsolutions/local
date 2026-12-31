@@ -30,7 +30,7 @@ export const HOST_FEATURE_GROUPS: HostFeatureGroup[] = [
     features: [
       { title: "Five-minute application", body: "Apply as an event organiser, sports venue, workshop host or community with your brand, city and contact details." },
       { title: "Verified hosts", body: "Our team reviews every host and every public listing, so guests know they're booking with someone real." },
-      { title: "Free events without paperwork", body: "Free events and RSVPs need no PAN or bank details; add them only when you want to sell paid tickets." },
+      { title: "Start without paperwork", body: "List and sell once you're approved; add your PAN and bank details before your first payout." },
       { title: "Application tracking", body: "See whether your application is in review, approved or needs changes, and resubmit without uploading documents again." },
       { title: "Quick organiser account", body: "Start a private-events account with just a group name and a city, with no review to wait for." },
       { title: "Claim your business", body: "Already have a page here? Take it over with a one-time code sent to your listed number, or by uploading proof of ownership." },

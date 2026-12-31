@@ -4,6 +4,7 @@ import { Select } from "@/components/ui/select";
 import { Check, Lock, Plus, Trash2, Zap } from "lucide-react";
 import type { CourtInput, VenueInput } from "@/contracts";
 import { formatINR } from "@/lib/pricing";
+import { needsKycToSell } from "@/lib/kyc";
 import { cn } from "@/lib/utils";
 import { Card, Field, inputCls, minsToTime, NumberInput, timeToMins } from "./fields";
 import { ChipSelect, LinesEditor, MediaPicker } from "./steps-shared";
@@ -260,7 +261,7 @@ function PeakChip({ on, onClick, children }: { on: boolean; onClick: () => void;
 
 /** Venue "Pricing": prices are edited in the courts table; this shows what players will pay. */
 export function VenuePricing({ v, host }: P) {
-  const locked = host.kycStatus !== "verified";
+  const locked = needsKycToSell(host);
   return (
     <Card title="What players pay" sub="Set base and peak prices per court in Booking setup. 30-minute slots are charged pro rata.">
       {locked && (

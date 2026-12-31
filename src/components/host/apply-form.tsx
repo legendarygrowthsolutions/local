@@ -23,8 +23,8 @@ const TYPES = [
 const STEPS = ["Host on tonite", "Verification", "Review & submit"];
 const NEXT = ["Next: verification", "Next: review"];
 const DOCS = [
-  { kind: "pan", label: "PAN card", required: true },
-  { kind: "bank", label: "Bank proof (cancelled cheque or statement)", required: true },
+  { kind: "pan", label: "PAN card", required: false },
+  { kind: "bank", label: "Bank proof (cancelled cheque or statement)", required: false },
   { kind: "gst", label: "GST certificate", required: false },
 ] as const;
 
@@ -108,7 +108,7 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
         </h1>
         <p className="text-sm leading-[1.45] text-muted">
           {step === 0
-            ? "Listing is free. You can sell paid tickets after KYC. Every host is reviewed by our team."
+            ? "Listing is free. Every host is reviewed by our team before selling."
             : step === 1
               ? `A few details so our team can verify you. We'll contact you on +91 ${phone}.`
               : "Check everything before you send it."}
@@ -213,7 +213,7 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
               <div className="grid gap-3 sm:grid-cols-2" role="radiogroup">
                 {[
                   { on: false, title: "Free listings only", body: "RSVPs and info listings. No verification needed." },
-                  { on: true, title: "I want to sell tickets", body: "Needs PAN and bank details for payouts." },
+                  { on: true, title: "I want to sell tickets", body: "Add PAN and bank details now or later. We need them to pay you out." },
                 ].map((o) => (
                   <button
                     key={String(o.on)}
@@ -289,7 +289,7 @@ export function ApplyForm({ cities, defaults, phone }: { cities: { id: string; n
                 ["City", cities.find((c) => c.id === v.cityId)?.name],
                 ["Contact", `${v.contactName} · +91 ${phone}`],
                 ["Socials", [v.instagram, v.website].filter(Boolean).join(" · ") || "-"],
-                ["Selling tickets", v.wantsPaid ? "Yes, verification needed" : "No, free listings"],
+                ["Selling tickets", v.wantsPaid ? "Yes" : "No, free listings"],
                 ["Documents", v.documents.map((d) => d.fileName).join(", ") || "-"],
               ].map(([k, val]) => (
                 <div key={k} className="flex justify-between gap-4 px-4 py-3 text-sm">

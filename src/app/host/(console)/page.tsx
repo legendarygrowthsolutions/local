@@ -4,6 +4,7 @@ import { requireHostPage } from "@/lib/host-session";
 import { hostDashboard } from "@/services/host";
 import { Kpi, ListingStatus } from "@/components/host/bits";
 import { PublicLinkCard } from "@/components/host/public-link";
+import { needsKycToSell } from "@/lib/kyc";
 import { abs } from "@/lib/seo";
 import { isStandalone } from "@/services/organiser";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,15 @@ export default async function HostOverview({ searchParams }: { searchParams: Pro
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4">
           <ShieldAlert className="size-5 text-warn" aria-hidden />
           <p className="flex-1 text-sm">
-            <b>Paid ticketing is locked.</b> {ctx.host.kycStatus === "pending" ? "We're verifying your PAN and bank details." : "Add PAN and bank details to start selling tickets."} Free listings work right away.
+            {needsKycToSell(ctx.host) ? (
+              <>
+                <b>Paid ticketing is locked.</b> {ctx.host.kycStatus === "pending" ? "We're verifying your PAN and bank details." : "Add PAN and bank details to start selling tickets."} Free listings work right away.
+              </>
+            ) : (
+              <>
+                <b>Your PAN and bank details aren&apos;t verified yet.</b> You can sell tickets now; we need them before we can pay you out.
+              </>
+            )}
           </p>
           {ctx.perms.has("settings") && (
             <Link href="/host/settings" className="text-sm font-semibold text-brand">

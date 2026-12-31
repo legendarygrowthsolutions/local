@@ -120,11 +120,6 @@ export const HostApplicationSchema = z
   .superRefine((v, ctx) => {
     if (new Set(v.documents.map((d) => d.kind)).size !== v.documents.length)
       ctx.addIssue({ code: "custom", path: ["documents"], message: "Upload one file per document" });
-    if (v.wantsPaid) {
-      for (const k of ["pan", "bank"] as const)
-        if (!v.documents.some((d) => d.kind === k))
-          ctx.addIssue({ code: "custom", path: ["documents"], message: `Upload your ${k === "pan" ? "PAN card" : "bank proof"} to sell tickets` });
-    }
     if (v.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.gstin.toUpperCase()))
       ctx.addIssue({ code: "custom", path: ["gstin"], message: "That doesn't look like a valid GSTIN" });
   });

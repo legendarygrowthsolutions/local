@@ -13,6 +13,7 @@ import { canListPublic, canOperate, isStandalone } from "./organiser";
 import { newShareToken } from "@/lib/share-token";
 import { generateSlots } from "@/lib/slots/engine";
 import { addDays, formatDate, formatMins, formatWhen, fromISO, istParts, toISO, todayIST } from "@/lib/time";
+import { needsKycToSell } from "@/lib/kyc";
 import { formatINR } from "@/lib/pricing";
 import { hostPayouts } from "./payouts";
 import { ServiceError, badRequest, conflict, notFound } from "./errors";
@@ -449,7 +450,7 @@ async function validateEvent(ctx: HostContext, input: EventListingInput, tpl: Jo
   const paidTickets = input.tickets.some((t) => t.price > 0);
   if (["ticketed", "registration"].includes(tpl.bookingMode) && input.tickets.length === 0) throw badRequest(tpl.bookingMode === "registration" ? "Add at least one division" : "Add at least one ticket type");
   if (paidTickets && tpl.pricing === "free") throw badRequest("This booking type is free. Remove the ticket prices.");
-  if (paidTickets && ctx.host.kycStatus !== "verified") throw new ServiceError(403, "kyc_required", "You can sell paid tickets once your PAN and bank details are verified. You can publish free listings meanwhile.");
+  if (paidTickets && needsKycToSell(ctx.host)) throw new ServiceError(403, "kyc_required", "You can sell paid tickets once your PAN and bank details are verified. You can publish free listings meanwhile.");
   for (const t of input.tickets) if (t.sessionIndex !== null && (t.sessionIndex < 0 || t.sessionIndex >= n)) throw badRequest(`“${t.name}” points at a date that doesn't exist`);
   return { cat, area };
 }
@@ -705,7 +706,7 @@ async function saveVenue(ctx: HostContext, input: VenueInput, submit: boolean, i
   if (!canListPublic(ctx.host)) throw new ServiceError(403, "organiser_private_only", "Organisers can list private events only. Apply to list publicly.");
   if (input.closeMins <= input.openMins) throw badRequest("Closing time must be after opening time");
   const paid = input.courts.some((c) => c.priceBase > 0 || c.pricePeak > 0);
-  if (paid && ctx.host.kycStatus !== "verified") throw new ServiceError(403, "kyc_required", "You can take paid court bookings once your PAN and bank details are verified.");
+  if (paid && needsKycToSell(ctx.host)) throw new ServiceError(403, "kyc_required", "You can take paid court bookings once your PAN and bank details are verified.");
   const area = await repo.areas.byId(input.areaId);
   if (!area || area.cityId !== ctx.host.cityId) throw badRequest("Choose an area in your city");
   const sportCats = (await repo.categories.list()).filter((c) => c.parentId === "cat_sports");

@@ -362,7 +362,7 @@ describe("listing lifecycle", () => {
     expect((await repo.listings.sessions([id]))[0].id).toBe(sessions[0].id);
   });
 
-  it("other hosts can't edit it; paid tickets need verified KYC", async () => {
+  it("other hosts can't edit it; an approved host sells without verified KYC, a quick organiser account doesn't", async () => {
     const ctx = await ctxFor("u_host");
     const { id } = await saveListing(ctx, input("Draft For Ownership"), false);
     expect((await repo.listings.byId(id))!.status).toBe("draft");
@@ -371,7 +371,9 @@ describe("listing lifecycle", () => {
     const otherOrganiser = { ...ctx, host: { ...ctx.host, id: "h_mumbai_2" } };
     expect(await err(saveListing(otherOrganiser, input("Hijack attempt"), false, id))).toMatchObject({ status: 404 });
     const unverified = { ...ctx, host: { ...ctx.host, kycStatus: "pending" as const } };
-    expect(await err(saveListing(unverified, input("Paid without KYC"), true))).toMatchObject({ status: 403, code: "kyc_required" });
+    expect(await saveListing(unverified, input("Paid before KYC"), true)).toMatchObject({ status: "review" });
+    const quick = { ...unverified, host: { ...unverified.host, mode: "standalone" as const } };
+    expect(await err(saveListing(quick, { ...input("Paid without KYC"), visibility: "private" }, true))).toMatchObject({ status: 403, code: "kyc_required" });
   });
 
   it("removing a session with bookings is refused", async () => {

@@ -109,7 +109,7 @@ export function HostDetail({ host }: { host: Row }) {
             ))}
           </ul>
         )}
-        <p className="text-xs text-subtle">Open each file to check it. Verifying PAN and bank proof marks KYC verified, so the host can sell paid tickets.</p>
+        <p className="text-xs text-subtle">Open each file to check it. Verifying PAN and bank proof marks KYC verified. Check it before you pay the host out.</p>
       </div>
 
       {host.instagram && (
@@ -151,7 +151,7 @@ export function HostDetail({ host }: { host: Row }) {
               Reject
             </Button>
           </div>
-          {host.wantsPaid && host.kycStatus !== "verified" && <p className="text-xs text-muted">You can approve now for free listings and verify documents later; paid ticketing stays locked until KYC is verified.</p>}
+          {host.wantsPaid && host.kycStatus !== "verified" && <p className="text-xs text-muted">Once approved, this host can sell tickets even without verified documents. Verify them before you pay them out.</p>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5 text-sm text-muted">

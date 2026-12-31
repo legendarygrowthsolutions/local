@@ -29,7 +29,7 @@ const SECTIONS: PolicySection[] = [
     blocks: [
       {
         list: [
-          "Give true and complete details about you or your business. Before you sell paid tickets, you must complete verification: PAN, bank or UPI details for payouts, and the documents we ask for.",
+          "Give true and complete details about you or your business. Before we pay you out, you must complete verification: PAN, bank or UPI details for payouts, and the documents we ask for.",
           "We may approve, ask for changes to, or turn down any application, and may verify details with third parties.",
           "Tell us straight away if your bank details, business or contact details change.",
         ],

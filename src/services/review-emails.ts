@@ -161,7 +161,7 @@ export interface HostDecision {
   brandName: string;
   decision: "approved" | "changes" | "rejected";
   note?: string | null;
-  /** Approved, but PAN / bank documents still need verifying before paid listings. */
+  /** Approved, but PAN / bank documents still need verifying before payouts. */
   kycPending?: boolean;
   /** A private-events organiser asking to list publicly, rather than a new application. */
   upgrade?: boolean;
@@ -177,7 +177,7 @@ export function renderHostDecision(d: HostDecision) {
       steps: [
         d.upgrade ? `Create a public listing, or open one of your private events and switch it to public.` : `Create your first listing from your host console. It takes a few minutes.`,
         `Send it for review. We check every public listing before it goes live and email you the result here.`,
-        d.kycPending ? `We're still verifying your PAN and bank details. Free listings don't need that; paid ones can go live once it's done.` : `Add your team under Team so they can manage bookings and check guests in.`,
+        d.kycPending ? `You can sell tickets now. We still need to verify your PAN and bank details before we can pay you out.` : `Add your team under Team so they can manage bookings and check guests in.`,
       ],
       cta: d.upgrade ? { label: "Open your listings", url: `${SITE_URL}/host/listings` } : { label: "Create a listing", url: `${SITE_URL}/host/listings/new` },
     });

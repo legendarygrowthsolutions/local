@@ -2,6 +2,7 @@
 
 import { Lock } from "lucide-react";
 import type { EventListingInput } from "@/contracts";
+import { needsKycToSell } from "@/lib/kyc";
 import { cn } from "@/lib/utils";
 import { Card, Field, inputCls } from "./fields";
 import { ChipSelect, LinesEditor, MediaPicker, QuestionsEditor, TermsEditor } from "./steps-shared";
@@ -69,7 +70,7 @@ export function PrivatePlace({ v, set, errors }: P) {
 
 export function PrivatePricing({ v, set, host }: P) {
   const paid = v.templateId === PRIVATE_PAID_TEMPLATE;
-  const locked = host.kycStatus !== "verified";
+  const locked = needsKycToSell(host);
   return (
     <Card title="Free or paid?" sub="Free events need nothing else. Paid tickets carry a convenience fee plus GST, added at checkout.">
       <div className="flex flex-wrap gap-[3px] rounded-lg bg-field p-[3px]" role="radiogroup" aria-label="Price">

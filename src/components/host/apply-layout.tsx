@@ -4,7 +4,7 @@ import { Logo } from "@/components/ui/logo";
 
 export const HOST_POINTS = [
   { icon: CalendarCheck, title: "List for free", body: "Free events and RSVPs go live as soon as you're approved." },
-  { icon: IndianRupee, title: "Sell tickets and slots", body: "You can sell paid tickets once your PAN and bank details are verified. Attendees pay the convenience fee." },
+  { icon: IndianRupee, title: "Sell tickets and slots", body: "Sell paid tickets as soon as you're approved. Add PAN and bank details for payouts. Attendees pay the convenience fee." },
   { icon: ShieldCheck, title: "Your team, your rules", body: "Owners see revenue and payouts; managers handle bookings and check-in." },
 ];
 

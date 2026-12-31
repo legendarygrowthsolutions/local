@@ -73,7 +73,7 @@ const PILLARS: Pillar[] = [
     title: "Set up once. Run it as a team.",
     lede: "Apply as an organiser or a venue. We verify every host, so guests know they're booking with someone real.",
     features: [
-      { icon: FileCheck2, title: "Verified in a day", body: "Tell us who you are and what you run. Add PAN, bank details and GSTIN when you want to sell paid tickets." },
+      { icon: FileCheck2, title: "Verified in a day", body: "Tell us who you are and what you run. Add PAN, bank details and GSTIN when you're ready for payouts." },
       { icon: Users, title: "Owners and managers", body: "Invite your team by phone number. Managers run bookings and check-in. Revenue, payouts and settings stay with owners." },
       { icon: Link2, title: "Your own page", body: "One link for your bio (/b/your-name) with every live event and venue, follow and share buttons." },
       { icon: Building2, title: "More than one brand", body: "Part of several teams? Switch between them from the console without logging out." },
@@ -133,13 +133,13 @@ const STEPS = [
   { title: "Apply", body: "Tell us about your organisation. It takes about five minutes." },
   { title: "Get verified", body: "Our team reviews every host, usually within a day." },
   { title: "List", body: "Create your first event or venue. Free listings go live once reviewed." },
-  { title: "Get paid", body: "Add PAN and bank details to sell paid tickets. Payouts every week." },
+  { title: "Get paid", body: "Add PAN and bank details for payouts. Payouts every week." },
 ];
 
 const FAQ = [
   { q: "What does it cost to host?", a: "Free events, RSVPs and meetups cost nothing, for you or your guests. On paid bookings the guest pays a convenience fee, shown as a separate line at checkout, so the ticket price you set is the ticket value you're paid on." },
   { q: "Can I add tickets I sold somewhere else?", a: "Yes. Record tickets sold on WhatsApp, Instagram, at the door or on another site from your console. They come off your capacity so nothing oversells, the guest gets a QR ticket, and everyone checks in from the same list. Money you collected yourself stays outside payouts, and we charge nothing on it." },
-  { q: "When can I sell paid tickets?", a: "As soon as your PAN and bank details are verified. Until then you can run free events and RSVPs." },
+  { q: "When can I sell paid tickets?", a: "As soon as our team approves you as a host. We need your PAN and bank details before we can pay you out." },
   { q: "When do I get paid?", a: "Payouts run weekly. Each statement shows the ticket value for the week less any refunds, and is paid to the bank account or UPI ID you add." },
   { q: "Can I take cash at the venue?", a: "Yes. Turn on pay at the venue in Settings. Those bookings are flagged in your console so your team collects before check-in." },
   { q: "Can my staff use it without seeing revenue?", a: "Yes. Invite them as managers. They handle bookings and check-in, and money is hidden from them." },
@@ -277,7 +277,7 @@ export default async function ForHosts() {
               {[
                 "Free events and RSVPs: no fees, ever",
                 "Tickets you sell on other channels: no fees",
-                "Paid ticketing once your PAN and bank are verified",
+                "Paid ticketing as soon as you're approved",
                 "Convenience fee and its GST paid by the attendee",
                 "Weekly payouts with downloadable statements",
                 "Console, check-in scanner and reports included",
