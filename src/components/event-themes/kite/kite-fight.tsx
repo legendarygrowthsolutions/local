@@ -44,7 +44,7 @@ export function KiteFight({ className }: { className?: string }) {
       </button>
       {falling && (
         <p aria-hidden className={cn("pointer-events-none absolute left-[14%] top-[22%] rounded-xl border-2 border-[#470937] bg-[#f4d06f] px-3 py-1.5 text-lg font-semibold text-[#470937]", s.shout)}>
-          Wo kaata!
+          O kaaat!
         </p>
       )}
       <p aria-live="polite" className="pointer-events-none absolute bottom-2 right-3 text-[13px] text-muted">

@@ -1,0 +1,53 @@
+.sky { background: linear-gradient(#8fd0f2, #d3edf8); }
+
+/* Both strings pivot at the hand holding them, in opposite directions, so they rub where they cross. */
+.saw {
+  transform-box: view-box;
+  animation: saw 520ms ease-in-out infinite alternate;
+}
+.left { transform-origin: 40px 470px; }
+.right { transform-origin: 360px 470px; animation-direction: alternate-reverse; }
+@keyframes saw {
+  from { transform: rotate(-2.5deg) translateY(6px); }
+  to { transform: rotate(2.5deg) translateY(-6px); }
+}
+
+.lost {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lost 1500ms cubic-bezier(0.3, 0, 0.7, 0.8) both;
+}
+@keyframes lost {
+  20% { transform: translate(-16px, -22px) rotate(-22deg); }
+  55% { transform: translate(-40px, 130px) rotate(28deg); }
+  100% { transform: translate(-110px, 480px) rotate(-50deg); }
+}
+.slack {
+  transform-box: view-box;
+  transform-origin: 360px 470px;
+  animation: slack 420ms ease-in both;
+}
+@keyframes slack {
+  to { transform: rotate(70deg); opacity: 0; }
+}
+.won {
+  transform-box: view-box;
+  transform-origin: 40px 470px;
+  animation: won 700ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes won {
+  to { transform: rotate(-7deg) scale(1.06); }
+}
+.snap {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: snap 380ms ease-out both;
+}
+@keyframes snap {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+.letter { animation: letter 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes letter {
+  from { transform: translateY(24px) scale(0.2, 1.7); opacity: 0; }
+}

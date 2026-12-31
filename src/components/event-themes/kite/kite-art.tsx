@@ -69,5 +69,3 @@ export function ButtonKite() {
     </svg>
   );
 }
-
-export const kiteSheet = s.sheet;
