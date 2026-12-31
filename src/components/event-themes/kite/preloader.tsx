@@ -15,11 +15,12 @@ export default function KitePreloader({ phase }: { phase: PreloaderPhase }) {
     <div className={cn("flex h-full w-full flex-col items-center justify-center overflow-hidden", s.sky)}>
       <div className="relative w-full max-w-[400px]">
         <svg aria-hidden viewBox="0 0 400 420" className="mx-auto block h-[min(56dvh,440px)] max-w-full overflow-visible">
+          {/* Strings sag: steep at the kite, flatter towards the hand. */}
           {/* The kite that loses. Its string is in two parts, split where the other one crosses it. */}
           <g className={cn(s.saw, s.right)}>
-            <path className={cn(cut && s.slack)} d="M1060 1470 194.5 233.5" stroke="#470937" strokeWidth="2" fill="none" />
+            <path className={cn(cut && s.slack)} d="M191.5 263.2Q353.8 496.7 820 900" stroke="#470937" strokeWidth="2" fill="none" />
             <g className={cn(cut && s.lost)}>
-              <path d="M194.5 233.5 115 120" stroke="#470937" strokeWidth="2" fill="none" />
+              <path d="M115 120Q134.5 181.1 191.5 263.2" stroke="#470937" strokeWidth="2" fill="none" />
               <g transform="translate(65 70) rotate(-22 50 50)">
                 <Patang colors={KITES[1]} />
               </g>
@@ -27,15 +28,17 @@ export default function KitePreloader({ phase }: { phase: PreloaderPhase }) {
           </g>
           <g className={cn(s.saw, s.left)}>
             <g className={cn(cut && s.won)}>
-              <path d="M-613 1470 285 95" stroke="#fff" strokeWidth="2.5" fill="none" />
+              <path d="M285 95Q205 335 -420 900" stroke="#fff" strokeWidth="2.5" fill="none" />
               <g transform="translate(235 45) rotate(22 50 50)">
                 <Patang colors={KITES[0]} />
               </g>
             </g>
           </g>
           {cut && (
-            <g className={s.snap} stroke="#470937" strokeWidth="5" strokeLinecap="round">
+            <g transform="translate(-2.5 30.2)">
+              <g className={s.snap} stroke="#470937" strokeWidth="5" strokeLinecap="round">
               <path d="M194 205V178M194 262v27M166 233h-27M222 233h27M174 213l-18-18M214 213l18-18M174 253l-18 18M214 253l18 18" />
+              </g>
             </g>
           )}
         </svg>

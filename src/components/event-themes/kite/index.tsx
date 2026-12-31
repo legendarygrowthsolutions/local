@@ -1,7 +1,7 @@
 "use client";
 
 import type { EventArtProps } from "../art";
-import { ButtonKite, HeroKites, KiteSky } from "./kite-art";
+import { ButtonKite, HeroKites, KiteSky, PhoneSky } from "./kite-art";
 import { KiteFight } from "./kite-fight";
 import s from "./kite.module.css";
 
@@ -12,7 +12,12 @@ export default function KiteArt({ slot, children }: EventArtProps) {
     case "hero":
       return <HeroKites />;
     case "content":
-      return <div className={s.content}>{children}</div>;
+      return (
+        <>
+          <PhoneSky />
+          <div className={s.content}>{children}</div>
+        </>
+      );
     case "button":
       return <ButtonKite />;
     case "aside":
