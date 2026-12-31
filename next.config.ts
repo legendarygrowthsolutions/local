@@ -57,9 +57,10 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "cdn.district.in" },
       { protocol: "https", hostname: "assets-in.bmscdn.com" },
       { protocol: "https", hostname: "**.khelomore.com" },
-      // Posters for events imported from TicketWings and SortMyScene (scripts/events/sync.ts).
+      // Posters for events imported from TicketWings, SortMyScene and nagpurevents.in (scripts/events/sync.ts).
       { protocol: "https", hostname: "app.ticketwings.in" },
       { protocol: "https", hostname: "cdn.sortmyscene.com" },
+      { protocol: "https", hostname: "assets.nagpurevents.in" },
       // Hand-added events that use the organiser's own poster.
       { protocol: "https", hostname: "devfestnagpur.in" },
     ],

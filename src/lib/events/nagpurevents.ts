@@ -1,6 +1,6 @@
 /**
- * Reading nagpurevents.in, a listings site that links out to organisers. Only facts are taken (title, date, venue, price,
- * organiser, booking link); its posters and write-ups stay there.
+ * Reading nagpurevents.in, a listings site that links out to organisers. Facts (title, date, venue, price, organiser,
+ * booking link) and the event's poster are taken; its write-ups stay there.
  */
 export const NE_SITE = "https://www.nagpurevents.in";
 
@@ -20,6 +20,7 @@ export interface NePage {
   /** Where to book: a ticketing site or form, else the organiser's Instagram post, else the page itself. */
   link: string;
   mapLink: string | null;
+  poster: string | null;
 }
 
 const decode = (s: string) =>
@@ -61,6 +62,7 @@ export function nePage(slug: string, html: string): NePage | null {
   const page = `${NE_SITE}/events/${slug}`;
   const hrefs = [...html.matchAll(/<a[^>]*\shref="(https:\/\/[^"]+)"/g)].map((m) => decode(m[1]));
   const text = decode(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+  const image = Array.isArray(e.image) ? e.image[0] : e.image;
   const price = e.offers?.price ?? e.offers?.lowPrice;
   return {
     page,
@@ -75,6 +77,7 @@ export function nePage(slug: string, html: string): NePage | null {
     soldOut: /SoldOut/i.test(String(e.offers?.availability)),
     link: neLink(hrefs, page),
     mapLink: hrefs.find((h) => h.startsWith("https://maps.app.goo.gl/")) ?? null,
+    poster: typeof image === "string" && image ? image : null,
   };
 }
 
