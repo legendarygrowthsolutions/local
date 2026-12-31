@@ -1,5 +1,6 @@
 import "server-only";
 import QRCode from "qrcode";
+import { ticketQrValue } from "@/lib/ticket-qr";
 import { ServiceError } from "@/services/errors";
 import { COMPANY, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/utils";
 import { renderMessage, type MessageKind, type MessageVars } from "./messaging";
@@ -76,9 +77,6 @@ const NO_TICKET: ReadonlySet<MessageKind> = new Set<MessageKind>(["guest_cancell
 
 /** Kinds whose ticket is still good, so the email carries its QR code. */
 const WITH_QR: ReadonlySet<MessageKind> = new Set<MessageKind>(["guest_confirmed", "guest_rescheduled", "guest_updated"]);
-
-/** The value the door scanner reads; the same as the QR on the ticket page (features/booking/ticket.tsx). */
-export const ticketQrValue = (code: string) => `LOCAL:${code}`;
 
 const QR_CID = "ticket-qr";
 

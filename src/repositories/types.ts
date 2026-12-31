@@ -634,6 +634,8 @@ export interface Repository {
     /** Insert unless a row with the same (booking, dedupe key, recipient) exists; false when it did. */
     tryInsert(n: NotificationRecord): Promise<boolean>;
     update(id: string, patch: Partial<Pick<NotificationRecord, "status" | "providerRef" | "error" | "body" | "channel" | "provider">>): Promise<void>;
+    /** The provider reported later that this message wasn't delivered. False when no sent message has that id. */
+    failByRef(provider: string, ref: string, error: string): Promise<boolean>;
     listByBooking(bookingId: string): Promise<NotificationRecord[]>;
     /** Latest attempts across these bookings (for the host's activity view). */
     listForBookings(bookingIds: string[], limit?: number): Promise<NotificationRecord[]>;

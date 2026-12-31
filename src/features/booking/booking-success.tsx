@@ -29,7 +29,7 @@ function Check() {
 
 /** `clubMember`: already in tonite membership, so the join card is not shown. */
 /** `sentBy`: what really goes out for this booking (the page works it out from the configured providers). */
-export function BookingSuccess({ booking, clubMember = true, sentBy = { email: false, text: false } }: { booking: BookingView; clubMember?: boolean; sentBy?: { email: boolean; text: boolean } }) {
+export function BookingSuccess({ booking, clubMember = true, sentBy = { email: false, text: false, whatsapp: false } }: { booking: BookingView; clubMember?: boolean; sentBy?: { email: boolean; text: boolean; whatsapp: boolean } }) {
   // The draft for this listing is done with.
   useEffect(() => {
     const key = booking.listingId ? `e:${booking.listingId}` : `v:${booking.venueId}`;
@@ -39,7 +39,7 @@ export function BookingSuccess({ booking, clubMember = true, sentBy = { email: f
   const requested = booking.status === "requested";
   const what = booking.kind === "venue" ? "booking" : "ticket";
   const tba = venueTba(booking.venueName);
-  const sent = [sentBy.email && booking.attendee?.email ? `emailed your ${what} to ${booking.attendee.email}` : null, sentBy.text ? "texted you the details" : null].filter(Boolean).join(" and ");
+  const sent = [sentBy.email && booking.attendee?.email ? `emailed your ${what} to ${booking.attendee.email}` : null, sentBy.whatsapp ? "sent it on WhatsApp" : sentBy.text ? "texted you the details" : null].filter(Boolean).join(" and ");
   const lead = tba ? `Your spot is reserved. The venue isn't announced yet; we'll update your ${what} when it is.` : `Your spot is reserved. Your ${what} is below with the venue and entry time.`;
   const after = sent ? ` We've ${sent}. It's also saved in My bookings.` : ` It's saved in My bookings, so you can open it anytime.`;
   const atVenue = booking.dueAtVenue && (booking.amountDue ?? 0) > 0;

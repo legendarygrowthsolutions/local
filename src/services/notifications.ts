@@ -5,11 +5,13 @@ import { repo } from "@/repositories";
 import type { NotificationRecord } from "@/repositories/types";
 import { newId } from "@/lib/crypto";
 import { deliverMessage, type MessageKind, type MessageVars } from "@/lib/providers/messaging";
-import { smsProvider } from "@/lib/providers/sms";
+import { smsProvider, whatsappProvider } from "@/lib/providers/sms";
+import { sendBookingOnWhatsApp } from "@/lib/providers/whatsapp-booking";
 import { bookingLink, deliverEmail, emailProvider, renderBookingEmail } from "@/lib/providers/email";
 import { formatINR } from "@/lib/pricing";
 import { formatWhen, istParts } from "@/lib/time";
 import { hostSettings } from "./host-settings";
+import { whatsappConfirmationsOn } from "./listing-whatsapp";
 import { DEFAULT_NOTIFICATIONS } from "./users";
 import { addToInbox, guestBookingHref, HOST_BOOKINGS_HREF, teamInboxUsers, type InboxKind, type InboxVars } from "./inbox";
 
@@ -190,6 +192,9 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
   }
 
   const provider = smsProvider();
+  // Confirmation with the ticket QR through Meta, for events that have it switched on. Not for requests still waiting on
+  // the host, nor one message standing for several bookings: the template says "confirmed" and carries one ticket.
+  const onWhatsApp = event === "confirmed" && b.status === "confirmed" && count === 1 && !!b.listingId && whatsappProvider() === "meta" && (await whatsappConfirmationsOn(b.listingId));
   const out: NotificationRecord[] = [];
   for (const job of jobs) {
     const rec: NotificationRecord = {
@@ -213,6 +218,10 @@ export async function notifyBooking(bookingId: string, event: BookingEventName, 
       if (job.channel === "email") {
         const d = await deliverEmail(job.recipient, await renderBookingEmail(job.kind, vars, bookingLink(b.id)), `${b.id}:${rec.dedupeKey}:email`);
         Object.assign(rec, { status: d.status, provider: d.provider, providerRef: d.ref, body: d.body, error: d.reason ?? null });
+      } else if (onWhatsApp && job.kind === "guest_confirmed" && job.channel === "whatsapp") {
+        rec.provider = "meta";
+        const d = await sendBookingOnWhatsApp(job.recipient, b, user?.name);
+        Object.assign(rec, { status: "sent", providerRef: d.ref, body: d.body, error: null });
       } else {
         const d = await deliverMessage(job.recipient, job.kind, vars, job.channel, provider);
         Object.assign(rec, { status: d.status, channel: d.channel, provider: d.provider, providerRef: d.ref, body: d.body, error: d.reason ?? null });

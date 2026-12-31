@@ -14,8 +14,9 @@ import { openHostAction } from "@/app/admin/host-view-actions";
 import { urlId } from "@/lib/url-id";
 import type { ImportedCopy } from "@/services/sold-here";
 import { SoldHere } from "./sold-here";
+import { WhatsappConfirmations } from "./whatsapp-confirmations";
 
-export function ModerationDetail({ row, copies }: { row: ModerationRow; copies?: ImportedCopy[] | null }) {
+export function ModerationDetail({ row, copies, whatsapp }: { row: ModerationRow; copies?: ImportedCopy[] | null; /** WhatsApp confirmations on or off; null = not an event that takes bookings here. */ whatsapp?: boolean | null }) {
   const [note, setNote] = useState(row.reviewNote ?? "");
   const rev = row.revision;
   const decideEdit = useAdminAction<{ decision: "approve" | "reject" }>(
@@ -185,6 +186,7 @@ export function ModerationDetail({ row, copies }: { row: ModerationRow; copies?:
         {blockers.length > 0 && row.status !== "live" && <p className="text-sm text-warn">Can&apos;t publish yet: {blockers.map((b) => b.label.toLowerCase()).join("; ")}.</p>}
       </div>
       )}
+      {whatsapp != null && <WhatsappConfirmations listingId={row.id} on={whatsapp} />}
       {copies && <SoldHere listingId={row.id} copies={copies} />}
     </section>
   );
