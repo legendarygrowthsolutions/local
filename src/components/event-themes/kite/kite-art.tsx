@@ -30,7 +30,7 @@ function Cloud({ className, delay = 0 }: { className?: string; delay?: number })
   );
 }
 
-/** The sky behind the top of the page. The page's `main` must be `relative isolate`. */
+/** The sky behind the top of the page on wide screens. The page's `main` must be `relative isolate`. */
 export function KiteSky() {
   return (
     <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 -top-20 -z-10 h-[804px] overflow-hidden max-md:hidden", s.sky)}>
@@ -41,10 +41,21 @@ export function KiteSky() {
   );
 }
 
+/** Phones: the same sky on the content sheet, under the poster. The sheet must be `relative isolate`. */
+export function PhoneSky() {
+  return (
+    <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 top-0 -z-10 h-[860px] overflow-hidden rounded-t-[28px] md:hidden", s.phoneSky)}>
+      <Cloud className="right-[-6%] top-[52px] w-36" />
+      <Cloud className="left-[-14%] top-[250px] w-32" delay={-7} />
+      <Cloud className="right-[-10%] top-[430px] w-40" delay={-11} />
+    </div>
+  );
+}
+
 function HeroKite({ colors, className, sway, delay }: { colors: readonly [string, string]; className: string; sway: number; delay: number }) {
   return (
     <svg viewBox="0 0 100 300" className={cn("absolute bottom-0 overflow-visible", s.sway, className)} style={{ ["--sway" as string]: `${sway}s`, animationDelay: `${delay}s` }}>
-      <path d="M50 52Q66 190 50 306" fill="none" stroke="#fff" strokeWidth="1.5" />
+      <path d="M50 52Q58 200 104 310" fill="none" stroke="#fff" strokeWidth="1.5" />
       <Patang colors={colors} />
     </svg>
   );

@@ -137,7 +137,7 @@ export default async function EventPage({ params }: { params: Params }) {
           </div>
 
           {/* Content sheet: overlaps the hero on phones */}
-          <div className="relative -mt-7 flex flex-col gap-[20px] rounded-t-[28px] bg-ground px-5 md:bg-transparent pt-[24px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
+          <div className="relative isolate -mt-7 flex flex-col gap-[20px] rounded-t-[28px] bg-ground px-5 md:bg-transparent pt-[24px] md:mt-6 md:gap-7 md:rounded-none md:px-0 md:pt-0">
             <EventArt theme={theme} slot="content">
             <header className="flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center gap-1.5">

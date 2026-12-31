@@ -6,6 +6,13 @@
 :global([data-theme="dark"]) .sky {
   background: linear-gradient(#2c2a66 0%, #40205a 50%, var(--color-ground) 100%);
 }
+/* Starts paler than the desktop sky: small text sits right on it. */
+.phoneSky {
+  background: linear-gradient(#a9daf4 0%, #cde9f6 50%, var(--color-ground) 100%);
+}
+:global([data-theme="dark"]) .phoneSky {
+  background: linear-gradient(#2c2a66 0%, #40205a 50%, var(--color-ground) 100%);
+}
 .cloud {
   fill: #fff;
   animation: drift 16s ease-in-out infinite alternate;

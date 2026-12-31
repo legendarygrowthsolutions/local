@@ -23,12 +23,13 @@
   100% { transform: translate(-110px, 480px) rotate(-50deg); }
 }
 .slack {
-  transform-box: view-box;
-  transform-origin: 360px 470px;
-  animation: slack 420ms ease-in both;
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+  animation: slack 620ms cubic-bezier(0.4, 0, 0.9, 0.7) both;
 }
 @keyframes slack {
-  to { transform: rotate(70deg); opacity: 0; }
+  15% { transform: translate(14px, -8px) rotate(3deg); } /* the tension lets go */
+  to { transform: translate(60px, 220px) rotate(14deg) scaleX(0.85); opacity: 0; }
 }
 .won {
   transform-box: view-box;
